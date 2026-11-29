@@ -22,6 +22,7 @@ namespace FE.Presentation
         [SerializeField] private Material playerMaterial;
         [SerializeField] private Material enemyMaterial;
         [SerializeField] private float offsetY;
+        [SerializeField, Min(0f)] private float threatAnchorHeight = 0.75f;
         private Sequence previewTween;
         private Tween combatTween;
         private Vector3 defaultScale;
@@ -57,6 +58,10 @@ namespace FE.Presentation
             transform.position = GetUnitWorldPosition(battleUnit.CurGrid);
             RefreshHealth();
         }
+
+        public Vector3 ThreatAnchorPosition =>
+            transform.position +
+            Vector3.up * threatAnchorHeight;
 
         public void MoveToPreviewPosition(GridCoord grid)
         {

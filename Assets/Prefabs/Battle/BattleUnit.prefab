@@ -445,3 +445,4 @@ MonoBehaviour:
   playerMaterial: {fileID: 2100000, guid: 1d1bc9e269fec624a91d35d4c385bb7b, type: 2}
   enemyMaterial: {fileID: 2100000, guid: 86857dd78569d4d4c8f95897e1ecffb8, type: 2}
   offsetY: 0.7
+  threatAnchorHeight: 0.75

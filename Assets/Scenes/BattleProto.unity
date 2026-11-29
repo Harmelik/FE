@@ -2904,6 +2904,7 @@ MonoBehaviour:
   unitInfoView: {fileID: 0}
   battleOutcomeView: {fileID: 0}
   battleHistoryPanelController: {fileID: 0}
+  threatArrowPrefab: {fileID: 1003, guid: 7bd8543299104c06a541ce072d258b9f, type: 3}
 --- !u!1 &674536672
 GameObject:
   m_ObjectHideFlags: 0
@@ -4743,6 +4744,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   terrainTileCatalog: {fileID: 11400000, guid: 4a32ea92d3784d26bcafa006bc084bad, type: 2}
+  hoverCursorPrefab: {fileID: 1003, guid: 7d3439b4d2704c21b232c37b4762e943, type: 3}
+  selectedCursorPrefab: {fileID: 1003, guid: 7d3439b4d2704c21b232c37b4762e943, type: 3}
+  targetCursorPrefab: {fileID: 1003, guid: b632f4a4fa074f5b8ddd84fb276fb80f, type: 3}
 --- !u!1 &1256261705
 GameObject:
   m_ObjectHideFlags: 0

@@ -8,8 +8,6 @@ namespace FE.Presentation
     public class GridTileView : MonoBehaviour
     {
         [SerializeField] private MeshRenderer highlightRenderer;
-        [SerializeField] private Color hoveredColor;
-        [SerializeField] private Color selectedColor;
         [SerializeField] private Color movementColor;
         [SerializeField] private Color attackColor;
         [SerializeField] private Color hoveredMovementColor =
@@ -18,8 +16,6 @@ namespace FE.Presentation
             new Color(1f, 0.45f, 0.45f, 1f);
         [SerializeField, Min(0f)] private float surfaceHeight;
 
-        private bool isHovered;
-        private bool isSelected;
         private bool isInMovement;
         private bool isInAttack;
         private bool isInHoverMovement;
@@ -31,20 +27,6 @@ namespace FE.Presentation
         private void Awake()
         {
             propertyBlock = new MaterialPropertyBlock();
-            RefreshTileColor();
-        }
-
-        public void SetHovered(bool isHover)
-        {
-            isHovered = isHover;
-
-            RefreshTileColor();
-        }
-
-        public void SetSelected(bool isSelect)
-        {
-            isSelected = isSelect;
-
             RefreshTileColor();
         }
 
@@ -84,8 +66,6 @@ namespace FE.Presentation
             }
 
             bool isVisible =
-                isSelected ||
-                isHovered ||
                 isInMovement ||
                 isInAttack ||
                 isInHoverMovement ||
@@ -99,15 +79,7 @@ namespace FE.Presentation
 
             Color color;
 
-            if (isSelected)
-            {
-                color = selectedColor;
-            } 
-            else if (isHovered)
-            {
-                color = hoveredColor;
-            }
-            else if (isInMovement)
+            if (isInMovement)
             {
                 color = movementColor;
             } 
@@ -125,7 +97,7 @@ namespace FE.Presentation
             }
             else
             {
-                color = selectedColor;
+                color = attackColor;
             }
 
             propertyBlock ??= new MaterialPropertyBlock();

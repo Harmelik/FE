@@ -23,6 +23,7 @@ namespace FE.Presentation
         [SerializeField] private UnitInfoView unitInfoView;
         [SerializeField] private BattleOutcomeView battleOutcomeView;
         [SerializeField] private BattleHistoryPanelController battleHistoryPanelController;
+        [SerializeField] private ThreatArrowView threatArrowPrefab;
 
 
         private BattleSelectionController battleSelectionController;
@@ -30,6 +31,7 @@ namespace FE.Presentation
         private BattleEnemyPhaseController battleEnemyPhaseController;
         private EnemyAiDebugView enemyAiDebugView;
         private BattleMenuController battleMenuController;
+        private ThreatArrowPresenter threatArrowPresenter;
         public BattleRewindCoordinator RewindCoordinator { get; private set; }
 
         public void Start()
@@ -50,13 +52,21 @@ namespace FE.Presentation
                 context,
                 gg,
                 gridMap);
+            threatArrowPresenter = threatArrowPrefab != null
+                ? new ThreatArrowPresenter(
+                    threatArrowPrefab,
+                    gridMap,
+                    battleUnitsViewController,
+                    Camera.main)
+                : null;
             EnsureUnitInfoView();
 
             battleSelectionController.Init(gridMap, context, gridPointerController, 
                 battlePathView, battleUnitsViewController, battleActionMenuView,
                 commandProcessor, battleForecastView,
                 battleCombatPresentationController,
-                unitInfoView);
+                unitInfoView,
+                threatArrowPresenter);
             RewindCoordinator = new BattleRewindCoordinator(
                 context,
                 commandProcessor,
@@ -223,6 +233,7 @@ namespace FE.Presentation
             }
 
             battleSelectionController?.Dispose();
+            threatArrowPresenter?.Hide();
         }
     }
 }

@@ -18,6 +18,7 @@ namespace FE.Presentation
         private GridMapView gridMapView;
         private BattleMap bmMap;
         public event Action<GridCoord> TileSelected;
+        public event Action CancelRequested;
 
         private GridCoord? curHoverGrid;
         public event Action<GridCoord?> HoverGridChanged;
@@ -39,6 +40,11 @@ namespace FE.Presentation
         private void Update()
         {
             if (!isInit) return;
+
+            if (Input.GetMouseButtonDown(1))
+            {
+                CancelRequested?.Invoke();
+            }
 
             if (EventSystem.current != null &&
                 EventSystem.current.IsPointerOverGameObject())

@@ -11,9 +11,15 @@ namespace FE.Presentation
     public class GridMapView : MonoBehaviour
     {
         [SerializeField] private TerrainTileCatalog terrainTileCatalog;
+        [SerializeField] private WorldCursorView hoverCursorPrefab;
+        [SerializeField] private WorldCursorView selectedCursorPrefab;
+        [SerializeField] private WorldCursorView targetCursorPrefab;
 
         private GridTileView[,] tileObjects;
         private GridGeometry geometry;
+        private WorldCursorView hoverCursor;
+        private WorldCursorView selectedCursor;
+        private readonly List<WorldCursorView> targetCursors = new();
 
         private bool hasHoveredGrid;
         private bool hasSelectedGrid;
@@ -23,6 +29,11 @@ namespace FE.Presentation
         private Dictionary<GridCoord, HashSet<UnitId>> inAttackGrids = new();
         private Dictionary<GridCoord, HashSet<UnitId>> inHoverMovementGrids = new();
         private Dictionary<GridCoord, HashSet<UnitId>> inHoverAttackGrids = new();
+
+        private void Awake()
+        {
+            EnsureCursors();
+        }
 
         public void CreateTiles(BattleMap map, GridGeometry gg)
         {
@@ -49,6 +60,10 @@ namespace FE.Presentation
                     tileObjects[i, j] = tile;
                 }
             }
+
+            ClearHovered();
+            ClearSelected();
+            ClearAttackTargets();
         }
 
         public Vector3 GetWorldPosition(
@@ -99,54 +114,52 @@ namespace FE.Presentation
 
         public void SetHovered(GridCoord grid)
         {
-            if (curHoveredGrid == grid && hasHoveredGrid) return;
-
-            if (hasHoveredGrid && TryGetTile(curHoveredGrid, out var oldTile))
+            if (!TryGetTile(grid, out _))
             {
-                oldTile.SetHovered(false);
+                ClearHovered();
+                return;
             }
 
-            hasHoveredGrid = false;
-
-            if (!TryGetTile(grid, out GridTileView tileView))
+            EnsureCursors();
+            if (hoverCursor == null)
             {
                 return;
             }
 
             hasHoveredGrid = true;
             curHoveredGrid = grid;
-            tileView.SetHovered(true);
+            hoverCursor.ShowAt(
+                GetWorldPosition(grid),
+                GetHoverStyle(grid));
         }
 
         public void ClearHovered()
         {
             if (!hasHoveredGrid) return;
 
-            if (TryGetTile(curHoveredGrid, out var tile))
-            {
-                tile.SetHovered(false);
-            }
+            hoverCursor?.Hide();
 
             hasHoveredGrid = false;
         }
 
         public void SetSelected(GridCoord grid)
         {
-            if (curSelectedGrid == grid && hasSelectedGrid) return;
-
-            if (!TryGetTile(grid, out GridTileView tileView))
+            if (!TryGetTile(grid, out _))
             {
                 return;
             }
 
-            if (hasSelectedGrid && TryGetTile(curSelectedGrid, out var oldTile))
+            EnsureCursors();
+            if (selectedCursor == null)
             {
-                oldTile.SetSelected(false);
+                return;
             }
 
             hasSelectedGrid = true;
             curSelectedGrid = grid;
-            tileView.SetSelected(true);
+            selectedCursor.ShowAt(
+                GetWorldPosition(grid),
+                WorldCursorStyle.Selected);
         }
 
         public void ClearSelected()
@@ -156,12 +169,51 @@ namespace FE.Presentation
                 return;
             }
 
-            if (TryGetTile(curSelectedGrid, out GridTileView tile))
-            {
-                tile.SetSelected(false);
-            }
+            selectedCursor?.Hide();
 
             hasSelectedGrid = false;
+        }
+
+        public void SetAttackTargets(
+            IReadOnlyList<BattleUnit> targets,
+            UnitId? activeTargetId)
+        {
+            EnsureCursors();
+
+            int targetCount = targets?.Count ?? 0;
+            EnsureTargetCursorCount(targetCount);
+
+            for (int i = 0; i < targetCursors.Count; i++)
+            {
+                WorldCursorView cursor = targetCursors[i];
+                if (i >= targetCount || targets[i] == null)
+                {
+                    cursor.Hide();
+                    continue;
+                }
+
+                BattleUnit target = targets[i];
+                WorldCursorStyle style =
+                    activeTargetId.HasValue &&
+                    target.Id == activeTargetId.Value
+                        ? WorldCursorStyle.ActiveTarget
+                        : WorldCursorStyle.ValidTarget;
+
+                cursor.ShowAt(
+                    GetWorldPosition(target.CurGrid),
+                    style);
+            }
+        }
+
+        public void ClearAttackTargets()
+        {
+            foreach (WorldCursorView cursor in targetCursors)
+            {
+                if (cursor != null)
+                {
+                    cursor.Hide();
+                }
+            }
         }
 
         public void SetInMovement(MovementRange range, UnitId id)
@@ -367,6 +419,69 @@ namespace FE.Presentation
                             grid));
                 }
             }
+
+            if (hasHoveredGrid)
+            {
+                hoverCursor?.ShowAt(
+                    GetWorldPosition(curHoveredGrid),
+                    GetHoverStyle(curHoveredGrid));
+            }
+        }
+
+        private WorldCursorStyle GetHoverStyle(GridCoord grid)
+        {
+            if (HasRangeSource(inAttackGrids, grid))
+            {
+                return WorldCursorStyle.Attack;
+            }
+
+            if (HasRangeSource(inMovementGrids, grid))
+            {
+                return WorldCursorStyle.Movement;
+            }
+
+            return WorldCursorStyle.Hover;
+        }
+
+        private void EnsureCursors()
+        {
+            if (hoverCursor == null &&
+                hoverCursorPrefab != null)
+            {
+                hoverCursor = Instantiate(
+                    hoverCursorPrefab,
+                    transform);
+                hoverCursor.name = "HoverCursor";
+                hoverCursor.Hide();
+            }
+
+            if (selectedCursor == null &&
+                selectedCursorPrefab != null)
+            {
+                selectedCursor = Instantiate(
+                    selectedCursorPrefab,
+                    transform);
+                selectedCursor.name = "SelectedCursor";
+                selectedCursor.Hide();
+            }
+        }
+
+        private void EnsureTargetCursorCount(int count)
+        {
+            while (targetCursors.Count < count)
+            {
+                if (targetCursorPrefab == null)
+                {
+                    return;
+                }
+
+                WorldCursorView cursor =
+                    Instantiate(targetCursorPrefab, transform);
+                cursor.name =
+                    $"TargetCursor_{targetCursors.Count}";
+                cursor.Hide();
+                targetCursors.Add(cursor);
+            }
         }
 
         private static bool HasRangeSource(
@@ -405,6 +520,15 @@ namespace FE.Presentation
             {
                 Debug.LogWarning(
                     $"{name}: terrainTileCatalog is not assigned.",
+                    this);
+            }
+
+            if (hoverCursorPrefab == null ||
+                selectedCursorPrefab == null ||
+                targetCursorPrefab == null)
+            {
+                Debug.LogWarning(
+                    $"{name}: world cursor prefabs are not assigned.",
                     this);
             }
         }

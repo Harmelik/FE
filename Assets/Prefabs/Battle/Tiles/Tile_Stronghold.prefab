@@ -74,8 +74,6 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier:
   highlightRenderer: {fileID: 3003}
-  hoveredColor: {r: 0.11616409, g: 1, b: 0, a: 0.55}
-  selectedColor: {r: 0.9748428, g: 0.9748428, b: 0.9748428, a: 0.72}
   movementColor: {r: 0, g: 0.7196212, b: 1, a: 0.38}
   attackColor: {r: 1, g: 0, b: 0, a: 0.34}
   hoveredMovementColor: {r: 0.45, g: 0.9, b: 1, a: 0.62}

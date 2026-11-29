@@ -35,13 +35,13 @@ namespace FE.Presentation
         private BattleForecastView resultView;
         private BattleCommandProcessor commandProcessor;
         private GridCoord? previewGrid;
-        private int curSelectEnemyIndex;
-        private List<BattleUnit> curAttackTargets;
-        private BattleUnit curAttackTarget;
+        private readonly BattleTargetSelection targetSelection =
+            new BattleTargetSelection();
         private BattleUnitView curOpUnitView;
         private BattleStatus battleStatus;
         private BattleCombatPresentationController combatPresentationController;
         private UnitInfoView unitInfoView;
+        private ThreatArrowPresenter threatArrowPresenter;
         private BattleUnit hoveredUnit;
         private bool isExternalInputSuspended;
 
@@ -57,7 +57,8 @@ namespace FE.Presentation
             BattleUnitsViewController battleUnitsViewController, BattleActionMenuView actionMenuView,
             BattleCommandProcessor commandProcessor, BattleForecastView resultView,
             BattleCombatPresentationController combatPresentationController,
-            UnitInfoView unitInfoView)
+            UnitInfoView unitInfoView,
+            ThreatArrowPresenter threatArrowPresenter)
         {
             if (mapView == null || context == null 
             || gridPointerController == null || battlePathView == null
@@ -73,22 +74,31 @@ namespace FE.Presentation
             this.commandProcessor = commandProcessor;
             this.combatPresentationController = combatPresentationController;
             this.unitInfoView = unitInfoView;
+            this.threatArrowPresenter = threatArrowPresenter;
 
             if (pointer != null)
             {
                 pointer.TileSelected -= OnClickGrid;
                 pointer.HoverGridChanged -= OnHoverChanged;
+                pointer.CancelRequested -= OnCancelRequested;
             }
 
             pointer = gridPointerController;
             pointer.TileSelected += OnClickGrid;
             pointer.HoverGridChanged += OnHoverChanged;
+            pointer.CancelRequested += OnCancelRequested;
 
             this.resultView = resultView;
         }
 
         public void OnClickGrid(GridCoord grid)
         {
+            if (battleStatus == BattleStatus.BattleForecast)
+            {
+                HandleBattleForecastClick(grid);
+                return;
+            }
+
             if (!CanHandleGridInput())
             {
                 return;
@@ -153,8 +163,8 @@ namespace FE.Presentation
                 previewGrid = destination;
                 ChangeState(BattleStatus.MovePreviewing);
                 this.curOpUnitView = unitView;
-                curAttackTargets = null;
-                curAttackTarget = null;
+                targetSelection.Clear();
+                gridMapView.ClearAttackTargets();
                 curMovementRange = null;
                 gridMapView.SetOffMovement(selectedUnit.Id);
                 gridMapView.SetOffAttackRange(selectedUnit.Id);
@@ -206,8 +216,7 @@ namespace FE.Presentation
                     selectedUnit.Id);
             }
 
-            curSelectEnemyIndex = 0;
-            curAttackTargets = attackTargets;
+            targetSelection.Begin(attackTargets, null);
             ShowMoveActionMenu();
         }
 
@@ -228,19 +237,24 @@ namespace FE.Presentation
             ClearAllSelectionStatus(unit);
         }
 
-        private void CommitMoveAndAttack(BattleUnit attacker, List<BattleUnit> attackTargets)
+        private void CommitMoveAndAttack(BattleUnit attacker)
         {
-            if (attacker == null || attackTargets == null || attackTargets.Count <= 0) return;
+            if (attacker == null || !targetSelection.HasTargets)
+            {
+                return;
+            }
 
             actionMenuView.Hide();
+            ClearHoveredUnitRange();
+            battlePath?.HidePath();
+            unitInfoView?.Hide();
+            threatArrowPresenter?.Hide();
             resultView.SetActions(
                 OnEscapePressed,
                 OnQPressed,
                 OnEPressed,
                 OnConfirmPressed);
             ChangeState(BattleStatus.BattleForecast);
-
-            curSelectEnemyIndex = 0;
             RefreshCurrentTarget();
         }
 
@@ -248,17 +262,16 @@ namespace FE.Presentation
         {
             if (battleStatus != BattleStatus.BattleForecast ||
                 curSelectPlayer == null ||
-                curAttackTargets == null ||
-                curAttackTargets.Count == 0)
+                !targetSelection.HasTargets)
             {
                 return;
             }
 
-            curSelectEnemyIndex =
-                (curSelectEnemyIndex % curAttackTargets.Count +
-                 curAttackTargets.Count) % curAttackTargets.Count;
-
-            BattleUnit target = curAttackTargets[curSelectEnemyIndex];
+            BattleUnit target = targetSelection.ActiveTarget;
+            if (target == null)
+            {
+                return;
+            }
 
             if (previewGrid == null ||
                 !CombatForecastQuery.TryCalculate(
@@ -275,45 +288,40 @@ namespace FE.Presentation
                 return;
             }
 
-            curAttackTarget = target;
             resultView.Show(forecast, curSelectPlayer, target);
-
-            gridMapView.ClearSelected();
-            gridMapView.SetSelected(target.CurGrid);
+            gridMapView.SetAttackTargets(
+                targetSelection.Targets,
+                target.Id);
         }
 
         private void OnQPressed()
         {
             if (battleStatus != BattleStatus.BattleForecast ||
-                curAttackTargets == null ||
-                curAttackTargets.Count == 0)
+                !targetSelection.HasTargets)
             {
                 return;
             }
 
-            curSelectEnemyIndex = (curSelectEnemyIndex - 1 + curAttackTargets.Count) % curAttackTargets.Count;
-
+            targetSelection.SelectPrevious();
             RefreshCurrentTarget();
         }
 
         private void OnEPressed()
         {
             if (battleStatus != BattleStatus.BattleForecast ||
-                curAttackTargets == null ||
-                curAttackTargets.Count == 0)
+                !targetSelection.HasTargets)
             {
                 return;
             }
 
-            curSelectEnemyIndex = (curSelectEnemyIndex + 1) % curAttackTargets.Count;
-
+            targetSelection.SelectNext();
             RefreshCurrentTarget();
         }
 
         private void OnEscapePressed()
         {
             if (battleStatus != BattleStatus.BattleForecast) return;
-            if (curSelectPlayer == null || curAttackTargets == null) return;
+            if (curSelectPlayer == null || !targetSelection.HasTargets) return;
 
             ReturnToActionMenu();
         }
@@ -322,16 +330,17 @@ namespace FE.Presentation
         {
             if (battleStatus != BattleStatus.BattleForecast ||
                 curSelectPlayer == null ||
-                curAttackTarget == null ||
+                targetSelection.ActiveTarget == null ||
                 !previewGrid.HasValue)
             {
                 return;
             }
 
             BattleUnit attacker = curSelectPlayer;
-            BattleUnit defender = curAttackTarget;
+            BattleUnit defender = targetSelection.ActiveTarget;
             GridCoord destination = previewGrid.Value;
 
+            gridMapView.ClearAttackTargets();
             resultView.Hide();
             ChangeState(BattleStatus.ResolvingCombat);
             BattleCommandResult result = commandProcessor.Execute(
@@ -377,7 +386,7 @@ namespace FE.Presentation
         {
             if (battleStatus != BattleStatus.ResolvingCombat ||
                 !ReferenceEquals(curSelectPlayer, attacker) ||
-                !ReferenceEquals(curAttackTarget, defender) ||
+                !ReferenceEquals(targetSelection.ActiveTarget, defender) ||
                 previewGrid != destination)
             {
                 return;
@@ -395,9 +404,8 @@ namespace FE.Presentation
 
         private void ReturnToActionMenu()
         {
+            gridMapView.ClearAttackTargets();
             resultView.Hide();
-            curSelectEnemyIndex = 0;
-            curAttackTarget = null;
             ShowMoveActionMenu();
         }
 
@@ -411,30 +419,25 @@ namespace FE.Presentation
             }
 
             bool canAttack =
-                curAttackTargets != null &&
-                curAttackTargets.Count > 0;
+                targetSelection.HasTargets;
 
             BattleUnit selectedUnit = curSelectPlayer;
             BattleUnitView selectedUnitView = curOpUnitView;
-            List<BattleUnit> attackTargets = curAttackTargets;
             GridCoord destination = previewGrid.Value;
+            Action attackAction = canAttack
+                ? (Action)(() => CommitMoveAndAttack(selectedUnit))
+                : null;
 
             ChangeState(BattleStatus.ActionMenu);
             actionMenuView.Show(
                 selectedUnit,
                 canAttack,
-                canAttack
-                    ? () => CommitMoveAndAttack(
-                        selectedUnit,
-                        attackTargets)
-                    : null,
+                attackAction,
                 () => CommitMoveAndWait(
                     selectedUnit,
                     selectedUnitView,
                     destination),
-                () => CancelMovePreview(
-                    selectedUnit,
-                    selectedUnitView));
+                CancelMovePreview);
         }
 
         private void ClearInactiveEnemySelections()
@@ -469,12 +472,97 @@ namespace FE.Presentation
             }
         }
 
-        private void CancelMovePreview(
-            BattleUnit unit,
-            BattleUnitView unitView)
+        private void CancelMovePreview()
         {
-            //TODO 这里cancel应该回到上一步而不是直接取消选中
+            if ((battleStatus != BattleStatus.MovePreviewing &&
+                 battleStatus != BattleStatus.ActionMenu) ||
+                curSelectPlayer == null ||
+                curOpUnitView == null)
+            {
+                return;
+            }
+
+            BattleUnit unit = curSelectPlayer;
+            BattleUnitView unitView = curOpUnitView;
+
+            actionMenuView.Hide();
+            resultView.Hide();
+            battlePath.HidePath();
+            gridMapView.ClearAttackTargets();
+            gridMapView.SetOffMovement(unit.Id);
+            gridMapView.SetOffAttackRange(unit.Id);
+            gridMapView.ClearSelected();
+            targetSelection.Clear();
+            threatArrowPresenter?.Hide();
+            ClearHoveredUnitRange();
+            unitInfoView?.Hide();
             unitView.RefreshToDefaultPosition();
+
+            previewGrid = null;
+            curOpUnitView = null;
+
+            if (!MovementQuery.TryCalculate(
+                    unit,
+                    context.Map,
+                    context.Units,
+                    out MovementRange movement))
+            {
+                ClearAllSelectionStatus(unit);
+                return;
+            }
+
+            HashSet<GridCoord> attackRange =
+                AttackRangeQuery.CalculateCoverage(
+                    unit,
+                    context.Map,
+                    movement);
+            if (attackRange == null)
+            {
+                ClearAllSelectionStatus(unit);
+                return;
+            }
+
+            curMovementRange = movement;
+            gridMapView.SetInMovement(movement, unit.Id);
+            gridMapView.SetInAttackRange(attackRange, unit.Id);
+            gridMapView.SetSelected(unit.CurGrid);
+            ChangeState(BattleStatus.UnitSelected);
+        }
+
+        private void OnCancelRequested()
+        {
+            if (isExternalInputSuspended)
+            {
+                return;
+            }
+
+            switch (battleStatus)
+            {
+                case BattleStatus.UnitSelected:
+                    CancelCurrentSelection();
+                    break;
+                case BattleStatus.MovePreviewing:
+                case BattleStatus.ActionMenu:
+                    CancelMovePreview();
+                    break;
+                case BattleStatus.BattleForecast:
+                    ReturnToActionMenu();
+                    break;
+            }
+        }
+
+        private void CancelCurrentSelection()
+        {
+            if (curSelectPlayer == null)
+            {
+                return;
+            }
+
+            BattleUnit unit = curSelectPlayer;
+            battlePath.HidePath();
+            threatArrowPresenter?.Hide();
+            ClearHoveredUnitRange();
+            unitInfoView?.Hide();
             ClearAllSelectionStatus(unit);
         }
 
@@ -488,8 +576,8 @@ namespace FE.Presentation
             battlePath.HidePath();
             ChangeState(BattleStatus.Idle);
             previewGrid = null;
-            curAttackTargets = null;
-            curAttackTarget = null;
+            targetSelection.Clear();
+            gridMapView.ClearAttackTargets();
             resultView.Hide();
             actionMenuView.Hide();
             battleUnitsViewController.RefreshActionStates(context);
@@ -595,12 +683,12 @@ namespace FE.Presentation
             curSelectPlayer = null;
             curMovementRange = null;
             previewGrid = null;
-            curAttackTargets = null;
-            curAttackTarget = null;
-            curSelectEnemyIndex = 0;
+            targetSelection.Clear();
+            gridMapView.ClearAttackTargets();
             gridMapView.ClearHovered();
             gridMapView.ClearSelected();
             battlePath.HidePath();
+            threatArrowPresenter?.Hide();
             resultView.Hide();
             actionMenuView.Hide();
             unitInfoView?.Hide();
@@ -621,6 +709,7 @@ namespace FE.Presentation
             }
 
             HideEnemyRangeVisuals();
+            threatArrowPresenter?.Hide();
             ChangeState(BattleStatus.PhaseTransition);
             return true;
         }
@@ -659,8 +748,8 @@ namespace FE.Presentation
                 battlePath.HidePath();
                 curMovementRange = null;
                 previewGrid = null;
-                curAttackTargets = null;
-                curAttackTarget = null;
+                targetSelection.Clear();
+                gridMapView.ClearAttackTargets();
                 resultView.Hide();
                 actionMenuView.Hide();
             }
@@ -668,6 +757,7 @@ namespace FE.Presentation
             ClearEnemySelections();
             ClearHoveredUnitRange();
             unitInfoView?.Hide();
+            threatArrowPresenter?.Hide();
             ChangeState(BattleStatus.BattleEnded);
             pointer?.SetGameplayInputEnabled(false);
             battleUnitsViewController.RefreshActionStates(context);
@@ -681,17 +771,43 @@ namespace FE.Presentation
                 battleStatus == BattleStatus.ResolvingCombat ||
                 battleStatus == BattleStatus.BattleEnded)
             {
+                threatArrowPresenter?.Hide();
                 ClearHoveredUnitRange();
                 battlePath?.HidePath();
                 unitInfoView?.Hide();
                 return;
             }
 
-            RefreshUnitInfo(grid);
+            if (battleStatus == BattleStatus.BattleForecast)
+            {
+                threatArrowPresenter?.Hide();
+                HandleBattleForecastHover(grid);
+                return;
+            }
 
             BattleUnit unitAtGrid = grid.HasValue
                 ? context.Units.GetUnitByGrid(grid.Value)
                 : null;
+
+            bool isHoveringEnemy =
+                unitAtGrid != null &&
+                unitAtGrid.Fac == Faction.Enemy;
+
+            if (grid.HasValue &&
+                !isHoveringEnemy &&
+                battleStatus == BattleStatus.UnitSelected)
+            {
+                threatArrowPresenter?.ShowForGrid(
+                    context,
+                    grid.Value);
+            }
+            else
+            {
+                threatArrowPresenter?.Hide();
+            }
+
+            RefreshUnitInfo(grid);
+
             UpdateHoveredUnitRange(unitAtGrid);
 
             if (battleStatus != BattleStatus.UnitSelected ||
@@ -713,6 +829,44 @@ namespace FE.Presentation
             battlePath.ShowPath(path);
         }
 
+        private void HandleBattleForecastHover(GridCoord? grid)
+        {
+            if (!grid.HasValue)
+            {
+                targetSelection.ClearHover();
+                return;
+            }
+
+            BattleUnit target =
+                context.Units.GetUnitByGrid(grid.Value);
+
+            if (!targetSelection.TryHover(target))
+            {
+                return;
+            }
+
+            RefreshCurrentTarget();
+        }
+
+        private void HandleBattleForecastClick(GridCoord grid)
+        {
+            if (isExternalInputSuspended)
+            {
+                return;
+            }
+
+            BattleUnit target =
+                context.Units.GetUnitByGrid(grid);
+
+            if (!targetSelection.TryHover(target))
+            {
+                return;
+            }
+
+            RefreshCurrentTarget();
+            OnConfirmPressed();
+        }
+
         public void SetExternalInputSuspended(bool isSuspended)
         {
             if (isExternalInputSuspended == isSuspended)
@@ -724,6 +878,7 @@ namespace FE.Presentation
 
             if (isSuspended)
             {
+                threatArrowPresenter?.Hide();
                 ClearHoveredUnitRange();
                 battlePath?.HidePath();
                 unitInfoView?.Hide();
@@ -902,7 +1057,8 @@ namespace FE.Presentation
 
             bool isPlayable =
                 battleStatus == BattleStatus.Idle ||
-                battleStatus == BattleStatus.UnitSelected;
+                battleStatus == BattleStatus.UnitSelected ||
+                battleStatus == BattleStatus.BattleForecast;
             pointer.SetGameplayInputEnabled(
                 isPlayable && !isExternalInputSuspended);
         }
@@ -913,12 +1069,15 @@ namespace FE.Presentation
             {
                 pointer.TileSelected -= OnClickGrid;
                 pointer.HoverGridChanged -= OnHoverChanged;
+                pointer.CancelRequested -= OnCancelRequested;
             }
 
             if (battlePath != null)
             {
                 battlePath.HidePath();
             }
+
+            threatArrowPresenter?.Hide();
 
             if (resultView != null)
             {
