@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 50da271dfab2f344fb5f64b8ff5c1212, type: 3}
   m_Name: Chapter01Map
   m_EditorClassIdentifier: 
-  width: 10
-  height: 10
+  width: 50
+  height: 20
   terrainPlacements:
   - gridPosition: {x: 4, y: 0}
     terrainType: 4

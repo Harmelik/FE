@@ -5,7 +5,8 @@ namespace FE.Core
     public enum BattleHistoryKind
     {
         UnitAction,
-        PhaseTransition
+        PhaseTransition,
+        CardPlay
     }
 
     public enum BattleHistoryActionType
@@ -14,6 +15,7 @@ namespace FE.Core
         Wait,
         Equip,
         PhaseTransition,
+        PlayCard,
         Other
     }
 
@@ -68,6 +70,19 @@ namespace FE.Core
                 null,
                 null,
                 null);
+        }
+
+        public static BattleCommandHistoryDescriptor CardPlay(
+            UnitId? casterUnitId,
+            UnitId? targetUnitId,
+            GridCoord? targetGrid)
+        {
+            return new BattleCommandHistoryDescriptor(
+                BattleHistoryKind.CardPlay,
+                BattleHistoryActionType.PlayCard,
+                casterUnitId,
+                targetUnitId,
+                targetGrid);
         }
     }
 

@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a14f8c2e9b314d6ea8021c5f7d3e9b11, type: 3}
+  m_Name: Card_SwiftOrder
+  m_EditorClassIdentifier: 
+  cardId: swift_order
+  displayName: "\u75BE\u884C\u53F7\u4EE4"
+  description: "\u4F7F\u4E00\u540D\u53CB\u65B9\u5355\u4F4D\u672C\u56DE\u5408\u79FB\u52A8\u529B +2\u3002"
+  icon: {fileID: 21300000, guid: 9a10b2c3d4e54f01a1b2c3d4e5f60113, type: 3}
+  energyCost: 1
+  castMode: 0
+  targetKind: 1
+  effectKind: 2
+  power: 2
+  minRange: 0
+  maxRange: 0
+  targetTerrain: 0

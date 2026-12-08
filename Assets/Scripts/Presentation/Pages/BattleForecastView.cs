@@ -1,4 +1,3 @@
-using System;
 using System.Collections;
 using System.Collections.Generic;
 using FE.Core;
@@ -24,33 +23,15 @@ namespace FE.Presentation
         [SerializeField] private TMP_Text enemyHit;
         [SerializeField] private Slider enemyHPSlider;
         [SerializeField] private CanvasGroup canvasGroup;
-        private Action onEscape;
-        private Action onChangeToPreviousTarget;
-        private Action onChangeToNextTarget;
-        private Action onConfirm;
 
         private void Awake()
         {
             SetVisible(false);
-            //Input.GetKey(KeyCode.Escape)
         }
 
         public void Hide()
         {
-            ClearActions();
             SetVisible(false);
-        }
-
-        public void SetActions(
-            Action escapeAction,
-            Action changeToPreviousTarget,
-            Action changeToNextTarget,
-            Action confirmAction)
-        {
-            onEscape = escapeAction;
-            onChangeToPreviousTarget = changeToPreviousTarget;
-            onChangeToNextTarget = changeToNextTarget;
-            onConfirm = confirmAction;
         }
 
         public void Show(
@@ -86,42 +67,6 @@ namespace FE.Presentation
             enemyHit.text = enemyForecast.CanAttack
                 ? $"{enemyForecast.HitChance}%"
                 : "--";
-        }
-
-        private void Update()
-        {
-            if (canvasGroup == null || canvasGroup.alpha != 1) return;
-            if (Input.GetKeyDown(KeyCode.Escape))
-            {
-                onEscape?.Invoke();
-                return;
-            }
-
-            if (Input.GetKeyDown(KeyCode.Space) ||
-                Input.GetKeyDown(KeyCode.Return) ||
-                Input.GetKeyDown(KeyCode.KeypadEnter))
-            {
-                onConfirm?.Invoke();
-                return;
-            }
-
-            if (Input.GetKeyDown(KeyCode.Q))
-            {
-                onChangeToPreviousTarget?.Invoke();
-            }
-
-            if (Input.GetKeyDown(KeyCode.E))
-            {
-                onChangeToNextTarget?.Invoke();
-            }
-        }
-
-        private void ClearActions()
-        {
-            onEscape = null;
-            onChangeToPreviousTarget = null;
-            onChangeToNextTarget = null;
-            onConfirm = null;
         }
 
         private void SetVisible(bool visible)

@@ -1,0 +1,358 @@
+using System;
+using DG.Tweening;
+using FE.Core;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace FE.Presentation
+{
+    /// <summary>
+    /// Prefab-authored UI view for one battle card in the bottom hand or staging slot.
+    /// </summary>
+    public class BattleCardItemView :
+        MonoBehaviour,
+        IPointerEnterHandler,
+        IPointerExitHandler,
+        IBeginDragHandler,
+        IDragHandler,
+        IEndDragHandler,
+        IPointerClickHandler
+    {
+        [SerializeField] private RectTransform rootRect;
+        [SerializeField] private Image frameImage;
+        [SerializeField] private Image accentBarImage;
+        [SerializeField] private Image costBadgeImage;
+        [SerializeField] private Image iconImage;
+        [SerializeField] private TMP_Text costText;
+        [SerializeField] private TMP_Text titleText;
+        [SerializeField] private TMP_Text typeTagText;
+        [SerializeField] private TMP_Text descriptionText;
+        [SerializeField] private CanvasGroup canvasGroup;
+
+        [Header("Style")]
+        [SerializeField] private Sprite tacticFrameSprite;
+        [SerializeField] private Sprite unitSkillFrameSprite;
+        [SerializeField] private Color tacticAccentColor =
+            new Color(0.24f, 0.78f, 0.98f, 1f);
+        [SerializeField] private Color unitSkillAccentColor =
+            new Color(0.98f, 0.74f, 0.22f, 1f);
+        [SerializeField] private Color normalFrameColor =
+            Color.white;
+        [SerializeField] private Color selectedFrameColor =
+            new Color(1f, 0.94f, 0.78f, 1f);
+        [SerializeField] private float hoverLiftY = 44f;
+        [SerializeField] private float hoverScale = 1.14f;
+        [SerializeField] private float poseTweenDuration = 0.16f;
+
+        private CardInstance boundCard;
+        private bool isPlayable;
+        private bool isHovered;
+        private bool isSelected;
+        private bool isDragging;
+        private Vector2 basePosition;
+        private float baseRotationZ;
+        private int baseSiblingIndex;
+        private Tween poseTween;
+        private Tween scaleTween;
+        private Tween rotTween;
+
+        public CardInstance BoundCard => boundCard;
+        public bool IsPlayable => isPlayable;
+
+        public event Action<BattleCardItemView> HoverEntered;
+        public event Action<BattleCardItemView> HoverExited;
+        public event Action<BattleCardItemView, PointerEventData> DragStarted;
+        public event Action<BattleCardItemView, PointerEventData> Dragged;
+        public event Action<BattleCardItemView, PointerEventData> DragEnded;
+        public event Action<BattleCardItemView> Clicked;
+
+        private void Awake()
+        {
+            rootRect ??= transform as RectTransform;
+            canvasGroup ??= GetComponent<CanvasGroup>();
+        }
+
+        public void Bind(CardInstance card, Sprite icon, bool playable)
+        {
+            boundCard = card;
+            isPlayable = playable;
+
+            if (card == null)
+            {
+                return;
+            }
+
+            CardProfile profile = card.Profile;
+            bool isUnitSkill = profile.CastMode == CardCastMode.UnitSkill;
+            Color accent = isUnitSkill ? unitSkillAccentColor : tacticAccentColor;
+
+            if (costText != null)
+            {
+                costText.text = profile.EnergyCost.ToString();
+            }
+
+            if (titleText != null)
+            {
+                titleText.text = profile.DisplayName;
+            }
+
+            if (typeTagText != null)
+            {
+                typeTagText.text = isUnitSkill ? "单位技" : "战术";
+                typeTagText.color = accent;
+            }
+
+            if (descriptionText != null)
+            {
+                descriptionText.text = profile.Description;
+            }
+
+            if (frameImage != null)
+            {
+                Sprite targetFrame = isUnitSkill ? unitSkillFrameSprite : tacticFrameSprite;
+                if (targetFrame != null)
+                {
+                    frameImage.sprite = targetFrame;
+                }
+            }
+
+            if (accentBarImage != null)
+            {
+                accentBarImage.color = accent;
+            }
+
+            if (costBadgeImage != null)
+            {
+                costBadgeImage.color = isUnitSkill
+                    ? new Color(1f, 0.9f, 0.68f, 1f)
+                    : Color.white;
+            }
+
+            if (iconImage != null)
+            {
+                iconImage.sprite = icon;
+                iconImage.enabled = icon != null;
+            }
+
+            if (canvasGroup != null)
+            {
+                canvasGroup.alpha = playable ? 1f : 0.48f;
+            }
+
+            RefreshFrameColor();
+        }
+
+        public void SetFanPose(
+            Vector2 anchoredPosition,
+            float rotationZ,
+            int siblingIndex,
+            bool instant)
+        {
+            rootRect ??= transform as RectTransform;
+            basePosition = anchoredPosition;
+            baseRotationZ = rotationZ;
+            baseSiblingIndex = siblingIndex;
+
+            if (!isHovered && !isSelected && !isDragging)
+            {
+                transform.SetSiblingIndex(siblingIndex);
+                ApplyPose(
+                    basePosition,
+                    baseRotationZ,
+                    Vector3.one,
+                    instant);
+            }
+        }
+
+        public void SetSelectedVisual(bool selected)
+        {
+            isSelected = selected;
+            RefreshFrameColor();
+
+            if (selected)
+            {
+                transform.SetAsLastSibling();
+                ApplyPose(
+                    basePosition + Vector2.up * (hoverLiftY * 0.85f),
+                    0f,
+                    Vector3.one * 1.08f,
+                    instant: false);
+            }
+            else if (!isHovered && !isDragging)
+            {
+                transform.SetSiblingIndex(baseSiblingIndex);
+                ApplyPose(
+                    basePosition,
+                    baseRotationZ,
+                    Vector3.one,
+                    instant: false);
+            }
+        }
+
+        public void SetDraggingVisual(bool dragging)
+        {
+            isDragging = dragging;
+            if (dragging)
+            {
+                transform.SetAsLastSibling();
+                ApplyPose(
+                    new Vector2(basePosition.x, basePosition.y + hoverLiftY),
+                    0f,
+                    Vector3.one * hoverScale,
+                    instant: false);
+            }
+            else if (!isSelected && !isHovered)
+            {
+                transform.SetSiblingIndex(baseSiblingIndex);
+                ApplyPose(
+                    basePosition,
+                    baseRotationZ,
+                    Vector3.one,
+                    instant: false);
+            }
+        }
+
+        public Vector2 GetScreenCenter()
+        {
+            rootRect ??= transform as RectTransform;
+            return RectTransformUtility.WorldToScreenPoint(null, rootRect.position);
+        }
+
+        public Color GetAccentColor()
+        {
+            return boundCard != null &&
+                   boundCard.Profile.CastMode == CardCastMode.UnitSkill
+                ? unitSkillAccentColor
+                : tacticAccentColor;
+        }
+
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            isHovered = true;
+            if (!isDragging)
+            {
+                transform.SetAsLastSibling();
+                ApplyPose(
+                    basePosition + Vector2.up * hoverLiftY,
+                    0f,
+                    Vector3.one * hoverScale,
+                    instant: false);
+            }
+
+            HoverEntered?.Invoke(this);
+        }
+
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            isHovered = false;
+            if (!isDragging && !isSelected)
+            {
+                transform.SetSiblingIndex(baseSiblingIndex);
+                ApplyPose(
+                    basePosition,
+                    baseRotationZ,
+                    Vector3.one,
+                    instant: false);
+            }
+
+            HoverExited?.Invoke(this);
+        }
+
+        public void OnBeginDrag(PointerEventData eventData)
+        {
+            if (!isPlayable || eventData.button != PointerEventData.InputButton.Left)
+            {
+                return;
+            }
+
+            DragStarted?.Invoke(this, eventData);
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (!isPlayable || eventData.button != PointerEventData.InputButton.Left)
+            {
+                return;
+            }
+
+            Dragged?.Invoke(this, eventData);
+        }
+
+        public void OnEndDrag(PointerEventData eventData)
+        {
+            if (eventData.button != PointerEventData.InputButton.Left)
+            {
+                return;
+            }
+
+            DragEnded?.Invoke(this, eventData);
+        }
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (eventData.button != PointerEventData.InputButton.Left ||
+                eventData.dragging)
+            {
+                return;
+            }
+
+            Clicked?.Invoke(this);
+        }
+
+        private void RefreshFrameColor()
+        {
+            if (frameImage != null)
+            {
+                frameImage.color = isSelected ? selectedFrameColor : normalFrameColor;
+            }
+        }
+
+        private void ApplyPose(
+            Vector2 targetPos,
+            float targetRotZ,
+            Vector3 targetScale,
+            bool instant)
+        {
+            rootRect ??= transform as RectTransform;
+            KillPoseTweens();
+
+            if (instant)
+            {
+                rootRect.anchoredPosition = targetPos;
+                rootRect.localRotation = Quaternion.Euler(0f, 0f, targetRotZ);
+                rootRect.localScale = targetScale;
+                return;
+            }
+
+            poseTween = rootRect
+                .DOAnchorPos(targetPos, poseTweenDuration)
+                .SetEase(Ease.OutCubic)
+                .SetUpdate(true);
+            rotTween = rootRect
+                .DOLocalRotate(new Vector3(0f, 0f, targetRotZ), poseTweenDuration)
+                .SetEase(Ease.OutCubic)
+                .SetUpdate(true);
+            scaleTween = rootRect
+                .DOScale(targetScale, poseTweenDuration)
+                .SetEase(Ease.OutCubic)
+                .SetUpdate(true);
+        }
+
+        private void KillPoseTweens()
+        {
+            poseTween?.Kill();
+            poseTween = null;
+            rotTween?.Kill();
+            rotTween = null;
+            scaleTween?.Kill();
+            scaleTween = null;
+        }
+
+        private void OnDestroy()
+        {
+            KillPoseTweens();
+        }
+    }
+}

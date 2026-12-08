@@ -14,7 +14,7 @@ namespace FE.Presentation
         private BattleCommandProcessor commandProcessor;
         private BattleSelectionController selectionController;
         private BattleEnemyPhaseController enemyPhaseController;
-        private GridPointerController pointer;
+        private BattleInputRouter inputRouter;
         private BattleUnitsViewController unitsViewController;
         private Coroutine enemyPhaseRoutine;
         private bool isTransitioning;
@@ -36,17 +36,19 @@ namespace FE.Presentation
             BattleCommandProcessor commandProcessor,
             BattleSelectionController selectionController,
             BattleEnemyPhaseController enemyPhaseController,
-            GridPointerController pointer,
+            BattleInputRouter inputRouter,
             BattleUnitsViewController unitsViewController)
         {
             this.context = context;
             this.commandProcessor = commandProcessor;
             this.selectionController = selectionController;
             this.enemyPhaseController = enemyPhaseController;
-            this.pointer = pointer;
+            this.inputRouter = inputRouter;
             this.unitsViewController = unitsViewController;
             selectionController.BattleEnded -= OnBattleEnded;
             selectionController.BattleEnded += OnBattleEnded;
+            inputRouter.EndTurnRequested -= OnEndTurnInputRequested;
+            inputRouter.EndTurnRequested += OnEndTurnInputRequested;
 
             if (endTurnButton != null)
             {
@@ -57,23 +59,12 @@ namespace FE.Presentation
             UpdateView();
         }
 
-        private void Update()
+        private void OnEndTurnClicked()
         {
-            if (context == null ||
-                isTransitioning ||
-                isExternalInputSuspended)
-            {
-                return;
-            }
-
-            if (context.Turns.CurrentPhase == BattlePhase.PlayerPhase &&
-                Input.GetKeyDown(KeyCode.T))
-            {
-                TryEndPlayerPhase();
-            }
+            TryEndPlayerPhase();
         }
 
-        private void OnEndTurnClicked()
+        private void OnEndTurnInputRequested()
         {
             TryEndPlayerPhase();
         }
@@ -95,7 +86,7 @@ namespace FE.Presentation
                 return false;
             }
 
-            pointer?.SetGameplayInputEnabled(false);
+            inputRouter?.SetWorldInputEnabled(false);
 
             BattleCommandResult result = commandProcessor.Execute(
                 new EndPhaseCommand());
@@ -105,7 +96,7 @@ namespace FE.Presentation
             {
                 Debug.LogError(result.ErrorMessage);
                 selectionController.CompletePhaseTransition();
-                pointer?.SetGameplayInputEnabled(true);
+                inputRouter?.SetWorldInputEnabled(true);
                 UpdateView();
                 return false;
             }
@@ -146,7 +137,7 @@ namespace FE.Presentation
             enemyPhaseRoutine = null;
             isTransitioning = false;
             selectionController.CompletePhaseTransition();
-            pointer?.SetGameplayInputEnabled(true);
+            inputRouter?.SetWorldInputEnabled(true);
             UpdateView();
         }
 
@@ -154,7 +145,7 @@ namespace FE.Presentation
         {
             enemyPhaseRoutine = null;
             isTransitioning = false;
-            pointer?.SetGameplayInputEnabled(false);
+            inputRouter?.SetWorldInputEnabled(false);
             Debug.Log(
                 $"[BattleOutcome] {outcome.OutcomeType}: " +
                 $"{outcome.Reason}");
@@ -204,7 +195,12 @@ namespace FE.Presentation
                 enemyPhaseRoutine = null;
             }
 
-            pointer?.SetGameplayInputEnabled(true);
+            if (inputRouter != null)
+            {
+                inputRouter.EndTurnRequested -=
+                    OnEndTurnInputRequested;
+                inputRouter.SetWorldInputEnabled(true);
+            }
         }
 
         public void SetExternalInputSuspended(bool isSuspended)

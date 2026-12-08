@@ -12,9 +12,11 @@ namespace FE.Battle
     {
         [SerializeField] private UnitDataDefinition _unitDefinition;
         [SerializeField] private Vector2Int _gridPosition;
+        [SerializeField] private bool _isBoss;
 
         public UnitDataDefinition UnitDefinition => _unitDefinition;
         public Vector2Int GridPosition => _gridPosition;
+        public bool IsBoss => _isBoss;
 
         public GridCoord ToGridCoord()
         {

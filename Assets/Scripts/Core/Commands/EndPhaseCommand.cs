@@ -25,6 +25,22 @@ namespace FE.Core
 
             BattlePhaseTransitionResult transition =
                 context.Turns.AdvancePhase();
+
+            if (transition.PreviousPhase == BattlePhase.PlayerPhase)
+            {
+                context.Cards.OnPlayerPhaseEnded();
+            }
+
+            if (transition.NewPhase == BattlePhase.PlayerPhase)
+            {
+                if (context.Energy.Rules.TurnStartEnergy > 0)
+                {
+                    context.Energy.Gain(context.Energy.Rules.TurnStartEnergy);
+                }
+
+                context.Cards.OnPlayerPhaseStarted(context.BattleRandom);
+            }
+
             return BattleCommandResult.Success(transition);
         }
     }

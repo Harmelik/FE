@@ -118,6 +118,20 @@ namespace FE.Core
                     defender,
                     forecast);
 
+            if (attacker.Fac == Faction.Player ||
+                defender.Fac == Faction.Player)
+            {
+                context.Energy.Gain(context.Energy.Rules.CombatGain);
+
+                if ((attacker.Fac == Faction.Player &&
+                     attackResult.DefenderDefeated) ||
+                    (defender.Fac == Faction.Player &&
+                     attackResult.AttackerDefeated))
+                {
+                    context.Energy.Gain(context.Energy.Rules.KillBonusGain);
+                }
+            }
+
             attacker.MarkActed();
             return BattleCommandResult.Success(attackResult);
         }

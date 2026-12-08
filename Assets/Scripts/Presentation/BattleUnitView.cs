@@ -278,6 +278,26 @@ namespace FE.Presentation
             worldHudView?.RefreshHealth();
         }
 
+        public void ShowDamagePreview(int incomingRawDamage)
+        {
+            worldHudView?.ShowDamagePreview(incomingRawDamage);
+        }
+
+        public void ShowHealPreview(int healAmount)
+        {
+            worldHudView?.ShowHealPreview(healAmount);
+        }
+
+        public void ShowShieldPreview(int shieldAmount)
+        {
+            worldHudView?.ShowShieldPreview(shieldAmount);
+        }
+
+        public void ClearHealthPreview()
+        {
+            worldHudView?.ClearHealthPreview();
+        }
+
         private void OnDestroy()
         {
             previewTween?.Kill();

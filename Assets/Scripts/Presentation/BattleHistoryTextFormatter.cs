@@ -25,6 +25,12 @@ namespace FE.Presentation
                 return $"第 {transition.NewTurnNumber} 回合 · {phaseName}";
             }
 
+            if (entry.Kind == BattleHistoryKind.CardPlay &&
+                entry.CardPlayResult.HasValue)
+            {
+                return FormatCardPlay(entry.CardPlayResult.Value, context);
+            }
+
             string actorName = GetUnitName(
                 context,
                 entry.ActorUnitId);
@@ -123,6 +129,51 @@ namespace FE.Presentation
             }
 
             return $"{actorName}待命";
+        }
+
+        private static string FormatCardPlay(
+            CardPlayResult play,
+            BattleContext context)
+        {
+            string actor = play.CastMode == CardCastMode.CommanderTactic
+                ? "指挥官"
+                : GetUnitName(context, play.CasterUnitId);
+
+            switch (play.EffectKind)
+            {
+                case CardEffectKind.SetTerrain:
+                {
+                    GridCoord grid = play.TargetGrid ?? default;
+                    string terrainName = play.NewTerrain.HasValue
+                        ? TerrainCatalog.Get(play.NewTerrain.Value).DisplayName
+                        : "新地形";
+                    return $"{actor}打出【{play.CardName}】，将({grid.x},{grid.y})改造为{terrainName}";
+                }
+
+                case CardEffectKind.GrantShield:
+                    return $"{actor}打出【{play.CardName}】，为{GetUnitName(context, play.TargetUnitId)}附加{play.AppliedAmount}点护盾";
+
+                case CardEffectKind.GrantTurnMovement:
+                    return $"{actor}打出【{play.CardName}】，使{GetUnitName(context, play.TargetUnitId)}本回合移动+{play.AppliedAmount}";
+
+                case CardEffectKind.MagicDamageNoCounter:
+                {
+                    string movePrefix = play.CasterDestination.HasValue
+                        ? $"移动至({play.CasterDestination.Value.x},{play.CasterDestination.Value.y})后"
+                        : string.Empty;
+                    string summary =
+                        $"{actor}{movePrefix}施放【{play.CardName}】，对{GetUnitName(context, play.TargetUnitId)}造成{play.AppliedAmount}伤害";
+                    if (play.TargetDefeated)
+                    {
+                        summary += "，目标被击败";
+                    }
+
+                    return summary;
+                }
+
+                default:
+                    return $"{actor}打出【{play.CardName}】";
+            }
         }
 
         private static string GetUnitName(

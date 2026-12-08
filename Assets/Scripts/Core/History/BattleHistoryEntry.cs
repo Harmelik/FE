@@ -34,21 +34,28 @@ namespace FE.Core
         public UnitId? ActorUnitId { get; }
         public Faction? ActorFaction { get; }
         public BattlePhaseTransitionResult? PhaseTransition { get; }
+        public CardPlayResult? CardPlayResult { get; }
         public ReadOnlyCollection<BattleHistoryStep> Steps { get; }
         public BattleHistoryActionType PrimaryActionType =>
             Kind == BattleHistoryKind.PhaseTransition
                 ? BattleHistoryActionType.PhaseTransition
-                : steps.Length > 0
-                    ? steps[steps.Length - 1].ActionType
-                    : BattleHistoryActionType.Other;
+                : Kind == BattleHistoryKind.CardPlay
+                    ? BattleHistoryActionType.PlayCard
+                    : steps.Length > 0
+                        ? steps[steps.Length - 1].ActionType
+                        : BattleHistoryActionType.Other;
         public UnitId? TargetUnitId =>
-            steps.Length > 0
-                ? steps[steps.Length - 1].TargetUnitId
-                : null;
+            Kind == BattleHistoryKind.CardPlay && CardPlayResult.HasValue
+                ? CardPlayResult.Value.TargetUnitId
+                : steps.Length > 0
+                    ? steps[steps.Length - 1].TargetUnitId
+                    : null;
         public GridCoord? Destination =>
-            steps.Length > 0
-                ? steps[steps.Length - 1].Destination
-                : null;
+            Kind == BattleHistoryKind.CardPlay && CardPlayResult.HasValue
+                ? CardPlayResult.Value.TargetGrid
+                : steps.Length > 0
+                    ? steps[steps.Length - 1].Destination
+                    : null;
         public CombatAttackResult? AttackResult =>
             steps.Length > 0
                 ? steps[steps.Length - 1].AttackResult
@@ -60,7 +67,8 @@ namespace FE.Core
             UnitId? actorUnitId,
             Faction? actorFaction,
             BattleHistoryStep[] steps,
-            BattlePhaseTransitionResult? phaseTransition = null)
+            BattlePhaseTransitionResult? phaseTransition = null,
+            CardPlayResult? cardPlayResult = null)
         {
             if (beforeState == null)
             {
@@ -81,12 +89,20 @@ namespace FE.Core
                     "Phase history entries require transition data.");
             }
 
+            if (kind == BattleHistoryKind.CardPlay &&
+                !cardPlayResult.HasValue)
+            {
+                throw new ArgumentException(
+                    "Card play history entries require card play result data.");
+            }
+
             this.steps = steps ?? Array.Empty<BattleHistoryStep>();
             Kind = kind;
             BeforeState = beforeState;
             ActorUnitId = actorUnitId;
             ActorFaction = actorFaction;
             PhaseTransition = phaseTransition;
+            CardPlayResult = cardPlayResult;
             Steps = Array.AsReadOnly(this.steps);
         }
     }

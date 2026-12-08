@@ -11,7 +11,7 @@ namespace FE.Presentation
         private BattleContext context;
         private BattleHistoryService history;
         private BattleRewindCoordinator rewindCoordinator;
-        private GridPointerController pointer;
+        private BattleInputRouter inputRouter;
         private BattleSelectionController selectionController;
         private BattleTurnPresentationController turnController;
         private bool initialized;
@@ -22,13 +22,13 @@ namespace FE.Presentation
         public void Init(
             BattleContext context,
             BattleRewindCoordinator rewindCoordinator,
-            GridPointerController pointer,
+            BattleInputRouter inputRouter,
             BattleSelectionController selectionController,
             BattleTurnPresentationController turnController)
         {
             this.context = context;
             this.rewindCoordinator = rewindCoordinator;
-            this.pointer = pointer;
+            this.inputRouter = inputRouter;
             this.selectionController = selectionController;
             this.turnController = turnController;
             history = rewindCoordinator.History;
@@ -46,8 +46,20 @@ namespace FE.Presentation
 
             view.ConfirmRequested -= OnConfirmRequested;
             view.ConfirmRequested += OnConfirmRequested;
-            view.CancelRequested -= OnCancelRequested;
-            view.CancelRequested += OnCancelRequested;
+            view.CancelRequested -= OnViewCancelRequested;
+            view.CancelRequested += OnViewCancelRequested;
+            inputRouter.HistoryRequested -= OnHistoryRequested;
+            inputRouter.CancelRequested -= OnCancelRequested;
+            inputRouter.SubmitRequested -= OnSubmitRequested;
+            inputRouter.NavigationStepRequested -=
+                OnNavigationStepRequested;
+            inputRouter.ScrollRequested -= OnScrollRequested;
+            inputRouter.HistoryRequested += OnHistoryRequested;
+            inputRouter.CancelRequested += OnCancelRequested;
+            inputRouter.SubmitRequested += OnSubmitRequested;
+            inputRouter.NavigationStepRequested +=
+                OnNavigationStepRequested;
+            inputRouter.ScrollRequested += OnScrollRequested;
 
             if (turnController != null)
             {
@@ -59,7 +71,7 @@ namespace FE.Presentation
             view.Hide();
         }
 
-        private void Update()
+        private void OnHistoryRequested()
         {
             if (!initialized)
             {
@@ -68,44 +80,55 @@ namespace FE.Presentation
 
             if (isOpen)
             {
-                if (Input.GetKeyDown(KeyCode.Escape))
-                {
-                    Close(true);
-                    return;
-                }
-
-                if (Input.GetKeyDown(KeyCode.R))
-                {
-                    Close();
-                    return;
-                }
-
-                if (Input.GetKeyDown(KeyCode.UpArrow))
-                {
-                    view.SelectPrevious();
-                }
-                else if (Input.GetKeyDown(KeyCode.DownArrow))
-                {
-                    view.SelectNext();
-                }
-                else if (Input.GetKeyDown(KeyCode.Return) ||
-                         Input.GetKeyDown(KeyCode.KeypadEnter))
-                {
-                    view.ConfirmSelection();
-                }
-
-                float scroll = Input.mouseScrollDelta.y;
-                if (Mathf.Abs(scroll) > 0.01f)
-                {
-                    view.Scroll(scroll * 70f);
-                }
-
+                Close();
                 return;
             }
 
-            if (Input.GetKeyDown(KeyCode.R) && CanOpen())
+            if (CanOpen())
             {
                 Open();
+            }
+        }
+
+        private void OnCancelRequested()
+        {
+            if (isOpen)
+            {
+                Close(true);
+            }
+        }
+
+        private void OnSubmitRequested()
+        {
+            if (isOpen)
+            {
+                view.ConfirmSelection();
+            }
+        }
+
+        private void OnNavigationStepRequested(
+            GridDirection direction)
+        {
+            if (!isOpen)
+            {
+                return;
+            }
+
+            if (direction == GridDirection.Up)
+            {
+                view.SelectPrevious();
+            }
+            else if (direction == GridDirection.Down)
+            {
+                view.SelectNext();
+            }
+        }
+
+        private void OnScrollRequested(float scroll)
+        {
+            if (isOpen)
+            {
+                view.Scroll(scroll * 70f);
             }
         }
 
@@ -126,7 +149,7 @@ namespace FE.Presentation
             }
 
             isOpen = true;
-            pointer?.SetGameplayInputEnabled(false);
+            inputRouter?.SetWorldInputEnabled(false);
             selectionController?.SetExternalInputSuspended(true);
             turnController?.SetExternalInputSuspended(true);
             view.Show(history.Entries, context);
@@ -161,7 +184,7 @@ namespace FE.Presentation
         {
             turnController?.SetExternalInputSuspended(false);
             selectionController?.SetExternalInputSuspended(false);
-            pointer?.SetGameplayInputEnabled(true);
+            inputRouter?.SetWorldInputEnabled(true);
         }
 
         private void OnConfirmRequested()
@@ -178,7 +201,7 @@ namespace FE.Presentation
             }
         }
 
-        private void OnCancelRequested()
+        private void OnViewCancelRequested()
         {
             Close();
         }
@@ -196,7 +219,21 @@ namespace FE.Presentation
             if (view != null)
             {
                 view.ConfirmRequested -= OnConfirmRequested;
-                view.CancelRequested -= OnCancelRequested;
+                view.CancelRequested -= OnViewCancelRequested;
+            }
+
+            if (inputRouter != null)
+            {
+                inputRouter.HistoryRequested -=
+                    OnHistoryRequested;
+                inputRouter.CancelRequested -=
+                    OnCancelRequested;
+                inputRouter.SubmitRequested -=
+                    OnSubmitRequested;
+                inputRouter.NavigationStepRequested -=
+                    OnNavigationStepRequested;
+                inputRouter.ScrollRequested -=
+                    OnScrollRequested;
             }
 
             if (turnController != null)
@@ -206,7 +243,7 @@ namespace FE.Presentation
 
             turnController?.SetExternalInputSuspended(false);
             selectionController?.SetExternalInputSuspended(false);
-            pointer?.SetGameplayInputEnabled(true);
+            inputRouter?.SetWorldInputEnabled(true);
         }
     }
 }

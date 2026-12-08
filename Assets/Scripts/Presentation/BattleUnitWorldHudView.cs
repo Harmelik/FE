@@ -33,7 +33,54 @@ namespace FE.Presentation
 
             healthBar.SetHealth(
                 unit.CurHP,
-                unit.BaseStats.MaxHP);
+                unit.BaseStats.MaxHP,
+                unit.Shield);
+        }
+
+        public void ShowDamagePreview(int incomingRawDamage)
+        {
+            if (unit == null || healthBar == null)
+            {
+                return;
+            }
+
+            healthBar.ShowDamagePreview(
+                unit.CurHP,
+                unit.BaseStats.MaxHP,
+                unit.Shield,
+                incomingRawDamage);
+        }
+
+        public void ShowHealPreview(int healAmount)
+        {
+            if (unit == null || healthBar == null)
+            {
+                return;
+            }
+
+            healthBar.ShowHealPreview(
+                unit.CurHP,
+                unit.BaseStats.MaxHP,
+                healAmount);
+        }
+
+        public void ShowShieldPreview(int shieldAmount)
+        {
+            if (unit == null || healthBar == null)
+            {
+                return;
+            }
+
+            healthBar.ShowShieldPreview(
+                unit.CurHP,
+                unit.BaseStats.MaxHP,
+                unit.Shield,
+                shieldAmount);
+        }
+
+        public void ClearHealthPreview()
+        {
+            healthBar?.ClearPreview();
         }
 
         private void Awake()

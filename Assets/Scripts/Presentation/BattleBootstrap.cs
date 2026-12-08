@@ -21,9 +21,13 @@ namespace FE.Presentation
         [SerializeField] private int battleRandomSeed = 1;
         [SerializeField] private BattleCombatPresentationController battleCombatPresentationController;
         [SerializeField] private UnitInfoView unitInfoView;
-        [SerializeField] private BattleOutcomeView battleOutcomeView;
+        [SerializeField] private BattleOutcomeView battleOutcomePrefab;
         [SerializeField] private BattleHistoryPanelController battleHistoryPanelController;
         [SerializeField] private ThreatArrowView threatArrowPrefab;
+        [SerializeField] private BattleObjectiveHudView objectiveHudPrefab;
+        [SerializeField] private BattleInputRouter battleInputRouter;
+        [SerializeField] private GridCursorController gridCursorController;
+        [SerializeField] private BattleCameraController battleCameraController;
 
 
         private BattleSelectionController battleSelectionController;
@@ -32,6 +36,8 @@ namespace FE.Presentation
         private EnemyAiDebugView enemyAiDebugView;
         private BattleMenuController battleMenuController;
         private ThreatArrowPresenter threatArrowPresenter;
+        private BattleOutcomeView battleOutcomeView;
+        private BattleSceneFlowController battleSceneFlowController;
         public BattleRewindCoordinator RewindCoordinator { get; private set; }
 
         public void Start()
@@ -43,15 +49,61 @@ namespace FE.Presentation
                 battleRandomSeed);
             BattleCommandProcessor commandProcessor =
                 new BattleCommandProcessor(context);
+            BindObjectiveHud(context, commandProcessor);
+            battleInputRouter =
+                GetComponent<BattleInputRouter>();
+            if (battleInputRouter == null)
+            {
+                battleInputRouter =
+                    gameObject.AddComponent<BattleInputRouter>();
+            }
+
+            gridCursorController =
+                GetComponent<GridCursorController>();
+            if (gridCursorController == null)
+            {
+                gridCursorController =
+                    gameObject.AddComponent<GridCursorController>();
+            }
 
             GridGeometry gg = new GridGeometry(gridMap.transform.position, cellSize);
             gridMap.CreateTiles(context.Map, gg);
-            gridPointerController.Init(gridMap, gg, context.Map);
+            gridCursorController.Init(
+                context.Map,
+                gridMap,
+                battleInputRouter);
+            gridPointerController.Init(
+                gg,
+                context.Map,
+                gridCursorController,
+                battleInputRouter);
+            if (battleCameraController == null)
+            {
+                Camera mainCamera = Camera.main;
+                battleCameraController =
+                    mainCamera.GetComponent<
+                        BattleCameraController>();
+                if (battleCameraController == null)
+                {
+                    battleCameraController =
+                        mainCamera.gameObject.AddComponent<
+                            BattleCameraController>();
+                }
+            }
+
+            battleCameraController.Init(
+                Camera.main,
+                gg,
+                context,
+                gridMap,
+                gridCursorController,
+                battleInputRouter);
             battlePathView.Init(gg, gridMap);
             battleUnitsViewController.Init(
                 context,
                 gg,
                 gridMap);
+            InitializeGridCursor(context);
             threatArrowPresenter = threatArrowPrefab != null
                 ? new ThreatArrowPresenter(
                     threatArrowPrefab,
@@ -61,7 +113,10 @@ namespace FE.Presentation
                 : null;
             EnsureUnitInfoView();
 
-            battleSelectionController.Init(gridMap, context, gridPointerController, 
+            battleSelectionController.Init(gridMap, context,
+                battleInputRouter,
+                gridCursorController,
+                battleCameraController,
                 battlePathView, battleUnitsViewController, battleActionMenuView,
                 commandProcessor, battleForecastView,
                 battleCombatPresentationController,
@@ -112,23 +167,58 @@ namespace FE.Presentation
                 commandProcessor,
                 battleSelectionController,
                 battleEnemyPhaseController,
-                gridPointerController,
+                battleInputRouter,
                 battleUnitsViewController);
             battleHistoryPanelController ??=
                 FindObjectOfType<BattleHistoryPanelController>();
             battleHistoryPanelController?.Init(
                 context,
                 RewindCoordinator,
-                gridPointerController,
+                battleInputRouter,
                 battleSelectionController,
                 battleTurnPresentationController);
 
             EnsureBattleMenu();
             EnsureBattleOutcomeView();
-            battleTurnPresentationController.BattleEnded -=
-                battleOutcomeView.Show;
-            battleTurnPresentationController.BattleEnded +=
-                battleOutcomeView.Show;
+            battleSceneFlowController =
+                GetComponent<BattleSceneFlowController>();
+            if (battleSceneFlowController == null)
+            {
+                battleSceneFlowController =
+                    gameObject.AddComponent<
+                        BattleSceneFlowController>();
+            }
+
+            battleSceneFlowController.Init(
+                context,
+                commandProcessor,
+                battleTurnPresentationController,
+                battleSelectionController,
+                battleOutcomeView);
+        }
+
+        private void BindObjectiveHud(
+            BattleContext context,
+            BattleCommandProcessor commandProcessor)
+        {
+            if (objectiveHudPrefab != null)
+            {
+                BattleObjectiveHudView hud =
+                    Instantiate(objectiveHudPrefab);
+                hud.Bind(context, commandProcessor);
+                return;
+            }
+
+            BattleObjectiveHudView existingHud =
+                FindObjectOfType<BattleObjectiveHudView>();
+            if (existingHud != null)
+            {
+                existingHud.Bind(context, commandProcessor);
+                return;
+            }
+
+            Debug.LogWarning(
+                "BattleBootstrap: objectiveHudPrefab is not assigned.");
         }
 
         private void EnsureBattleMenu()
@@ -167,7 +257,22 @@ namespace FE.Presentation
             battleMenuController.Init(
                 menuView,
                 battleTurnPresentationController,
-                battleSelectionController);
+                battleSelectionController,
+                battleInputRouter);
+        }
+
+        private void InitializeGridCursor(
+            BattleContext context)
+        {
+            foreach (BattleUnit unit in context.Units.AllUnits)
+            {
+                if (!unit.IsDead &&
+                    unit.Fac == Faction.Player)
+                {
+                    gridCursorController.SetCursor(unit.CurGrid);
+                    return;
+                }
+            }
         }
 
         private void EnsureBattleOutcomeView()
@@ -177,23 +282,20 @@ namespace FE.Presentation
                 return;
             }
 
-            battleOutcomeView =
-                FindObjectOfType<BattleOutcomeView>();
-
-            if (battleOutcomeView != null)
+            if (battleOutcomePrefab != null)
             {
+                battleOutcomeView =
+                    Instantiate(battleOutcomePrefab);
                 return;
             }
 
-            GameObject outcomeCanvas = new GameObject(
-                "BattleOutcomeCanvas",
-                typeof(RectTransform),
-                typeof(Canvas),
-                typeof(CanvasScaler),
-                typeof(GraphicRaycaster),
-                typeof(BattleOutcomeView));
             battleOutcomeView =
-                outcomeCanvas.GetComponent<BattleOutcomeView>();
+                FindObjectOfType<BattleOutcomeView>();
+            if (battleOutcomeView == null)
+            {
+                Debug.LogError(
+                    "BattleBootstrap: battleOutcomePrefab is not assigned.");
+            }
         }
 
         private void EnsureUnitInfoView()
@@ -225,13 +327,6 @@ namespace FE.Presentation
 
         private void OnDestroy()
         {
-            if (battleTurnPresentationController != null &&
-                battleOutcomeView != null)
-            {
-                battleTurnPresentationController.BattleEnded -=
-                    battleOutcomeView.Show;
-            }
-
             battleSelectionController?.Dispose();
             threatArrowPresenter?.Hide();
         }

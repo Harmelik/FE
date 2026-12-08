@@ -1,6 +1,8 @@
+using System;
 using FE.Core;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace FE.Presentation
@@ -10,42 +12,96 @@ namespace FE.Presentation
         [SerializeField] private CanvasGroup canvasGroup;
         [SerializeField] private TMP_Text titleText;
         [SerializeField] private TMP_Text reasonText;
+        [SerializeField] private TMP_Text statsText;
+        [SerializeField] private Button retryButton;
 
+        private Action retryAction;
         private bool isVisible;
 
         private void Awake()
         {
-            EnsureRuntimeUI();
+            if (retryButton != null)
+            {
+                retryButton.onClick.RemoveListener(
+                    OnRetryClicked);
+                retryButton.onClick.AddListener(
+                    OnRetryClicked);
+            }
+
             Hide();
         }
 
-        public void Show(BattleOutcomeResult outcome)
+        public void Show(
+            BattleResultSummary summary,
+            Action onRetry)
         {
-            EnsureRuntimeUI();
-
-            if (!outcome.IsBattleEnded || isVisible)
+            if (isVisible ||
+                !summary.Outcome.IsBattleEnded)
             {
                 return;
             }
 
-            titleText.text = GetTitle(outcome.OutcomeType);
-            reasonText.text = GetReason(outcome.Reason);
+            retryAction = onRetry;
+            titleText.text =
+                GetTitle(summary.Outcome.OutcomeType);
+            reasonText.text =
+                GetReason(summary.Outcome.Reason);
+            statsText.text =
+                $"Turns: {summary.TurnNumber}\n" +
+                $"Enemies defeated: " +
+                $"{summary.DefeatedEnemies} / " +
+                $"{summary.TotalEnemies}\n" +
+                $"Allies surviving: " +
+                $"{summary.SurvivingPlayers} / " +
+                $"{summary.TotalPlayers}\n" +
+                $"Rewinds used: {summary.RewindCount}";
+
             titleText.color =
-                outcome.OutcomeType == BattleOutcomeType.PlayerVictory
-                    ? new Color(1f, 0.85f, 0.3f, 1f)
+                summary.Outcome.OutcomeType ==
+                BattleOutcomeType.PlayerVictory
+                    ? new Color(1f, 0.82f, 0.3f, 1f)
                     : new Color(0.95f, 0.3f, 0.25f, 1f);
 
+            retryButton.interactable = true;
             isVisible = true;
             SetVisible(true);
+
+            if (EventSystem.current != null)
+            {
+                EventSystem.current.SetSelectedGameObject(
+                    retryButton.gameObject);
+            }
+        }
+
+        public void SetRetryInteractable(bool isInteractable)
+        {
+            if (retryButton != null)
+            {
+                retryButton.interactable = isInteractable;
+            }
         }
 
         public void Hide()
         {
+            retryAction = null;
             isVisible = false;
             SetVisible(false);
         }
 
-        private static string GetTitle(BattleOutcomeType outcomeType)
+        private void OnRetryClicked()
+        {
+            Action action = retryAction;
+            if (action == null)
+            {
+                return;
+            }
+
+            retryButton.interactable = false;
+            action.Invoke();
+        }
+
+        private static string GetTitle(
+            BattleOutcomeType outcomeType)
         {
             return outcomeType switch
             {
@@ -55,7 +111,8 @@ namespace FE.Presentation
             };
         }
 
-        private static string GetReason(BattleOutcomeReason reason)
+        private static string GetReason(
+            BattleOutcomeReason reason)
         {
             return reason switch
             {
@@ -65,124 +122,10 @@ namespace FE.Presentation
                     "All player units defeated",
                 BattleOutcomeReason.BothSidesDefeated =>
                     "Both sides defeated",
+                BattleOutcomeReason.BossDefeated =>
+                    "Enemy commander defeated",
                 _ => string.Empty
             };
-        }
-
-        private void EnsureRuntimeUI()
-        {
-            if (canvasGroup != null &&
-                titleText != null &&
-                reasonText != null)
-            {
-                return;
-            }
-
-            Canvas canvas = GetComponent<Canvas>();
-            if (canvas == null)
-            {
-                canvas = gameObject.AddComponent<Canvas>();
-            }
-
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 500;
-
-            if (GetComponent<CanvasScaler>() == null)
-            {
-                CanvasScaler scaler =
-                    gameObject.AddComponent<CanvasScaler>();
-                scaler.uiScaleMode =
-                    CanvasScaler.ScaleMode.ScaleWithScreenSize;
-                scaler.referenceResolution =
-                    new Vector2(1920f, 1080f);
-                scaler.matchWidthOrHeight = 0.5f;
-            }
-
-            if (GetComponent<GraphicRaycaster>() == null)
-            {
-                gameObject.AddComponent<GraphicRaycaster>();
-            }
-
-            RectTransform root = GetComponent<RectTransform>();
-            if (root == null)
-            {
-                root = gameObject.AddComponent<RectTransform>();
-            }
-
-            root.anchorMin = Vector2.zero;
-            root.anchorMax = Vector2.one;
-            root.offsetMin = Vector2.zero;
-            root.offsetMax = Vector2.zero;
-
-            canvasGroup ??= GetComponent<CanvasGroup>();
-            if (canvasGroup == null)
-            {
-                canvasGroup = gameObject.AddComponent<CanvasGroup>();
-            }
-
-            CreateInputBlocker(root);
-            titleText ??= CreateText(
-                root,
-                "OutcomeTitle",
-                new Vector2(1000f, 130f),
-                new Vector2(0f, 60f),
-                72f);
-            reasonText ??= CreateText(
-                root,
-                "OutcomeReason",
-                new Vector2(1000f, 80f),
-                new Vector2(0f, -45f),
-                32f);
-        }
-
-        private static void CreateInputBlocker(RectTransform root)
-        {
-            GameObject blocker = new GameObject(
-                "InputBlocker",
-                typeof(RectTransform),
-                typeof(CanvasRenderer),
-                typeof(Image));
-            blocker.transform.SetParent(root, false);
-
-            RectTransform rect =
-                blocker.GetComponent<RectTransform>();
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-
-            Image image = blocker.GetComponent<Image>();
-            image.color = new Color(0f, 0f, 0f, 0.65f);
-            image.raycastTarget = true;
-        }
-
-        private static TMP_Text CreateText(
-            RectTransform root,
-            string name,
-            Vector2 size,
-            Vector2 position,
-            float fontSize)
-        {
-            GameObject textObject = new GameObject(
-                name,
-                typeof(RectTransform),
-                typeof(TextMeshProUGUI));
-            textObject.transform.SetParent(root, false);
-
-            RectTransform rect =
-                textObject.GetComponent<RectTransform>();
-            rect.anchorMin = new Vector2(0.5f, 0.5f);
-            rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = size;
-            rect.anchoredPosition = position;
-
-            TextMeshProUGUI text =
-                textObject.GetComponent<TextMeshProUGUI>();
-            text.alignment = TextAlignmentOptions.Center;
-            text.fontSize = fontSize;
-            text.raycastTarget = false;
-            return text;
         }
 
         private void SetVisible(bool visible)
@@ -195,6 +138,15 @@ namespace FE.Presentation
             canvasGroup.alpha = visible ? 1f : 0f;
             canvasGroup.interactable = visible;
             canvasGroup.blocksRaycasts = visible;
+        }
+
+        private void OnDestroy()
+        {
+            if (retryButton != null)
+            {
+                retryButton.onClick.RemoveListener(
+                    OnRetryClicked);
+            }
         }
     }
 }

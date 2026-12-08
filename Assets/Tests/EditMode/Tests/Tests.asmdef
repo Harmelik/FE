@@ -5,6 +5,7 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "FE.Core",
+        "FE.Battle",
         "FE.Presentation"
     ],
     "includePlatforms": [

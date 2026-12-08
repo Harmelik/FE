@@ -114,6 +114,59 @@ namespace FE.Tests
             Assert.That(
                 worldHudRoot.GetComponent<WorldBillboard>(),
                 Is.Not.Null);
+
+            Transform shieldFill = healthBar.Find("ShieldFill");
+            Transform previewFill = healthBar.Find("Fill/PreviewFill");
+            Assert.That(shieldFill, Is.Not.Null);
+            Assert.That(previewFill, Is.Not.Null);
+        }
+
+        [Test]
+        public void BattleCardUiPrefabs_LoadWithWiredComponents()
+        {
+            GameObject cardItemPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Prefabs/UI/BattleCardItem.prefab");
+            Assert.That(cardItemPrefab, Is.Not.Null);
+            Assert.That(
+                cardItemPrefab.GetComponent<BattleCardItemView>(),
+                Is.Not.Null);
+
+            GameObject hudPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Prefabs/UI/BattleCardHudCanvas.prefab");
+            Assert.That(hudPrefab, Is.Not.Null);
+
+            BattleCardHudView hudView = hudPrefab.GetComponent<BattleCardHudView>();
+            Assert.That(hudView, Is.Not.Null);
+            Assert.That(
+                hudPrefab.GetComponentInChildren<BattleCardAimArrowView>(true),
+                Is.Not.Null);
+
+            var serializedHud = new SerializedObject(hudView);
+            Assert.That(
+                serializedHud.FindProperty("cardItemPrefab").objectReferenceValue,
+                Is.Not.Null);
+
+            BattleCardItemView cardItemView = cardItemPrefab.GetComponent<BattleCardItemView>();
+            var serializedCardView = new SerializedObject(cardItemView);
+            Assert.That(
+                serializedCardView.FindProperty("tacticFrameSprite").objectReferenceValue,
+                Is.Not.Null);
+            Assert.That(
+                serializedCardView.FindProperty("unitSkillFrameSprite").objectReferenceValue,
+                Is.Not.Null);
+
+            Object cardAsset = AssetDatabase.LoadMainAssetAtPath(
+                "Assets/Datas/BattleCards/Card_EmpowermentArray.asset");
+            Assert.That(cardAsset, Is.Not.Null);
+            var serializedCard = new SerializedObject(cardAsset);
+            Assert.That(
+                serializedCard.FindProperty("icon").objectReferenceValue,
+                Is.Not.Null);
+
+            Assert.That(
+                AssetDatabase.LoadAssetAtPath<Sprite>(
+                    "Assets/Arts/UI/Cards/sprite_energy_orb.png"),
+                Is.Not.Null);
         }
     }
 }

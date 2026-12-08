@@ -1,0 +1,413 @@
+using System;
+using System.Collections.Generic;
+using FE.Core;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace FE.Presentation
+{
+    public sealed class BattleInputRouter :
+        MonoBehaviour
+    {
+        [SerializeField, Range(0.1f, 0.9f)]
+        private float navigationDeadzone = 0.5f;
+        [SerializeField, Min(0f)]
+        private float navigationRepeatDelay = 0.35f;
+        [SerializeField, Min(0.02f)]
+        private float navigationRepeatInterval = 0.12f;
+
+        public event Action<Vector2> PointerMoved;
+        public event Action<GridDirection>
+            NavigationStepRequested;
+        public event Action SubmitRequested;
+        public event Action CancelRequested;
+        public event Action EscapeRequested;
+        public event Action EndTurnRequested;
+        public event Action HistoryRequested;
+        public event Action PreviousTargetRequested;
+        public event Action NextTargetRequested;
+        public event Action<float> ScrollRequested;
+        public event Action<CameraPanRequest> CameraPanRequested;
+        public event Action<float> CameraZoomRequested;
+        public event Action<BattleInputMode> InputModeChanged;
+        public event Action FocusRequested;
+
+        public bool WorldInputEnabled { get; private set; } = true;
+        public BattleInputMode CurrentInputMode { get; private set; } =
+            BattleInputMode.MouseKeyboard;
+
+        private Vector2 lastPointerPosition;
+        private bool hasPointerPosition;
+        private GridNavigationRepeater navigationRepeater;
+        private readonly HashSet<string> missingAxes = new();
+
+        private void Awake()
+        {
+            navigationRepeater = new GridNavigationRepeater(
+                navigationRepeatDelay,
+                navigationRepeatInterval);
+            ValidateAxis("GamepadCursorHorizontal");
+            ValidateAxis("GamepadCursorVertical");
+            ValidateAxis("CameraHorizontal");
+            ValidateAxis("CameraVertical");
+        }
+
+        private void Update()
+        {
+            UpdateInputMode();
+            if (WorldInputEnabled)
+            {
+                UpdatePointer();
+            }
+
+            UpdateNavigation();
+            UpdateCameraInput();
+            UpdateButtons();
+        }
+
+        public void SetWorldInputEnabled(bool isEnabled)
+        {
+            if (WorldInputEnabled == isEnabled)
+            {
+                return;
+            }
+
+            WorldInputEnabled = isEnabled;
+            navigationRepeater?.Reset();
+
+            if (isEnabled)
+            {
+                EmitPointerPosition(
+                    Input.mousePosition,
+                    force: true);
+            }
+        }
+
+        private void UpdatePointer()
+        {
+            Vector2 pointer = Input.mousePosition;
+            if (!hasPointerPosition ||
+                (pointer - lastPointerPosition).sqrMagnitude >
+                0.01f ||
+                Input.GetMouseButtonDown(0))
+            {
+                EmitPointerPosition(pointer, force: true);
+            }
+        }
+
+        private void EmitPointerPosition(
+            Vector2 pointer,
+            bool force)
+        {
+            if (!force &&
+                hasPointerPosition &&
+                (pointer - lastPointerPosition).sqrMagnitude <=
+                0.01f)
+            {
+                return;
+            }
+
+            lastPointerPosition = pointer;
+            hasPointerPosition = true;
+            PointerMoved?.Invoke(pointer);
+        }
+
+        private void UpdateNavigation()
+        {
+            Vector2 input =
+                CurrentInputMode == BattleInputMode.Gamepad
+                    ? new Vector2(
+                        ReadAxisRawSafe(
+                            "GamepadCursorHorizontal"),
+                        ReadAxisRawSafe(
+                            "GamepadCursorVertical"))
+                    : new Vector2(
+                        ReadAxisKey(
+                            KeyCode.LeftArrow,
+                            KeyCode.RightArrow),
+                        ReadAxisKey(
+                            KeyCode.DownArrow,
+                            KeyCode.UpArrow));
+            GridDirection? direction =
+                ResolveDirection(input);
+
+            if (navigationRepeater == null ||
+                !navigationRepeater.TryUpdate(
+                    direction,
+                    Time.unscaledTime,
+                    out GridDirection step))
+            {
+                return;
+            }
+
+            NavigationStepRequested?.Invoke(
+                step);
+        }
+
+        private GridDirection? ResolveDirection(
+            Vector2 input)
+        {
+            float horizontal = Mathf.Abs(input.x);
+            float vertical = Mathf.Abs(input.y);
+            if (Mathf.Max(horizontal, vertical) <
+                navigationDeadzone)
+            {
+                return null;
+            }
+
+            if (horizontal > vertical)
+            {
+                return input.x > 0f
+                    ? GridDirection.Right
+                    : GridDirection.Left;
+            }
+
+            return input.y > 0f
+                ? GridDirection.Up
+                : GridDirection.Down;
+        }
+
+        private void UpdateButtons()
+        {
+            bool pointerOverUi =
+                EventSystem.current != null &&
+                EventSystem.current.IsPointerOverGameObject();
+
+            if (Input.GetKeyDown(KeyCode.Space) ||
+                Input.GetKeyDown(KeyCode.Return) ||
+                Input.GetKeyDown(KeyCode.KeypadEnter) ||
+                Input.GetKeyDown(KeyCode.JoystickButton0) ||
+                (Input.GetMouseButtonDown(0) &&
+                 !pointerOverUi))
+            {
+                SubmitRequested?.Invoke();
+            }
+
+            if (Input.GetMouseButtonDown(1) ||
+                Input.GetKeyDown(KeyCode.JoystickButton1))
+            {
+                CancelRequested?.Invoke();
+            }
+
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                EscapeRequested?.Invoke();
+            }
+
+            if (Input.GetKeyDown(KeyCode.F) ||
+                Input.GetKeyDown(KeyCode.JoystickButton9))
+            {
+                FocusRequested?.Invoke();
+            }
+
+            if (Input.GetKeyDown(KeyCode.T) ||
+                Input.GetKeyDown(KeyCode.JoystickButton7))
+            {
+                EndTurnRequested?.Invoke();
+            }
+
+            if (Input.GetKeyDown(KeyCode.R) ||
+                Input.GetKeyDown(KeyCode.JoystickButton6))
+            {
+                HistoryRequested?.Invoke();
+            }
+
+            if (Input.GetKeyDown(KeyCode.Q) ||
+                Input.GetKeyDown(KeyCode.JoystickButton4))
+            {
+                PreviousTargetRequested?.Invoke();
+            }
+
+            if (Input.GetKeyDown(KeyCode.E) ||
+                Input.GetKeyDown(KeyCode.JoystickButton5))
+            {
+                NextTargetRequested?.Invoke();
+            }
+
+            float scroll = Input.mouseScrollDelta.y;
+            if (Mathf.Abs(scroll) > 0.01f)
+            {
+                ScrollRequested?.Invoke(scroll);
+                CameraZoomRequested?.Invoke(scroll);
+            }
+
+            if (Input.GetKeyDown(KeyCode.JoystickButton4))
+            {
+                CameraZoomRequested?.Invoke(1f);
+            }
+
+            if (Input.GetKeyDown(KeyCode.JoystickButton5))
+            {
+                CameraZoomRequested?.Invoke(-1f);
+            }
+        }
+
+        private void UpdateCameraInput()
+        {
+            Vector2 pan = Vector2.zero;
+
+            if (CurrentInputMode ==
+                BattleInputMode.MouseKeyboard)
+            {
+                if (Input.GetMouseButton(2))
+                {
+                    pan = new Vector2(
+                        Input.GetAxisRaw("Mouse X"),
+                        Input.GetAxisRaw("Mouse Y"));
+                    CameraPanRequested?.Invoke(
+                        new CameraPanRequest(pan, true));
+                    return;
+                }
+
+                pan = new Vector2(
+                    ReadAxisKey(KeyCode.A, KeyCode.D),
+                    ReadAxisKey(KeyCode.S, KeyCode.W));
+            }
+            else
+            {
+                pan = new Vector2(
+                    ReadAxisRawSafe("CameraHorizontal"),
+                    ReadAxisRawSafe("CameraVertical"));
+            }
+
+            CameraPanRequested?.Invoke(
+                new CameraPanRequest(pan, false));
+        }
+
+        private void UpdateInputMode()
+        {
+            if (HasGamepadActivity())
+            {
+                SetInputMode(BattleInputMode.Gamepad);
+            }
+            else if (HasMouseKeyboardActivity())
+            {
+                SetInputMode(
+                    BattleInputMode.MouseKeyboard);
+            }
+        }
+
+        private void SetInputMode(BattleInputMode mode)
+        {
+            if (CurrentInputMode == mode)
+            {
+                return;
+            }
+
+            CurrentInputMode = mode;
+            InputModeChanged?.Invoke(mode);
+        }
+
+        private bool HasGamepadActivity()
+        {
+            float leftStick = Mathf.Max(
+                Mathf.Abs(ReadAxisRawSafe(
+                    "GamepadCursorHorizontal")),
+                Mathf.Abs(ReadAxisRawSafe(
+                    "GamepadCursorVertical")));
+            float rightStick = Mathf.Max(
+                Mathf.Abs(ReadAxisRawSafe(
+                    "CameraHorizontal")),
+                Mathf.Abs(ReadAxisRawSafe(
+                    "CameraVertical")));
+            if (Mathf.Max(leftStick, rightStick) > 0.25f)
+            {
+                return true;
+            }
+
+            for (int button = 0; button <= 9; button++)
+            {
+                KeyCode keyCode =
+                    (KeyCode)((int)KeyCode.JoystickButton0 +
+                              button);
+                if (Input.GetKeyDown(keyCode))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool HasMouseKeyboardActivity()
+        {
+            if (Mathf.Abs(Input.GetAxisRaw("Mouse X")) >
+                    0.01f ||
+                Mathf.Abs(Input.GetAxisRaw("Mouse Y")) >
+                    0.01f)
+            {
+                return true;
+            }
+
+            if (Input.GetMouseButton(0) ||
+                Input.GetMouseButton(1) ||
+                Input.GetMouseButton(2))
+            {
+                return true;
+            }
+
+            return Input.GetKey(KeyCode.W) ||
+                   Input.GetKey(KeyCode.A) ||
+                   Input.GetKey(KeyCode.S) ||
+                   Input.GetKey(KeyCode.D) ||
+                   Input.GetKey(KeyCode.LeftArrow) ||
+                   Input.GetKey(KeyCode.RightArrow) ||
+                   Input.GetKey(KeyCode.UpArrow) ||
+                   Input.GetKey(KeyCode.DownArrow) ||
+                   Input.GetKey(KeyCode.F) ||
+                   Input.GetKey(KeyCode.Q) ||
+                   Input.GetKey(KeyCode.E) ||
+                   Input.GetKey(KeyCode.R) ||
+                   Input.GetKey(KeyCode.T) ||
+                   Input.GetKey(KeyCode.Space) ||
+                   Input.GetKey(KeyCode.Escape);
+        }
+
+        private static float ReadAxisKey(
+            KeyCode negative,
+            KeyCode positive)
+        {
+            float value = 0f;
+            if (Input.GetKey(negative))
+            {
+                value -= 1f;
+            }
+
+            if (Input.GetKey(positive))
+            {
+                value += 1f;
+            }
+
+            return value;
+        }
+
+        private void ValidateAxis(string axisName)
+        {
+            ReadAxisRawSafe(axisName);
+        }
+
+        private float ReadAxisRawSafe(string axisName)
+        {
+            if (missingAxes.Contains(axisName))
+            {
+                return 0f;
+            }
+
+            try
+            {
+                return Input.GetAxisRaw(axisName);
+            }
+            catch (ArgumentException)
+            {
+                missingAxes.Add(axisName);
+                Debug.LogWarning(
+                    $"Input axis '{axisName}' is not loaded. " +
+                    "Restart Unity after changing Input Manager " +
+                    "settings. Gamepad stick input is disabled " +
+                    "for this session.",
+                    this);
+                return 0f;
+            }
+        }
+    }
+}

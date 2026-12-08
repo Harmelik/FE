@@ -41,14 +41,6 @@ namespace FE.Core
                 return true;
             }
 
-            if (enemiesAlive == 0)
-            {
-                result = new BattleOutcomeResult(
-                    BattleOutcomeType.PlayerVictory,
-                    BattleOutcomeReason.AllEnemiesDefeated);
-                return true;
-            }
-
             if (playersAlive == 0)
             {
                 result = new BattleOutcomeResult(
@@ -57,7 +49,28 @@ namespace FE.Core
                 return true;
             }
 
-            return false;
+            BattleObjectiveProgress progress =
+                context.Objective.GetProgress(context);
+            if (!progress.IsSatisfied)
+            {
+                return false;
+            }
+
+            BattleOutcomeReason reason =
+                context.Objective.Kind switch
+                {
+                    BattleObjectiveKind.Rout =>
+                        BattleOutcomeReason.AllEnemiesDefeated,
+                    BattleObjectiveKind.DefeatBoss =>
+                        BattleOutcomeReason.BossDefeated,
+                    _ => throw new System.InvalidOperationException(
+                        $"Unsupported objective: {context.Objective.Kind}.")
+                };
+
+            result = new BattleOutcomeResult(
+                BattleOutcomeType.PlayerVictory,
+                reason);
+            return true;
         }
     }
 }

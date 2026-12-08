@@ -1,6 +1,7 @@
 using System;
 using FE.Core;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace FE.Presentation
@@ -79,6 +80,7 @@ namespace FE.Presentation
             attackButton.interactable = canAttack && attackCallback != null;
 
             SetVisible(true);
+            SelectDefaultButton();
         }
 
         public void Hide()
@@ -87,7 +89,33 @@ namespace FE.Presentation
             onWait = null;
             onCancel = null;
 
+            if (EventSystem.current != null &&
+                EventSystem.current.currentSelectedGameObject != null &&
+                EventSystem.current.currentSelectedGameObject
+                    .transform.IsChildOf(transform))
+            {
+                EventSystem.current.SetSelectedGameObject(null);
+            }
+
             SetVisible(false);
+        }
+
+        private void SelectDefaultButton()
+        {
+            if (EventSystem.current == null)
+            {
+                return;
+            }
+
+            Button defaultButton = attackButton.interactable
+                ? attackButton
+                : waitButton;
+            if (defaultButton != null &&
+                defaultButton.interactable)
+            {
+                EventSystem.current.SetSelectedGameObject(
+                    defaultButton.gameObject);
+            }
         }
 
         private void SetVisible(bool visible)

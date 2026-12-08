@@ -11,27 +11,33 @@ namespace FE.Presentation
         private BattleMenuView menuView;
         private BattleTurnPresentationController turnController;
         private BattleSelectionController selectionController;
+        private BattleInputRouter inputRouter;
         private bool isBattleEnded;
 
         public void Init(
             BattleMenuView view,
             BattleTurnPresentationController turns,
-            BattleSelectionController selection)
+            BattleSelectionController selection,
+            BattleInputRouter router)
         {
             menuView = view;
             turnController = turns;
             selectionController = selection;
+            inputRouter = router;
             isBattleEnded = false;
 
             menuView.Init(OnEndPhaseRequested);
             turnController.BattleEnded -= OnBattleEnded;
             turnController.BattleEnded += OnBattleEnded;
+            inputRouter.EscapeRequested -= OnEscapeRequested;
+            inputRouter.EscapeRequested += OnEscapeRequested;
+            inputRouter.CancelRequested -= OnCancelRequested;
+            inputRouter.CancelRequested += OnCancelRequested;
         }
 
-        private void Update()
+        private void OnEscapeRequested()
         {
-            if (menuView == null || isBattleEnded ||
-                !Input.GetKeyDown(KeyCode.Escape))
+            if (menuView == null || isBattleEnded)
             {
                 return;
             }
@@ -44,6 +50,15 @@ namespace FE.Presentation
                      turnController.CanOpenBattleMenu)
             {
                 OpenMenu();
+            }
+        }
+
+        private void OnCancelRequested()
+        {
+            if (menuView != null &&
+                menuView.IsVisible)
+            {
+                CloseMenu();
             }
         }
 
@@ -85,6 +100,14 @@ namespace FE.Presentation
             if (turnController != null)
             {
                 turnController.BattleEnded -= OnBattleEnded;
+            }
+
+            if (inputRouter != null)
+            {
+                inputRouter.EscapeRequested -=
+                    OnEscapeRequested;
+                inputRouter.CancelRequested -=
+                    OnCancelRequested;
             }
         }
     }

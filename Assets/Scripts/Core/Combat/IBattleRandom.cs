@@ -6,6 +6,7 @@ namespace FE.Core
     public interface IBattleRandom
     {
         int RollPercent();
+        int NextInt(int maxExclusive);
         BattleRandomState CaptureState();
         void RestoreState(BattleRandomState state);
     }

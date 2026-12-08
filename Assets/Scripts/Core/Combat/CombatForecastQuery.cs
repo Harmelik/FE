@@ -77,10 +77,14 @@ namespace FE.Core
                     attacker.BaseStats.Avoid +
                     attackerTerrain.AvoidBonus) : 0;
 
-            int defenderProjectedHp = Math.Max(0, defender.CurHP - attackerDamage);
+            int defenderHpDamage = Math.Max(0, attackerDamage - defender.Shield);
+            int defenderProjectedHp = Math.Max(0, defender.CurHP - defenderHpDamage);
 
-            int attackerProjectedHp = defenderCanAttack 
-                ? Math.Max(0, attacker.CurHP - defenderDamage)
+            int attackerHpDamage = defenderCanAttack
+                ? Math.Max(0, defenderDamage - attacker.Shield)
+                : 0;
+            int attackerProjectedHp = defenderCanAttack
+                ? Math.Max(0, attacker.CurHP - attackerHpDamage)
                 : attacker.CurHP;
 
             var attackerForecast = new CombatSideForecast(

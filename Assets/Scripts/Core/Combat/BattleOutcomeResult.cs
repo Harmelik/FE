@@ -12,7 +12,8 @@ namespace FE.Core
         None,
         AllEnemiesDefeated,
         AllPlayersDefeated,
-        BothSidesDefeated
+        BothSidesDefeated,
+        BossDefeated
     }
 
     public readonly struct BattleOutcomeResult

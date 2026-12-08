@@ -6,6 +6,7 @@ namespace FE.Core
         public string ErrorMessage { get; }
         public CombatAttackResult? AttackResult { get; }
         public BattlePhaseTransitionResult? PhaseTransition { get; }
+        public CardPlayResult? CardPlayResult { get; }
         public BattleOutcomeResult? BattleOutcome { get; }
 
         private BattleCommandResult(
@@ -13,12 +14,14 @@ namespace FE.Core
             string errorMessage,
             CombatAttackResult? attackResult,
             BattlePhaseTransitionResult? phaseTransition,
+            CardPlayResult? cardPlayResult,
             BattleOutcomeResult? battleOutcome)
         {
             IsSuccess = isSuccess;
             ErrorMessage = errorMessage;
             AttackResult = attackResult;
             PhaseTransition = phaseTransition;
+            CardPlayResult = cardPlayResult;
             BattleOutcome = battleOutcome;
         }
 
@@ -27,6 +30,7 @@ namespace FE.Core
             return new BattleCommandResult(
                 true,
                 string.Empty,
+                null,
                 null,
                 null,
                 null);
@@ -40,6 +44,7 @@ namespace FE.Core
                 string.Empty,
                 attackResult,
                 null,
+                null,
                 null);
         }
 
@@ -51,6 +56,19 @@ namespace FE.Core
                 string.Empty,
                 null,
                 phaseTransition,
+                null,
+                null);
+        }
+
+        public static BattleCommandResult Success(
+            CardPlayResult cardPlayResult)
+        {
+            return new BattleCommandResult(
+                true,
+                string.Empty,
+                null,
+                null,
+                cardPlayResult,
                 null);
         }
 
@@ -59,6 +77,7 @@ namespace FE.Core
             return new BattleCommandResult(
                 false,
                 errorMessage,
+                null,
                 null,
                 null,
                 null);
@@ -72,6 +91,7 @@ namespace FE.Core
                 ErrorMessage,
                 AttackResult,
                 PhaseTransition,
+                CardPlayResult,
                 battleOutcome);
         }
     }

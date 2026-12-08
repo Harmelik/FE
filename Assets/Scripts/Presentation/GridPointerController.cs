@@ -1,4 +1,3 @@
-using System;
 using FE.Battle;
 using FE.Core;
 using UnityEngine;
@@ -6,137 +5,109 @@ using UnityEngine.EventSystems;
 
 namespace FE.Presentation
 {
-    /// <summary>
-    /// 
-    /// </summary>
-    public class GridPointerController : MonoBehaviour
+    public sealed class GridPointerController :
+        MonoBehaviour
     {
         [SerializeField] private LayerMask tileLayerMask;
         [SerializeField] private Camera battleCamera;
-        private bool isInit;
+
+        private bool isInitialized;
         private GridGeometry geometry;
-        private GridMapView gridMapView;
-        private BattleMap bmMap;
-        public event Action<GridCoord> TileSelected;
-        public event Action CancelRequested;
+        private BattleMap battleMap;
+        private GridCursorController gridCursor;
+        private BattleInputRouter inputRouter;
 
-        private GridCoord? curHoverGrid;
-        public event Action<GridCoord?> HoverGridChanged;
-
-        public bool lockInput;
-
-        public bool IsGameplayInputEnabled => !lockInput;
-
-        public void SetGameplayInputEnabled(bool isEnabled)
+        public void Init(
+            GridGeometry gridGeometry,
+            BattleMap map,
+            GridCursorController cursor,
+            BattleInputRouter router)
         {
-            lockInput = !isEnabled;
-
-            if (!isEnabled)
+            if (battleCamera == null ||
+                gridGeometry == null ||
+                map == null ||
+                cursor == null ||
+                router == null ||
+                tileLayerMask.value == 0)
             {
-                UpdateHoveredGrid(null);
+                Debug.LogError(
+                    "GridPointerController dependencies are missing.",
+                    this);
+                enabled = false;
+                return;
             }
+
+            if (inputRouter != null)
+            {
+                inputRouter.PointerMoved -= OnPointerMoved;
+            }
+
+            geometry = gridGeometry;
+            battleMap = map;
+            gridCursor = cursor;
+            inputRouter = router;
+            inputRouter.PointerMoved += OnPointerMoved;
+            isInitialized = true;
         }
 
-        private void Update()
+        public bool TryGetGridUnderPointer(
+            Vector2 screenPosition,
+            out GridCoord grid)
         {
-            if (!isInit) return;
-
-            if (Input.GetMouseButtonDown(1))
+            grid = default;
+            if (!isInitialized ||
+                battleCamera == null)
             {
-                CancelRequested?.Invoke();
+                return false;
+            }
+
+            Ray ray =
+                battleCamera.ScreenPointToRay(screenPosition);
+            if (!Physics.Raycast(
+                    ray,
+                    out RaycastHit hitInfo,
+                    100f,
+                    tileLayerMask))
+            {
+                return false;
+            }
+
+            grid = geometry.WorldPosToGrid(hitInfo.point);
+            return battleMap.IsInside(grid);
+        }
+
+        private void OnPointerMoved(Vector2 screenPosition)
+        {
+            if (!isInitialized)
+            {
+                return;
             }
 
             if (EventSystem.current != null &&
                 EventSystem.current.IsPointerOverGameObject())
             {
-                UpdateHoveredGrid(null);
+                gridCursor.ClearCursor();
                 return;
             }
 
-            if (lockInput)
+            if (TryGetGridUnderPointer(
+                    screenPosition,
+                    out GridCoord grid))
             {
-                UpdateHoveredGrid(null);
-                return;
-            }
-
-            Ray ray = battleCamera.ScreenPointToRay(Input.mousePosition);
-            if (Physics.Raycast(ray, out var hitInfo, 100f, tileLayerMask))
-            {
-                var curGrid = geometry.WorldPosToGrid(hitInfo.point);
-                if (!bmMap.IsInside(curGrid))
-                {
-                    UpdateHoveredGrid(null);
-                    HoverGridChanged?.Invoke(null);
-                    curHoverGrid = null;
-                    return;
-                }
-                UpdateHoveredGrid(curGrid);
-                if (curGrid != curHoverGrid)
-                {
-                    HoverGridChanged?.Invoke(curGrid);
-                    curHoverGrid = curGrid;
-                }
-                if(Input.GetMouseButtonDown(0))
-                {
-                    TileSelected?.Invoke(curGrid);
-                }
+                gridCursor.SetCursor(grid);
             }
             else
             {
-                gridMapView.ClearHovered();
-                HoverGridChanged?.Invoke(null);
+                gridCursor.ClearCursor();
             }
         }
 
-        private void UpdateHoveredGrid(GridCoord? grid)
+        private void OnDestroy()
         {
-            if (curHoverGrid == grid)
+            if (inputRouter != null)
             {
-                return;
+                inputRouter.PointerMoved -= OnPointerMoved;
             }
-
-            curHoverGrid = grid;
-
-            if (grid.HasValue)
-            {
-                gridMapView.SetHovered(grid.Value);
-            }
-            else
-            {
-                gridMapView.ClearHovered();
-            }
-
-            HoverGridChanged?.Invoke(grid);
-        }
-
-        public void Init(GridMapView map, GridGeometry geometry, BattleMap battleMap)
-        {
-            if (battleCamera == null)
-            {
-                Debug.LogError("GridPointerController: Battle Camera 未赋值。", this);
-                enabled = false;
-                return;
-            }
-
-            if (map == null || geometry == null || battleMap == null)
-            {
-                Debug.LogError("GridPointerController: 运行时依赖未注入。", this);
-                enabled = false;
-                return;
-            }
-
-            if (tileLayerMask.value == 0)
-            {
-                Debug.LogError("GridPointerController: Tile Layer Mask 没有选择任何 Layer。", this);
-                enabled = false;
-                return;
-            }
-
-            gridMapView = map;
-            this.geometry = geometry;
-            bmMap = battleMap;
-            isInit = true;
         }
     }
 }
-

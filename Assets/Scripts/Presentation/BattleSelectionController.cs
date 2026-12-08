@@ -27,7 +27,9 @@ namespace FE.Presentation
             new EnemyRangeSelectionTracker();
         private GridMapView gridMapView;
         private BattleContext context;
-        private GridPointerController pointer;
+        private BattleInputRouter inputRouter;
+        private GridCursorController gridCursor;
+        private BattleCameraController battleCameraController;
         private BattlePathView battlePath;
         private MovementRange curMovementRange;
         private BattleUnitsViewController battleUnitsViewController;
@@ -52,8 +54,11 @@ namespace FE.Presentation
             (battleStatus == BattleStatus.Idle ||
              battleStatus == BattleStatus.UnitSelected);
 
-        public void Init(GridMapView mapView, BattleContext context, 
-            GridPointerController gridPointerController, BattlePathView battlePathView,
+        public void Init(GridMapView mapView, BattleContext context,
+            BattleInputRouter battleInputRouter,
+            GridCursorController gridCursorController,
+            BattleCameraController battleCameraController,
+            BattlePathView battlePathView,
             BattleUnitsViewController battleUnitsViewController, BattleActionMenuView actionMenuView,
             BattleCommandProcessor commandProcessor, BattleForecastView resultView,
             BattleCombatPresentationController combatPresentationController,
@@ -61,7 +66,8 @@ namespace FE.Presentation
             ThreatArrowPresenter threatArrowPresenter)
         {
             if (mapView == null || context == null 
-            || gridPointerController == null || battlePathView == null
+            || battleInputRouter == null || gridCursorController == null
+            || battlePathView == null
             || battleUnitsViewController == null || actionMenuView == null
             || commandProcessor == null || resultView == null
             || combatPresentationController == null) return;
@@ -76,17 +82,45 @@ namespace FE.Presentation
             this.unitInfoView = unitInfoView;
             this.threatArrowPresenter = threatArrowPresenter;
 
-            if (pointer != null)
+            if (inputRouter != null)
             {
-                pointer.TileSelected -= OnClickGrid;
-                pointer.HoverGridChanged -= OnHoverChanged;
-                pointer.CancelRequested -= OnCancelRequested;
+                inputRouter.SubmitRequested -=
+                    OnSubmitRequested;
+                inputRouter.CancelRequested -=
+                    OnCancelRequested;
+                inputRouter.EscapeRequested -=
+                    OnEscapeInputRequested;
+                inputRouter.NavigationStepRequested -=
+                    OnNavigationStepRequested;
+                inputRouter.PreviousTargetRequested -=
+                    OnQPressed;
+                inputRouter.NextTargetRequested -=
+                    OnEPressed;
             }
 
-            pointer = gridPointerController;
-            pointer.TileSelected += OnClickGrid;
-            pointer.HoverGridChanged += OnHoverChanged;
-            pointer.CancelRequested += OnCancelRequested;
+            if (gridCursor != null)
+            {
+                gridCursor.CursorChanged -=
+                    OnHoverChanged;
+            }
+
+            inputRouter = battleInputRouter;
+            gridCursor = gridCursorController;
+            this.battleCameraController =
+                battleCameraController;
+            gridCursor.CursorChanged += OnHoverChanged;
+            inputRouter.SubmitRequested +=
+                OnSubmitRequested;
+            inputRouter.CancelRequested +=
+                OnCancelRequested;
+            inputRouter.EscapeRequested +=
+                OnEscapeInputRequested;
+            inputRouter.NavigationStepRequested +=
+                OnNavigationStepRequested;
+            inputRouter.PreviousTargetRequested +=
+                OnQPressed;
+            inputRouter.NextTargetRequested +=
+                OnEPressed;
 
             this.resultView = resultView;
         }
@@ -249,11 +283,6 @@ namespace FE.Presentation
             battlePath?.HidePath();
             unitInfoView?.Hide();
             threatArrowPresenter?.Hide();
-            resultView.SetActions(
-                OnEscapePressed,
-                OnQPressed,
-                OnEPressed,
-                OnConfirmPressed);
             ChangeState(BattleStatus.BattleForecast);
             RefreshCurrentTarget();
         }
@@ -551,6 +580,56 @@ namespace FE.Presentation
             }
         }
 
+        private void OnSubmitRequested()
+        {
+            if (isExternalInputSuspended)
+            {
+                return;
+            }
+
+            if (battleStatus == BattleStatus.BattleForecast)
+            {
+                OnConfirmPressed();
+                return;
+            }
+
+            if (!CanHandleGridInput() ||
+                gridCursor == null ||
+                !gridCursor.CurrentGrid.HasValue)
+            {
+                return;
+            }
+
+            OnClickGrid(gridCursor.CurrentGrid.Value);
+        }
+
+        private void OnNavigationStepRequested(
+            GridDirection direction)
+        {
+            if (battleStatus != BattleStatus.BattleForecast ||
+                isExternalInputSuspended)
+            {
+                return;
+            }
+
+            if (direction == GridDirection.Left)
+            {
+                OnQPressed();
+            }
+            else if (direction == GridDirection.Right)
+            {
+                OnEPressed();
+            }
+        }
+
+        private void OnEscapeInputRequested()
+        {
+            if (battleStatus == BattleStatus.BattleForecast)
+            {
+                OnEscapePressed();
+            }
+        }
+
         private void CancelCurrentSelection()
         {
             if (curSelectPlayer == null)
@@ -759,7 +838,8 @@ namespace FE.Presentation
             unitInfoView?.Hide();
             threatArrowPresenter?.Hide();
             ChangeState(BattleStatus.BattleEnded);
-            pointer?.SetGameplayInputEnabled(false);
+            inputRouter?.SetWorldInputEnabled(false);
+            gridCursor?.SetNavigationEnabled(false);
             battleUnitsViewController.RefreshActionStates(context);
             BattleEnded?.Invoke(outcome);
         }
@@ -923,7 +1003,7 @@ namespace FE.Presentation
         {
             battleStatus = next;
 
-            if (pointer != null)
+            if (inputRouter != null)
             {
                 RefreshPointerInputEnabled();
             }
@@ -1050,7 +1130,8 @@ namespace FE.Presentation
 
         private void RefreshPointerInputEnabled()
         {
-            if (pointer == null)
+            if (inputRouter == null ||
+                gridCursor == null)
             {
                 return;
             }
@@ -1059,17 +1140,42 @@ namespace FE.Presentation
                 battleStatus == BattleStatus.Idle ||
                 battleStatus == BattleStatus.UnitSelected ||
                 battleStatus == BattleStatus.BattleForecast;
-            pointer.SetGameplayInputEnabled(
-                isPlayable && !isExternalInputSuspended);
+            bool isEnabled =
+                isPlayable && !isExternalInputSuspended;
+            inputRouter.SetWorldInputEnabled(isEnabled);
+            gridCursor.SetNavigationEnabled(
+                isEnabled &&
+                (battleStatus == BattleStatus.Idle ||
+                 battleStatus == BattleStatus.UnitSelected));
+            battleCameraController?.SetInputEnabled(
+                isEnabled &&
+                (battleStatus == BattleStatus.Idle ||
+                 battleStatus == BattleStatus.UnitSelected));
         }
 
         public void Dispose()
         {
-            if (pointer != null)
+            if (inputRouter != null)
             {
-                pointer.TileSelected -= OnClickGrid;
-                pointer.HoverGridChanged -= OnHoverChanged;
-                pointer.CancelRequested -= OnCancelRequested;
+                inputRouter.SubmitRequested -=
+                    OnSubmitRequested;
+                inputRouter.CancelRequested -=
+                    OnCancelRequested;
+                inputRouter.EscapeRequested -=
+                    OnEscapeInputRequested;
+                inputRouter.NavigationStepRequested -=
+                    OnNavigationStepRequested;
+                inputRouter.PreviousTargetRequested -=
+                    OnQPressed;
+                inputRouter.NextTargetRequested -=
+                    OnEPressed;
+                inputRouter.SetWorldInputEnabled(true);
+            }
+
+            if (gridCursor != null)
+            {
+                gridCursor.CursorChanged -=
+                    OnHoverChanged;
             }
 
             if (battlePath != null)
@@ -1084,10 +1190,6 @@ namespace FE.Presentation
                 resultView.Hide();
             }
 
-            if (pointer != null)
-            {
-                pointer.SetGameplayInputEnabled(true);
-            }
         }
     }
 }

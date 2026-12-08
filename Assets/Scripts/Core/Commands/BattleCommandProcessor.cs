@@ -9,6 +9,8 @@ namespace FE.Core
         private UnitActionTransaction activeUnitAction;
 
         public BattleHistoryService History { get; }
+        public int RewindCount { get; private set; }
+        public event Action<BattleContext> StateChanged;
 
         public BattleCommandProcessor(BattleContext context)
         {
@@ -68,7 +70,15 @@ namespace FE.Core
             }
 
             CancelUnitAction();
-            return History.TryRewindToBefore(historyIndex);
+            bool rewound =
+                History.TryRewindToBefore(historyIndex);
+            if (rewound)
+            {
+                RewindCount++;
+                StateChanged?.Invoke(context);
+            }
+
+            return rewound;
         }
 
         public BattleCommandResult Execute(IBattleCommand command)
@@ -88,6 +98,7 @@ namespace FE.Core
             UnitActionTransaction transaction = null;
             bool createdAutomaticTransaction = false;
             BattleSnapshot phaseSnapshot = null;
+            BattleSnapshot cardPlaySnapshot = null;
 
             if (descriptor.HasValue)
             {
@@ -103,6 +114,18 @@ namespace FE.Core
                         return BattleCommandResult.Failure(
                             transactionError);
                     }
+                }
+                else if (descriptor.Value.Kind ==
+                         BattleHistoryKind.CardPlay)
+                {
+                    if (activeUnitAction != null)
+                    {
+                        return BattleCommandResult.Failure(
+                            "Cannot play a card while a unit action is open.");
+                    }
+
+                    cardPlaySnapshot =
+                        BattleSnapshotService.Capture(context);
                 }
                 else
                 {
@@ -164,6 +187,16 @@ namespace FE.Core
                         phaseSnapshot,
                         result.PhaseTransition.Value);
                 }
+                else if (descriptor.Value.Kind ==
+                         BattleHistoryKind.CardPlay &&
+                         cardPlaySnapshot != null &&
+                         result.IsSuccess &&
+                         result.CardPlayResult.HasValue)
+                {
+                    History.RecordCardPlay(
+                        cardPlaySnapshot,
+                        result.CardPlayResult.Value);
+                }
             }
 
             if (context.Turns.CurrentPhase ==
@@ -173,6 +206,7 @@ namespace FE.Core
                 CommitUnitAction();
             }
 
+            StateChanged?.Invoke(context);
             return result;
         }
 

@@ -23,7 +23,9 @@ namespace FE.Core
                     unit.CurHP,
                     unit.CurGrid,
                     unit.HasActed,
-                    unit.EquippedWeapon);
+                    unit.EquippedWeapon,
+                    unit.Shield,
+                    unit.TurnMovementBonus);
             }
 
             return new BattleSnapshot(
@@ -34,7 +36,9 @@ namespace FE.Core
                 context.Turns.CurrentOutcome,
                 context.BattleRandom.CaptureState(),
                 unitStates,
-                context.Map.CaptureTerrainTypes());
+                context.Map.CaptureTerrainTypes(),
+                context.Energy.CaptureState(),
+                context.Cards.CaptureState());
         }
 
         public static void Restore(
@@ -64,7 +68,9 @@ namespace FE.Core
                     unitState.CurrentHP,
                     unitState.Grid,
                     unitState.HasActed,
-                    unitState.EquippedWeapon);
+                    unitState.EquippedWeapon,
+                    unitState.Shield,
+                    unitState.TurnMovementBonus);
             }
 
             context.Units.RebuildIndexes();
@@ -74,6 +80,10 @@ namespace FE.Core
                 snapshot.Outcome);
             context.BattleRandom.RestoreState(
                 snapshot.RandomState);
+            context.Energy.RestoreState(
+                snapshot.EnergyState);
+            context.Cards.RestoreState(
+                snapshot.CardState);
         }
 
         private static void Validate(

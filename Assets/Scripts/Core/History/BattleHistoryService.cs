@@ -89,6 +89,21 @@ namespace FE.Core
             TrimOldestEntries();
         }
 
+        internal void RecordCardPlay(
+            BattleSnapshot beforeState,
+            CardPlayResult cardPlayResult)
+        {
+            entries.Add(new BattleHistoryEntry(
+                BattleHistoryKind.CardPlay,
+                beforeState,
+                cardPlayResult.CasterUnitId,
+                cardPlayResult.CasterUnitId.HasValue ? Faction.Player : null,
+                Array.Empty<BattleHistoryStep>(),
+                null,
+                cardPlayResult));
+            TrimOldestEntries();
+        }
+
         private void TrimOldestEntries()
         {
             int removeCount = entries.Count - maxEntries;

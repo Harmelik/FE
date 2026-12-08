@@ -23,13 +23,30 @@ namespace FE.Core
 
         public int RollPercent()
         {
+            return (int)(NextUInt() % 100u);
+        }
+
+        public int NextInt(int maxExclusive)
+        {
+            if (maxExclusive <= 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(maxExclusive),
+                    maxExclusive,
+                    "Upper bound must be positive.");
+            }
+
+            return (int)(NextUInt() % (uint)maxExclusive);
+        }
+
+        private uint NextUInt()
+        {
             uint value = state;
             value ^= value << 13;
             value ^= value >> 17;
             value ^= value << 5;
             state = value;
-
-            return (int)(value % 100u);
+            return value;
         }
 
         public BattleRandomState CaptureState()

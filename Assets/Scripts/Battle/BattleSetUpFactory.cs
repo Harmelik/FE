@@ -30,8 +30,17 @@ namespace FE.Battle
                     "BattleEncounterConfig deployment lists are null.");
             }
 
+            if (config.ObjectiveConfig == null)
+            {
+                throw new InvalidOperationException(
+                    "BattleEncounterConfig has no objective config.");
+            }
+
+            ValidateBossDeployments(config);
             BattleMap map = config.MapConfig.CreateMap();
             BattleUnitController controller = new BattleUnitController();
+            IBattleObjective objective =
+                config.ObjectiveConfig.CreateRuntimeObjective();
             int value = 0;
             UnitId curId = new UnitId(value);
             foreach (var player in config.PlayerDeployments)
@@ -69,12 +78,54 @@ namespace FE.Battle
             }
             BattleTurnController turns =
                 new BattleTurnController(controller);
+            BattleEnergyState energy = config.DeckConfig != null
+                ? config.DeckConfig.CreateEnergyState()
+                : new BattleEnergyState();
+            BattleCardController cards = config.DeckConfig != null
+                ? config.DeckConfig.CreateCardController()
+                : new BattleCardController();
 
             return new BattleContext(
                 map,
                 controller,
                 new SeededBattleRandom(battleRandomSeed),
-                turns);
+                turns,
+                objective,
+                energy,
+                cards);
+        }
+
+        private static void ValidateBossDeployments(
+            BattleEncounterConfig config)
+        {
+            foreach (UnitDeploymentData deployment in
+                     config.PlayerDeployments)
+            {
+                if (deployment != null && deployment.IsBoss)
+                {
+                    throw new InvalidOperationException(
+                        "Player deployments cannot be marked as bosses.");
+                }
+            }
+
+            if (config.ObjectiveConfig.Kind !=
+                BattleObjectiveKind.DefeatBoss)
+            {
+                return;
+            }
+
+            foreach (UnitDeploymentData deployment in
+                     config.EnemyDeployments)
+            {
+                if (deployment != null && deployment.IsBoss)
+                {
+                    return;
+                }
+            }
+
+            throw new InvalidOperationException(
+                "DefeatBoss objective requires at least one " +
+                "boss enemy deployment.");
         }
 
         private static BattleUnit CreateUnit(
@@ -121,7 +172,8 @@ namespace FE.Battle
                 unitClass,
                 weapon,
                 definition.CreateStats(),
-                deployment.ToGridCoord());
+                deployment.ToGridCoord(),
+                deployment.IsBoss);
         }
     }
 }

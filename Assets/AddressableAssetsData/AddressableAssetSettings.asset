@@ -1,0 +1,111 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 468a46d0ae32c3544b7d98094e6448a9, type: 3}
+  m_Name: AddressableAssetSettings
+  m_EditorClassIdentifier: 
+  m_DefaultGroup: 710713c65410021459f652f8b818aff0
+  m_currentHash:
+    serializedVersion: 2
+    Hash: 00000000000000000000000000000000
+  m_OptimizeCatalogSize: 0
+  m_BuildRemoteCatalog: 0
+  m_BundleLocalCatalog: 0
+  m_CatalogRequestsTimeout: 0
+  m_DisableCatalogUpdateOnStart: 0
+  m_IgnoreUnsupportedFilesInBuild: 0
+  m_UniqueBundleIds: 0
+  m_NonRecursiveBuilding: 1
+  m_CCDEnabled: 0
+  m_maxConcurrentWebRequests: 3
+  m_ContiguousBundles: 1
+  m_StripUnityVersionFromBundleBuild: 0
+  m_DisableVisibleSubAssetRepresentations: 0
+  m_ShaderBundleNaming: 0
+  m_ShaderBundleCustomNaming: 
+  m_MonoScriptBundleNaming: 0
+  m_CheckForContentUpdateRestrictionsOption: 0
+  m_MonoScriptBundleCustomNaming: 
+  m_RemoteCatalogBuildPath:
+    m_Id: 
+  m_RemoteCatalogLoadPath:
+    m_Id: 
+  m_ContentStateBuildPathProfileVariableName: 
+  m_CustomContentStateBuildPath: 
+  m_ContentStateBuildPath: 
+  m_BuildAddressablesWithPlayerBuild: 0
+  m_overridePlayerVersion: '[UnityEditor.PlayerSettings.bundleVersion]'
+  m_GroupAssets:
+  - {fileID: 11400000, guid: fbc39284acfe91d4cba90276666b57a5, type: 2}
+  - {fileID: 11400000, guid: 5be7f2867f778b749bb97120ab4e6711, type: 2}
+  - {fileID: 11400000, guid: b6dfd2526efd8b14789b6cce1a84182c, type: 2}
+  - {fileID: 11400000, guid: 4bbf9215b6303674187cdcc27a5ee27d, type: 2}
+  m_BuildSettings:
+    m_CompileScriptsInVirtualMode: 0
+    m_CleanupStreamingAssetsAfterBuilds: 1
+    m_LogResourceManagerExceptions: 1
+    m_BundleBuildPath: Temp/com.unity.addressables/AssetBundles
+  m_ProfileSettings:
+    m_Profiles:
+    - m_InheritedParent: 
+      m_Id: c2fcdcd2f0281c14ba2df1ab3d41f9e7
+      m_ProfileName: Default
+      m_Values:
+      - m_Id: 9211c216336b08341b5fbd6cf062d334
+        m_Value: ServerData/[BuildTarget]
+      - m_Id: aa93af2b12ee64842b574f59ad7d5dff
+        m_Value: http://[PrivateIpAddress]:[HostingServicePort]
+      - m_Id: af14096f4b7204e46b9f004d7d567697
+        m_Value: '[UnityEngine.AddressableAssets.Addressables.BuildPath]/[BuildTarget]'
+      - m_Id: f79ecc75bdb0818478bf04ada27cdefe
+        m_Value: '{UnityEngine.AddressableAssets.Addressables.RuntimePath}/[BuildTarget]'
+      - m_Id: f9c84dbd08e6d2a4daf405fb15cbbf70
+        m_Value: '[UnityEditor.EditorUserBuildSettings.activeBuildTarget]'
+    m_ProfileEntryNames:
+    - m_Id: 9211c216336b08341b5fbd6cf062d334
+      m_Name: Remote.BuildPath
+      m_InlineUsage: 0
+    - m_Id: aa93af2b12ee64842b574f59ad7d5dff
+      m_Name: Remote.LoadPath
+      m_InlineUsage: 0
+    - m_Id: af14096f4b7204e46b9f004d7d567697
+      m_Name: Local.BuildPath
+      m_InlineUsage: 0
+    - m_Id: f79ecc75bdb0818478bf04ada27cdefe
+      m_Name: Local.LoadPath
+      m_InlineUsage: 0
+    - m_Id: f9c84dbd08e6d2a4daf405fb15cbbf70
+      m_Name: BuildTarget
+      m_InlineUsage: 0
+    m_ProfileVersion: 1
+  m_LabelTable:
+    m_LabelNames:
+    - default
+  m_SchemaTemplates: []
+  m_GroupTemplateObjects:
+  - {fileID: 11400000, guid: c718e2a8ea2f65a4ab59a64225a12c60, type: 2}
+  m_InitializationObjects: []
+  m_CertificateHandlerType:
+    m_AssemblyName: 
+    m_ClassName: 
+  m_ActivePlayerDataBuilderIndex: 3
+  m_DataBuilders:
+  - {fileID: 11400000, guid: f625364bf0a01dd4f866c847142fbe09, type: 2}
+  - {fileID: 11400000, guid: 18a718ab29fa07549823492d0fa060e1, type: 2}
+  - {fileID: 11400000, guid: 4facef410daa66a40808a341554ed023, type: 2}
+  - {fileID: 11400000, guid: 436490410d6cbd74294383f0a5539d88, type: 2}
+  m_ActiveProfileId: c2fcdcd2f0281c14ba2df1ab3d41f9e7
+  m_HostingServicesManager:
+    m_HostingServiceInfos: []
+    m_Settings: {fileID: 11400000}
+    m_NextInstanceId: 0
+    m_RegisteredServiceTypeRefs: []
+    m_PingTimeoutInMilliseconds: 5000

@@ -7,6 +7,8 @@ namespace FE.Core
     {
         public UnitId UnitId { get; }
         public int CurrentHP { get; }
+        public int Shield { get; }
+        public int TurnMovementBonus { get; }
         public GridCoord Grid { get; }
         public bool HasActed { get; }
         public WeaponProfile EquippedWeapon { get; }
@@ -16,7 +18,9 @@ namespace FE.Core
             int currentHP,
             GridCoord grid,
             bool hasActed,
-            WeaponProfile equippedWeapon)
+            WeaponProfile equippedWeapon,
+            int shield = 0,
+            int turnMovementBonus = 0)
         {
             if (currentHP < 0)
             {
@@ -26,8 +30,26 @@ namespace FE.Core
                     "HP cannot be negative.");
             }
 
+            if (shield < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(shield),
+                    shield,
+                    "Shield cannot be negative.");
+            }
+
+            if (turnMovementBonus < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(turnMovementBonus),
+                    turnMovementBonus,
+                    "Turn movement bonus cannot be negative.");
+            }
+
             UnitId = unitId;
             CurrentHP = currentHP;
+            Shield = shield;
+            TurnMovementBonus = turnMovementBonus;
             Grid = grid;
             HasActed = hasActed;
             EquippedWeapon = equippedWeapon ??
@@ -46,6 +68,8 @@ namespace FE.Core
         public BattlePhase Phase { get; }
         public BattleOutcomeResult Outcome { get; }
         public BattleRandomState RandomState { get; }
+        public BattleEnergySnapshot EnergyState { get; }
+        public BattleCardSnapshot CardState { get; }
         public ReadOnlyCollection<BattleUnitState> UnitStates { get; }
 
         internal BattleSnapshot(
@@ -56,7 +80,9 @@ namespace FE.Core
             BattleOutcomeResult outcome,
             BattleRandomState randomState,
             BattleUnitState[] unitStates,
-            TerrainType[,] terrainTypes)
+            TerrainType[,] terrainTypes,
+            BattleEnergySnapshot energyState,
+            BattleCardSnapshot cardState)
         {
             MapWidth = mapWidth;
             MapHeight = mapHeight;
@@ -64,6 +90,9 @@ namespace FE.Core
             Phase = phase;
             Outcome = outcome;
             RandomState = randomState;
+            EnergyState = energyState;
+            CardState = cardState ??
+                throw new ArgumentNullException(nameof(cardState));
             this.unitStates = unitStates ??
                 throw new ArgumentNullException(nameof(unitStates));
             this.terrainTypes = terrainTypes ??

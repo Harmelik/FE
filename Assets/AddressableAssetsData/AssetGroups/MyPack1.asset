@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: MyPack1
+  m_EditorClassIdentifier: 
+  m_GroupName: MyPack1
+  m_Data:
+    m_SerializedData: []
+  m_GUID: 52b7bccc9f990a843a240d5864f20254
+  m_SerializeEntries: []
+  m_ReadOnly: 0
+  m_Settings: {fileID: 11400000, guid: ba950724ed290f24f93795660e37cc07, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: 9f5ee671b9bfa9c4c87c0f6e29908c3f, type: 2}
+    - {fileID: 11400000, guid: cdb29bcb6ff071248b140e8bfb64d852, type: 2}
