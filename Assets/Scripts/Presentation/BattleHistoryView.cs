@@ -21,6 +21,7 @@ namespace FE.Presentation
         [SerializeField] private TMP_Text emptyHint;
 
         private readonly List<BattleHistoryEntryView> entryViews = new();
+        private readonly List<int> displayedHistoryIndices = new();
         private int selectedIndex = -1;
 
         public event Action<int> EntrySelected;
@@ -28,6 +29,10 @@ namespace FE.Presentation
         public event Action CancelRequested;
 
         public int SelectedIndex => selectedIndex;
+        public int SelectedHistoryIndex =>
+            selectedIndex >= 0 && selectedIndex < displayedHistoryIndices.Count
+                ? displayedHistoryIndices[selectedIndex]
+                : -1;
 
         private void Awake()
         {
@@ -44,7 +49,42 @@ namespace FE.Presentation
             ClearEntryViews();
             SetVisible(true);
 
-            if (entries == null || entries.Count == 0)
+            if (entries != null)
+            {
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    BattleHistoryEntry entry = entries[i];
+                    if (entry == null ||
+                        entry.BeforeState == null ||
+                        entry.BeforeState.Phase != BattlePhase.PlayerPhase)
+                    {
+                        continue;
+                    }
+
+                    int rowIndex = displayedHistoryIndices.Count;
+                    displayedHistoryIndices.Add(i);
+
+                    BattleHistoryEntryView entryView =
+                        Instantiate(entryPrefab, content);
+                    RectTransform rect =
+                        (RectTransform)entryView.transform;
+                    rect.anchorMin = new Vector2(0f, 1f);
+                    rect.anchorMax = new Vector2(1f, 1f);
+                    rect.pivot = new Vector2(0.5f, 1f);
+                    rect.sizeDelta = new Vector2(0f, EntryHeight);
+                    rect.anchoredPosition = new Vector2(
+                        0f,
+                        -rowIndex * (EntryHeight + EntrySpacing));
+                    entryView.Bind(
+                        rowIndex,
+                        entry,
+                        context,
+                        SelectIndex);
+                    entryViews.Add(entryView);
+                }
+            }
+
+            if (displayedHistoryIndices.Count == 0)
             {
                 if (emptyHint != null)
                 {
@@ -63,30 +103,9 @@ namespace FE.Presentation
 
             confirmButton?.SetInteractable(true);
 
-            for (int i = 0; i < entries.Count; i++)
-            {
-                BattleHistoryEntryView entryView =
-                    Instantiate(entryPrefab, content);
-                RectTransform rect =
-                    (RectTransform)entryView.transform;
-                rect.anchorMin = new Vector2(0f, 1f);
-                rect.anchorMax = new Vector2(1f, 1f);
-                rect.pivot = new Vector2(0.5f, 1f);
-                rect.sizeDelta = new Vector2(0f, EntryHeight);
-                rect.anchoredPosition = new Vector2(
-                    0f,
-                    -i * (EntryHeight + EntrySpacing));
-                entryView.Bind(
-                    i,
-                    entries[i],
-                    context,
-                    SelectIndex);
-                entryViews.Add(entryView);
-            }
-
             float contentHeight =
-                entries.Count * EntryHeight +
-                Mathf.Max(0, entries.Count - 1) * EntrySpacing;
+                displayedHistoryIndices.Count * EntryHeight +
+                Mathf.Max(0, displayedHistoryIndices.Count - 1) * EntrySpacing;
 
             if (content != null)
             {
@@ -95,7 +114,7 @@ namespace FE.Presentation
             }
 
             Canvas.ForceUpdateCanvases();
-            SelectIndex(entries.Count - 1);
+            SelectIndex(displayedHistoryIndices.Count - 1);
             ScrollToSelection();
         }
 
@@ -215,11 +234,19 @@ namespace FE.Presentation
                 if (view != null)
                 {
                     view.gameObject.SetActive(false);
-                    Destroy(view.gameObject);
+                    if (Application.isPlaying)
+                    {
+                        Destroy(view.gameObject);
+                    }
+                    else
+                    {
+                        DestroyImmediate(view.gameObject);
+                    }
                 }
             }
 
             entryViews.Clear();
+            displayedHistoryIndices.Clear();
             selectedIndex = -1;
         }
 

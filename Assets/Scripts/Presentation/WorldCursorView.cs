@@ -42,6 +42,7 @@ namespace FE.Presentation
             new Color(1f, 0.16f, 0.16f, 1f);
         private bool isInitialized;
         private MaterialPropertyBlock propertyBlock;
+        private static Material sharedOverlayCursorMaterial;
 
         public bool IsVisible =>
             lineRenderer != null && lineRenderer.enabled;
@@ -124,6 +125,20 @@ namespace FE.Presentation
             lineRenderer.shadowCastingMode =
                 ShadowCastingMode.Off;
             lineRenderer.receiveShadows = false;
+
+            Shader overlayShader = Shader.Find("FE/BattleOverlayCursor");
+            if (overlayShader != null)
+            {
+                if (sharedOverlayCursorMaterial == null)
+                {
+                    sharedOverlayCursorMaterial = new Material(overlayShader)
+                    {
+                        hideFlags = HideFlags.DontSave
+                    };
+                }
+
+                lineRenderer.sharedMaterial = sharedOverlayCursorMaterial;
+            }
 
             if (shape == WorldCursorShape.Circle)
             {

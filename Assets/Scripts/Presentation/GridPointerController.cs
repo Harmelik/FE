@@ -27,8 +27,7 @@ namespace FE.Presentation
                 gridGeometry == null ||
                 map == null ||
                 cursor == null ||
-                router == null ||
-                tileLayerMask.value == 0)
+                router == null)
             {
                 Debug.LogError(
                     "GridPointerController dependencies are missing.",
@@ -63,17 +62,28 @@ namespace FE.Presentation
 
             Ray ray =
                 battleCamera.ScreenPointToRay(screenPosition);
-            if (!Physics.Raycast(
+            var groundPlane = new Plane(
+                Vector3.up,
+                geometry.Origin + Vector3.up * 0.05f);
+
+            if (groundPlane.Raycast(ray, out float enter) && enter > 0f)
+            {
+                grid = geometry.WorldPosToGrid(ray.GetPoint(enter));
+                return battleMap.IsInside(grid);
+            }
+
+            if (tileLayerMask.value != 0 &&
+                Physics.Raycast(
                     ray,
                     out RaycastHit hitInfo,
                     100f,
                     tileLayerMask))
             {
-                return false;
+                grid = geometry.WorldPosToGrid(hitInfo.point);
+                return battleMap.IsInside(grid);
             }
 
-            grid = geometry.WorldPosToGrid(hitInfo.point);
-            return battleMap.IsInside(grid);
+            return false;
         }
 
         private void OnPointerMoved(Vector2 screenPosition)

@@ -24,17 +24,79 @@ namespace FE.Presentation
                 yield break;
             }
 
+            IReadOnlyList<CombatStrikeResult> strikes = attackResult.Strikes;
+            if (strikes != null && strikes.Count > 0)
+            {
+                for (int i = 0; i < strikes.Count; i++)
+                {
+                    CombatStrikeResult strike = strikes[i];
+                    BattleUnitView strikerView = strike.IsCounterattack ? defenderView : attackerView;
+                    BattleUnitView targetView = strike.IsCounterattack ? attackerView : defenderView;
+                    GridCoord targetGrid = strike.IsCounterattack ? attackResult.AttackerGrid : attackResult.DefenderGrid;
+                    GridCoord originGrid = strike.IsCounterattack ? attackResult.DefenderGrid : attackResult.AttackerGrid;
+
+                    yield return strikerView.PlayActionLunge(targetGrid).WaitForCompletion();
+
+                    if (strike.Hit)
+                    {
+                        if (strike.Damage > 0)
+                        {
+                            ShowCombatFeedback(
+                                targetView,
+                                true,
+                                strike.Damage,
+                                strike.IsCounterattack,
+                                strike.IsCrit);
+                        }
+                        else if (strike.ShieldAbsorbed > 0)
+                        {
+                            ShowCardFeedback(
+                                targetView.transform.position,
+                                strike.IsCrit ? "暴击护盾格挡!" : "护盾格挡",
+                                new Color(0.58f, 0.94f, 1f, 1f));
+                        }
+                        else
+                        {
+                            ShowCombatFeedback(
+                                targetView,
+                                true,
+                                0,
+                                strike.IsCounterattack,
+                                strike.IsCrit);
+                        }
+
+                        yield return targetView.PlayHitReaction().WaitForCompletion();
+                    }
+                    else
+                    {
+                        ShowCombatFeedback(targetView, false, 0, strike.IsCounterattack, false);
+                    }
+
+                    yield return strikerView.PlayReturnToGrid(originGrid).WaitForCompletion();
+
+                    if (strike.TargetDefeated)
+                    {
+                        yield return targetView.PlayDefeat().WaitForCompletion();
+                        onComplete?.Invoke();
+                        yield break;
+                    }
+                }
+
+                onComplete?.Invoke();
+                yield break;
+            }
+
             yield return attackerView.PlayActionLunge(attackResult.DefenderGrid).WaitForCompletion();
 
             if (attackResult.AttackerHit)
             {
-                ShowCombatFeedback(defenderView, true, attackResult.AttackerDamage, false);
+                ShowCombatFeedback(defenderView, true, attackResult.AttackerDamage, false, attackResult.AttackerCritted);
 
                 yield return defenderView.PlayHitReaction().WaitForCompletion();
             }
             else
             {
-                ShowCombatFeedback(defenderView, false, 0, false);
+                ShowCombatFeedback(defenderView, false, 0, false, false);
             }
 
             yield return attackerView.PlayReturnToGrid(attackResult.AttackerGrid).WaitForCompletion();
@@ -55,13 +117,13 @@ namespace FE.Presentation
             yield return defenderView.PlayActionLunge(attackResult.AttackerGrid).WaitForCompletion();
             if (attackResult.DefenderHit)
             {
-                ShowCombatFeedback(attackerView, true, attackResult.DefenderDamage, true);
+                ShowCombatFeedback(attackerView, true, attackResult.DefenderDamage, true, attackResult.DefenderCritted);
 
                 yield return attackerView.PlayHitReaction().WaitForCompletion();
             }
             else
             {
-                ShowCombatFeedback(attackerView, false, 0, true);
+                ShowCombatFeedback(attackerView, false, 0, true, false);
             }
 
             yield return defenderView.PlayReturnToGrid(attackResult.DefenderGrid).WaitForCompletion();
@@ -74,11 +136,72 @@ namespace FE.Presentation
             onComplete?.Invoke();
         }
 
+        public void ShowCardFeedback(
+            Vector3 worldPosition,
+            string label,
+            Color color)
+        {
+            popTextController?.ShowStatus(
+                worldPosition + Vector3.up * popupHeightOffset,
+                label,
+                color);
+        }
+
+        public IEnumerator PlayCardSkillRoutine(
+            BattleUnitView casterView,
+            BattleUnitView targetView,
+            CardPlayResult playResult,
+            GridCoord casterDestination,
+            Action onComplete)
+        {
+            if (targetView == null)
+            {
+                onComplete?.Invoke();
+                yield break;
+            }
+
+            if (casterView != null && playResult.TargetGrid.HasValue)
+            {
+                yield return casterView
+                    .PlayActionLunge(playResult.TargetGrid.Value)
+                    .WaitForCompletion();
+            }
+
+            if (playResult.AppliedAmount > 0)
+            {
+                ShowCombatFeedback(targetView, true, playResult.AppliedAmount, false);
+            }
+            else if (playResult.ShieldAbsorbed > 0)
+            {
+                ShowCardFeedback(
+                    targetView.transform.position,
+                    "护盾格挡",
+                    new Color(0.58f, 0.94f, 1f, 1f));
+            }
+
+            yield return targetView.PlayHitReaction().WaitForCompletion();
+
+            if (casterView != null)
+            {
+                yield return casterView
+                    .PlayReturnToGrid(casterDestination)
+                    .WaitForCompletion();
+            }
+
+            if (playResult.TargetDefeated)
+            {
+                yield return targetView.PlayDefeat().WaitForCompletion();
+            }
+
+            onComplete?.Invoke();
+        }
+
         private void ShowCombatFeedback(
             BattleUnitView targetView,
             bool hit,
             int damage,
-            bool isCounterattack)
+            bool isCounterattack,
+            bool isCrit = false)
         {
             if (targetView == null || popTextController == null)
             {
@@ -89,17 +212,26 @@ namespace FE.Presentation
                 targetView.transform.position +
                 Vector3.up * popupHeightOffset;
 
-            if (hit)
+            if (!hit)
             {
-                popTextController.ShowDamage(
+                popTextController.ShowMiss(
+                    popupPosition,
+                    isCounterattack);
+                return;
+            }
+
+            if (isCrit)
+            {
+                popTextController.ShowCritDamage(
                     popupPosition,
                     damage,
                     isCounterattack);
             }
             else
             {
-                popTextController.ShowMiss(
+                popTextController.ShowDamage(
                     popupPosition,
+                    damage,
                     isCounterattack);
             }
         }

@@ -17,7 +17,8 @@ namespace FE.Presentation
         public void Init(
             BattleContext context,
             GridGeometry gg,
-            GridMapView gridMapView)
+            GridMapView gridMapView,
+            BattleUnitHudOverlayController hudOverlay = null)
         {
             unitViews = new Dictionary<UnitId, BattleUnitView>();
             foreach (var unit in context.Units.AllUnits)
@@ -25,6 +26,7 @@ namespace FE.Presentation
                 var newUnitView = GameObject.Instantiate(unitView, this.transform);
                 newUnitView.Init(unit, gg, gridMapView);
                 newUnitView.name = $"Unit_{unit.Id}_{unit.DisplayName}";
+                hudOverlay?.RegisterUnit(newUnitView, unit);
                 unitViews.Add(unit.Id, newUnitView);
             }
         }
@@ -54,6 +56,7 @@ namespace FE.Presentation
                 }
 
                 view.gameObject.SetActive(!unit.IsDead);
+                view.ClearHealthPreview();
 
                 if (!unit.IsDead)
                 {

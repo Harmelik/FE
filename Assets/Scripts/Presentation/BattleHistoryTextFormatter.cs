@@ -74,15 +74,17 @@ namespace FE.Presentation
             }
             else
             {
+                string atkTags = BuildAttackTags(attack.AttackerCritted, attack.AttackerFollowedUp);
                 result =
-                    $"{actorName}攻击{targetName}，" +
+                    $"{actorName}攻击{targetName}{atkTags}，" +
                     $"造成{attack.AttackerDamage}伤害";
             }
 
             if (attack.Countered)
             {
+                string defTags = BuildAttackTags(attack.DefenderCritted, attack.DefenderFollowedUp);
                 result += attack.DefenderHit
-                    ? $"；受到{attack.DefenderDamage}伤害反击"
+                    ? $"；受到{attack.DefenderDamage}伤害反击{defTags}"
                     : "；反击未命中";
             }
 
@@ -174,6 +176,14 @@ namespace FE.Presentation
                 default:
                     return $"{actor}打出【{play.CardName}】";
             }
+        }
+
+        private static string BuildAttackTags(bool critted, bool followedUp)
+        {
+            if (critted && followedUp) return "（暴击·追击）";
+            if (critted) return "（暴击）";
+            if (followedUp) return "（追击）";
+            return string.Empty;
         }
 
         private static string GetUnitName(

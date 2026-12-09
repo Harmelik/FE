@@ -43,20 +43,25 @@ namespace FE.Core
                     GridCoord grid = target.TargetGrid.Value;
                     previousTerrain = context.Map.GetTerrainType(grid);
                     newTerrain = profile.TargetTerrain;
-                    context.Map.SetTerrain(grid, profile.TargetTerrain);
+                    context.Map.SetTerrain(
+                        grid,
+                        profile.TargetTerrain,
+                        profile.DurationTurns);
                     break;
                 }
 
                 case CardEffectKind.GrantShield:
                 {
-                    targetUnit.AddShield(profile.Power);
+                    targetUnit.AddShield(profile.Power, profile.DurationTurns);
                     appliedAmount = profile.Power;
                     break;
                 }
 
                 case CardEffectKind.GrantTurnMovement:
                 {
-                    targetUnit.AddTurnMovementBonus(profile.Power);
+                    targetUnit.AddTurnMovementBonus(
+                        profile.Power,
+                        profile.DurationTurns);
                     appliedAmount = profile.Power;
                     break;
                 }
@@ -67,7 +72,8 @@ namespace FE.Core
                         context,
                         profile,
                         caster,
-                        targetUnit);
+                        targetUnit,
+                        target.CasterDestination);
                     targetUnit.ApplyDamageDetailed(
                         rawDamage,
                         out appliedAmount,

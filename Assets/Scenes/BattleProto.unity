@@ -2907,6 +2907,8 @@ MonoBehaviour:
   battleHistoryPanelController: {fileID: 0}
   threatArrowPrefab: {fileID: 1003, guid: 7bd8543299104c06a541ce072d258b9f, type: 3}
   objectiveHudPrefab: {fileID: 1005, guid: ac60d35cb42e4ef28d99c9092b0a7b0d, type: 3}
+  cardHudPrefab: {fileID: 1005, guid: 8e51b2c3f6074d45e90f2a3b4c5d6e75, type: 3}
+  unitHudOverlayPrefab: {fileID: 1004, guid: 8e51b2c3f6074d45e90f2a3b4c5d6e82, type: 3}
   battleInputRouter: {fileID: 653681731}
   gridCursorController: {fileID: 653681732}
   battleCameraController: {fileID: 963194229}

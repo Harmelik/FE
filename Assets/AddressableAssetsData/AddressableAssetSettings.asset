@@ -15,7 +15,7 @@ MonoBehaviour:
   m_DefaultGroup: 710713c65410021459f652f8b818aff0
   m_currentHash:
     serializedVersion: 2
-    Hash: 00000000000000000000000000000000
+    Hash: 3f5dfb08e31f394abe5fe1eec95d0350
   m_OptimizeCatalogSize: 0
   m_BuildRemoteCatalog: 0
   m_BundleLocalCatalog: 0
@@ -35,15 +35,16 @@ MonoBehaviour:
   m_CheckForContentUpdateRestrictionsOption: 0
   m_MonoScriptBundleCustomNaming: 
   m_RemoteCatalogBuildPath:
-    m_Id: 
+    m_Id: 9211c216336b08341b5fbd6cf062d334
   m_RemoteCatalogLoadPath:
-    m_Id: 
-  m_ContentStateBuildPathProfileVariableName: 
+    m_Id: aa93af2b12ee64842b574f59ad7d5dff
+  m_ContentStateBuildPathProfileVariableName: <default settings path>
   m_CustomContentStateBuildPath: 
   m_ContentStateBuildPath: 
   m_BuildAddressablesWithPlayerBuild: 0
   m_overridePlayerVersion: '[UnityEditor.PlayerSettings.bundleVersion]'
   m_GroupAssets:
+  - {fileID: 11400000, guid: 1db2029cdcedb92439effb4a44c38dc8, type: 2}
   - {fileID: 11400000, guid: fbc39284acfe91d4cba90276666b57a5, type: 2}
   - {fileID: 11400000, guid: 5be7f2867f778b749bb97120ab4e6711, type: 2}
   - {fileID: 11400000, guid: b6dfd2526efd8b14789b6cce1a84182c, type: 2}

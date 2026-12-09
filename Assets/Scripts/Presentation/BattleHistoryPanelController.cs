@@ -189,15 +189,21 @@ namespace FE.Presentation
 
         private void OnConfirmRequested()
         {
-            if (!isOpen || view.SelectedIndex < 0)
+            if (!isOpen)
+            {
+                return;
+            }
+
+            int targetHistoryIndex = view.SelectedHistoryIndex;
+            if (targetHistoryIndex < 0)
             {
                 return;
             }
 
             if (rewindCoordinator.TryRewindToBefore(
-                    view.SelectedIndex))
+                    targetHistoryIndex))
             {
-                Close();
+                Close(releaseInputNextFrame: true);
             }
         }
 

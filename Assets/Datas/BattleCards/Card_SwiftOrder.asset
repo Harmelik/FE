@@ -24,3 +24,4 @@ MonoBehaviour:
   minRange: 0
   maxRange: 0
   targetTerrain: 0
+  durationTurns: 1

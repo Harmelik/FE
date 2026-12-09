@@ -43,7 +43,9 @@ namespace FE.Presentation
         [SerializeField] private Color selectedFrameColor =
             new Color(1f, 0.94f, 0.78f, 1f);
         [SerializeField] private float hoverLiftY = 44f;
-        [SerializeField] private float hoverScale = 1.14f;
+        [SerializeField] private float hoverTargetY = 186f;
+        [SerializeField] private float selectedTargetY = 178f;
+        [SerializeField] private float hoverScale = 1.18f;
         [SerializeField] private float poseTweenDuration = 0.16f;
 
         private CardInstance boundCard;
@@ -175,9 +177,11 @@ namespace FE.Presentation
             {
                 transform.SetAsLastSibling();
                 ApplyPose(
-                    basePosition + Vector2.up * (hoverLiftY * 0.85f),
+                    new Vector2(
+                        basePosition.x,
+                        Mathf.Max(basePosition.y + hoverLiftY * 0.85f, selectedTargetY)),
                     0f,
-                    Vector3.one * 1.08f,
+                    Vector3.one * 1.12f,
                     instant: false);
             }
             else if (!isHovered && !isDragging)
@@ -198,7 +202,9 @@ namespace FE.Presentation
             {
                 transform.SetAsLastSibling();
                 ApplyPose(
-                    new Vector2(basePosition.x, basePosition.y + hoverLiftY),
+                    new Vector2(
+                        basePosition.x,
+                        Mathf.Max(basePosition.y + hoverLiftY, hoverTargetY)),
                     0f,
                     Vector3.one * hoverScale,
                     instant: false);
@@ -235,7 +241,9 @@ namespace FE.Presentation
             {
                 transform.SetAsLastSibling();
                 ApplyPose(
-                    basePosition + Vector2.up * hoverLiftY,
+                    new Vector2(
+                        basePosition.x,
+                        Mathf.Max(basePosition.y + hoverLiftY, hoverTargetY)),
                     0f,
                     Vector3.one * hoverScale,
                     instant: false);

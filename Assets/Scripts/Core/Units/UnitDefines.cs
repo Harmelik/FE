@@ -69,6 +69,10 @@ namespace FE.Core
         public int Movement { get; }
         public int MinAttackRange { get; }
         public int MaxAttackRange { get; }
+        public int Speed { get; }
+        public int Dexterity { get; }
+        public int Luck { get; }
+        public bool UsesAttributeCombatFormulas { get; }
 
         public UnitStats(
             int maxHP,
@@ -94,7 +98,8 @@ namespace FE.Core
 
         /// <summary>
         /// Compatibility constructor for isolated rule tests and older callers.
-        /// New unit data reads movement from the class and range from the weapon.
+        /// New unit data reads movement from the class and range from the weapon,
+        /// and derives hit/avoid/crit from Speed, Dexterity, and Luck via Create().
         /// </summary>
         public UnitStats(
             int maxHP,
@@ -107,6 +112,39 @@ namespace FE.Core
             int movement,
             int minAttackRange,
             int maxAttackRange)
+            : this(
+                maxHP,
+                patk,
+                phyDef,
+                matk,
+                magicDef,
+                hit,
+                avoid,
+                movement,
+                minAttackRange,
+                maxAttackRange,
+                speed: 0,
+                dexterity: 0,
+                luck: 0,
+                usesAttributeCombatFormulas: false)
+        {
+        }
+
+        private UnitStats(
+            int maxHP,
+            int patk,
+            int phyDef,
+            int matk,
+            int magicDef,
+            int hit,
+            int avoid,
+            int movement,
+            int minAttackRange,
+            int maxAttackRange,
+            int speed,
+            int dexterity,
+            int luck,
+            bool usesAttributeCombatFormulas)
         {
             if (maxHP <= 0)
             {
@@ -125,6 +163,9 @@ namespace FE.Core
             ThrowIfNegative(movement, nameof(movement));
             ThrowIfNegative(minAttackRange, nameof(minAttackRange));
             ThrowIfNegative(maxAttackRange, nameof(maxAttackRange));
+            ThrowIfNegative(speed, nameof(speed));
+            ThrowIfNegative(dexterity, nameof(dexterity));
+            ThrowIfNegative(luck, nameof(luck));
 
             if (maxAttackRange < minAttackRange)
             {
@@ -144,6 +185,40 @@ namespace FE.Core
             Movement = movement;
             MinAttackRange = minAttackRange;
             MaxAttackRange = maxAttackRange;
+            Speed = speed;
+            Dexterity = dexterity;
+            Luck = luck;
+            UsesAttributeCombatFormulas = usesAttributeCombatFormulas;
+        }
+
+        public static UnitStats Create(
+            int maxHP,
+            int patk,
+            int phyDef,
+            int matk,
+            int magicDef,
+            int speed,
+            int dexterity,
+            int luck,
+            int movement = 0,
+            int minAttackRange = 0,
+            int maxAttackRange = 0)
+        {
+            return new UnitStats(
+                maxHP,
+                patk,
+                phyDef,
+                matk,
+                magicDef,
+                hit: 0,
+                avoid: 0,
+                movement: movement,
+                minAttackRange: minAttackRange,
+                maxAttackRange: maxAttackRange,
+                speed: speed,
+                dexterity: dexterity,
+                luck: luck,
+                usesAttributeCombatFormulas: true);
         }
 
         public bool CanAttackAtDistance(int distance)

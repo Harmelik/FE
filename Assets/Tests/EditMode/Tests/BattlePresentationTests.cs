@@ -1,8 +1,10 @@
 using FE.Core;
 using FE.Presentation;
 using NUnit.Framework;
+using TMPro;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace FE.Tests
 {
@@ -166,6 +168,85 @@ namespace FE.Tests
             Assert.That(
                 AssetDatabase.LoadAssetAtPath<Sprite>(
                     "Assets/Arts/UI/Cards/sprite_energy_orb.png"),
+                Is.Not.Null);
+        }
+
+        [Test]
+        public void BattleUnitHudOverlayAndStsShieldBadge_WorkAsDesigned()
+        {
+            GameObject overlayPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Prefabs/UI/BattleUnitHudOverlayCanvas.prefab");
+            Assert.That(overlayPrefab, Is.Not.Null);
+            Assert.That(
+                overlayPrefab.GetComponent<BattleUnitHudOverlayController>(),
+                Is.Not.Null);
+
+            GameObject barPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Prefabs/UI/BattleUnitHealthBar.prefab");
+            Assert.That(barPrefab, Is.Not.Null);
+
+            Assert.That(
+                AssetDatabase.LoadAssetAtPath<Sprite>(
+                    "Assets/Arts/UI/Cards/sprite_unit_shield_badge.png"),
+                Is.Not.Null);
+
+            GameObject barGo = Object.Instantiate(barPrefab);
+            BattleUnitHealthBarView barView = barGo.GetComponent<BattleUnitHealthBarView>();
+            Assert.That(barView, Is.Not.Null);
+
+            Transform shieldBadge = barGo.transform.Find("ShieldBadge");
+            Transform previewFill = barGo.transform.Find("Fill/PreviewFill");
+            Assert.That(shieldBadge, Is.Not.Null);
+            Assert.That(previewFill, Is.Not.Null);
+
+            TMP_Text shieldText = shieldBadge.GetComponentInChildren<TMP_Text>(true);
+            Image previewImage = previewFill.GetComponent<Image>();
+            Assert.That(shieldText, Is.Not.Null);
+            Assert.That(previewImage, Is.Not.Null);
+
+            barView.Init(Faction.Player);
+
+            barView.SetHealth(20, 20, 0);
+            Assert.That(shieldBadge.gameObject.activeSelf, Is.False);
+
+            barView.SetHealth(20, 20, 5);
+            Assert.That(shieldBadge.gameObject.activeSelf, Is.True);
+            Assert.That(shieldText.text, Is.EqualTo("5"));
+
+            barView.ShowShieldPreview(20, 20, 5, 5);
+            Assert.That(shieldBadge.gameObject.activeSelf, Is.True);
+            Assert.That(shieldText.text, Is.EqualTo("10"));
+
+            // 3 damage <= 5 shield -> remaining shield 2, HP bar does not flash.
+            barView.ShowDamagePreview(20, 20, 5, 3);
+            Assert.That(shieldBadge.gameObject.activeSelf, Is.True);
+            Assert.That(shieldText.text, Is.EqualTo("2"));
+            Assert.That(previewImage.enabled, Is.False);
+
+            // 8 damage > 5 shield -> shield breaks (0) AND HP overflow flashes.
+            barView.ShowDamagePreview(20, 20, 5, 8);
+            Assert.That(shieldBadge.gameObject.activeSelf, Is.True);
+            Assert.That(shieldText.text, Is.EqualTo("0"));
+            Assert.That(previewImage.enabled, Is.True);
+
+            barView.ClearPreview();
+            Assert.That(shieldText.text, Is.EqualTo("5"));
+            Assert.That(previewImage.enabled, Is.False);
+
+            Object.DestroyImmediate(barGo);
+        }
+
+        [Test]
+        public void ChineseFontAndOcclusionAssets_ExistInProject()
+        {
+            Assert.That(
+                System.IO.File.Exists("Assets/Fonts/NotoSerifCJKsc-SemiBold.otf"),
+                Is.True);
+            Assert.That(
+                AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/BattleTerrainDitherFade.shader"),
+                Is.Not.Null);
+            Assert.That(
+                AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/BattleOverlayCursor.shader"),
                 Is.Not.Null);
         }
     }

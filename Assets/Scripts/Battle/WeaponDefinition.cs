@@ -14,6 +14,7 @@ namespace FE.Battle
         [SerializeField, Min(0)] private int might = 5;
         [SerializeField] private int hit;
         [SerializeField, Range(0, 100)] private int crit;
+        [SerializeField] private int avoid;
         [SerializeField, Min(1)] private int minRange = 1;
         [SerializeField, Min(1)] private int maxRange = 1;
 
@@ -23,6 +24,7 @@ namespace FE.Battle
         public int Might => might;
         public int Hit => hit;
         public int Crit => crit;
+        public int Avoid => avoid;
         public int MinRange => minRange;
         public int MaxRange => maxRange;
 
@@ -36,7 +38,8 @@ namespace FE.Battle
                 hit,
                 crit,
                 minRange,
-                maxRange);
+                maxRange,
+                avoid);
         }
 
         private void OnValidate()

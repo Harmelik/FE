@@ -124,7 +124,9 @@ MonoBehaviour:
   normalFrameColor: {r: 1, g: 1, b: 1, a: 1}
   selectedFrameColor: {r: 1, g: 0.94, b: 0.78, a: 1}
   hoverLiftY: 44
-  hoverScale: 1.14
+  hoverTargetY: 186
+  selectedTargetY: 178
+  hoverScale: 1.18
   poseTweenDuration: 0.16
 --- !u!1 &1100
 GameObject:

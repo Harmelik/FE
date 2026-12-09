@@ -20,6 +20,10 @@ namespace FE.Battle
         [SerializeField, Min(0)] private int minRange;
         [SerializeField, Min(0)] private int maxRange;
         [SerializeField] private TerrainType targetTerrain = TerrainType.Plain;
+        [Tooltip("持续回合数；0 表示永久持续，默认 1 回合")]
+        [SerializeField, Min(0)] private int durationTurns = 1;
+        [Tooltip("范围半径（曼哈顿距离）；0 表示单体技能")]
+        [SerializeField, Min(0)] private int aoeRadius;
 
         public string CardId => cardId;
         public string DisplayName => displayName;
@@ -33,6 +37,8 @@ namespace FE.Battle
         public int MinRange => minRange;
         public int MaxRange => maxRange;
         public TerrainType TargetTerrain => targetTerrain;
+        public int DurationTurns => durationTurns;
+        public int AoeRadius => aoeRadius;
 
         public CardProfile CreateProfile()
         {
@@ -47,7 +53,9 @@ namespace FE.Battle
                 power,
                 minRange,
                 maxRange,
-                targetTerrain);
+                targetTerrain,
+                durationTurns,
+                aoeRadius);
         }
 
         private void OnValidate()

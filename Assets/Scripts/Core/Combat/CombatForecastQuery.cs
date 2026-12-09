@@ -8,6 +8,9 @@ namespace FE.Core
     /// </summary>
     public static class CombatForecastQuery
     {
+        public const int FollowUpSpeedThreshold = 4;
+        public const int CritDamageMultiplier = 3;
+
         public static bool TryCalculate(
             BattleContext context,
             BattleUnit attacker,
@@ -56,14 +59,17 @@ namespace FE.Core
                     attackerWeapon.DamageType));
 
             int attackerHitChance = CalculateHitChance(
-                attacker.BaseStats.Hit + attackerWeapon.Hit,
-                defender.BaseStats.Avoid +
-                defenderTerrain.AvoidBonus);
+                attacker.GetPanelHit(),
+                defender.GetPanelAvoid(attackerWeapon.DamageType, defenderTerrain));
+
+            int attackerCritChance = CalculateCritChance(
+                attacker.GetPanelCrit(),
+                defender.GetCritAvoid());
 
             bool defenderCanAttack =
                 defenderWeapon.CanAttackAtDistance(distance);
 
-            int defenderDamage = defenderCanAttack ? 
+            int defenderDamage = defenderCanAttack ?
                 CalculateDamage(
                     defender.GetAttackPower(defenderTerrain),
                     CalculateDefense(
@@ -71,21 +77,65 @@ namespace FE.Core
                         attackerTerrain,
                         defenderWeapon.DamageType)) : 0;
 
-            int defenderHitChance = defenderCanAttack ? 
+            int defenderHitChance = defenderCanAttack ?
                 CalculateHitChance(
-                    defender.BaseStats.Hit + defenderWeapon.Hit,
-                    attacker.BaseStats.Avoid +
-                    attackerTerrain.AvoidBonus) : 0;
+                    defender.GetPanelHit(),
+                    attacker.GetPanelAvoid(defenderWeapon.DamageType, attackerTerrain)) : 0;
 
-            int defenderHpDamage = Math.Max(0, attackerDamage - defender.Shield);
-            int defenderProjectedHp = Math.Max(0, defender.CurHP - defenderHpDamage);
+            int defenderCritChance = defenderCanAttack ?
+                CalculateCritChance(
+                    defender.GetPanelCrit(),
+                    attacker.GetCritAvoid()) : 0;
 
-            int attackerHpDamage = defenderCanAttack
-                ? Math.Max(0, defenderDamage - attacker.Shield)
+            int speedDiff = attacker.AttackSpeed - defender.AttackSpeed;
+            int attackerAttackCount = speedDiff >= FollowUpSpeedThreshold ? 2 : 1;
+            int defenderAttackCount = defenderCanAttack
+                ? (-speedDiff >= FollowUpSpeedThreshold ? 2 : 1)
                 : 0;
-            int attackerProjectedHp = defenderCanAttack
-                ? Math.Max(0, attacker.CurHP - attackerHpDamage)
-                : attacker.CurHP;
+
+            int simAttackerHp = attacker.CurHP;
+            int simAttackerShield = attacker.Shield;
+            int simDefenderHp = defender.CurHP;
+            int simDefenderShield = defender.Shield;
+            int totalAttackerRawDamage = 0;
+            int totalDefenderRawDamage = 0;
+
+            // Strike 1: Attacker initial attack
+            ApplySimulatedStrike(
+                attackerDamage,
+                ref simDefenderHp,
+                ref simDefenderShield,
+                ref totalAttackerRawDamage);
+
+            // Strike 2: Defender counterattack (if alive and in range)
+            if (defenderCanAttack && simDefenderHp > 0)
+            {
+                ApplySimulatedStrike(
+                    defenderDamage,
+                    ref simAttackerHp,
+                    ref simAttackerShield,
+                    ref totalDefenderRawDamage);
+            }
+
+            // Strike 3: Attacker follow-up (if both alive and attacker doubles)
+            if (attackerAttackCount > 1 && simAttackerHp > 0 && simDefenderHp > 0)
+            {
+                ApplySimulatedStrike(
+                    attackerDamage,
+                    ref simDefenderHp,
+                    ref simDefenderShield,
+                    ref totalAttackerRawDamage);
+            }
+
+            // Strike 4: Defender follow-up (if both alive, in range, and defender doubles)
+            if (defenderAttackCount > 1 && simDefenderHp > 0 && simAttackerHp > 0)
+            {
+                ApplySimulatedStrike(
+                    defenderDamage,
+                    ref simAttackerHp,
+                    ref simAttackerShield,
+                    ref totalDefenderRawDamage);
+            }
 
             var attackerForecast = new CombatSideForecast(
                 attacker.Id,
@@ -93,8 +143,10 @@ namespace FE.Core
                 attacker.BaseStats.MaxHP,
                 attackerDamage,
                 attackerHitChance,
-                attackerProjectedHp,
-                true);
+                simAttackerHp,
+                true,
+                attackerCritChance,
+                attackerAttackCount);
 
             var defenderForecast = new CombatSideForecast(
                 defender.Id,
@@ -102,17 +154,34 @@ namespace FE.Core
                 defender.BaseStats.MaxHP,
                 defenderDamage,
                 defenderHitChance,
-                defenderProjectedHp,
-                defenderCanAttack);
+                simDefenderHp,
+                defenderCanAttack,
+                defenderCritChance,
+                defenderAttackCount);
 
             result = new CombatForecastResult(
                 attacker.Id,
                 defender.Id,
                 distance,
                 attackerForecast,
-                defenderForecast);
+                defenderForecast,
+                totalAttackerRawDamage,
+                totalDefenderRawDamage);
 
             return true;
+        }
+
+        private static void ApplySimulatedStrike(
+            int rawDamage,
+            ref int targetHp,
+            ref int targetShield,
+            ref int totalRawDamage)
+        {
+            totalRawDamage += rawDamage;
+            int absorbed = Math.Min(targetShield, rawDamage);
+            targetShield -= absorbed;
+            int hpDamage = Math.Max(0, rawDamage - absorbed);
+            targetHp = Math.Max(0, targetHp - hpDamage);
         }
 
         private static int CalculateDistance(
@@ -148,6 +217,13 @@ namespace FE.Core
             int avoid)
         {
             return Math.Max(0, Math.Min(100, hit - avoid));
+        }
+
+        private static int CalculateCritChance(
+            int panelCrit,
+            int critAvoid)
+        {
+            return Math.Max(0, Math.Min(100, panelCrit - critAvoid));
         }
     }
 }

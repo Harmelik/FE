@@ -14,6 +14,9 @@ namespace FE.Presentation
         private Color counterDamageColor =
             new Color(1f, 0.45f, 0.25f, 1f);
         [SerializeField]
+        private Color critDamageColor =
+            new Color(1f, 0.36f, 0.14f, 1f);
+        [SerializeField]
         private Color missColor =
             new Color(0.9f, 0.9f, 0.9f, 1f);
         [SerializeField, Min(0f)] private float horizontalJitter = 14f;
@@ -33,6 +36,17 @@ namespace FE.Presentation
                 color);
         }
 
+        public void ShowCritDamage(
+            Vector3 worldPosition,
+            int damage,
+            bool isCounterattack = false)
+        {
+            Show(
+                worldPosition,
+                $"暴击 {Mathf.Max(0, damage)}!",
+                critDamageColor);
+        }
+
         public void ShowMiss(
             Vector3 worldPosition,
             bool isCounterattack = false)
@@ -41,6 +55,19 @@ namespace FE.Presentation
                 worldPosition,
                 "MISS",
                 missColor);
+        }
+
+        public void ShowStatus(
+            Vector3 worldPosition,
+            string label,
+            Color color)
+        {
+            if (string.IsNullOrEmpty(label))
+            {
+                return;
+            }
+
+            Show(worldPosition, label, color);
         }
 
         private void Show(

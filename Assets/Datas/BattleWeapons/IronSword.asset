@@ -16,7 +16,8 @@ MonoBehaviour:
   category: 1
   damageType: 0
   might: 5
-  hit: 10
+  hit: 90
   crit: 0
+  avoid: 0
   minRange: 1
   maxRange: 1

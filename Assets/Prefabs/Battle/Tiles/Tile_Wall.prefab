@@ -56,8 +56,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 0.92, y: 1.08, z: 0.92}
-  m_Center: {x: 0, y: 0.54, z: 0}
+  m_Size: {x: 0.92, y: 0.74, z: 0.92}
+  m_Center: {x: 0, y: 0.37, z: 0}
 --- !u!114 &1003
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -75,7 +75,7 @@ MonoBehaviour:
   attackColor: {r: 1, g: 0, b: 0, a: 0.34}
   hoveredMovementColor: {r: 0.45, g: 0.9, b: 1, a: 0.62}
   hoveredAttackColor: {r: 1, g: 0.45, b: 0.45, a: 0.58}
-  surfaceHeight: 1.04
+  surfaceHeight: 0.72
 --- !u!1 &2000
 GameObject:
   m_ObjectHideFlags: 0
@@ -186,8 +186,8 @@ Transform:
   m_GameObject: {fileID: 2010}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.5, z: 0}
-  m_LocalScale: {x: 0.86, y: 0.9, z: 0.86}
+  m_LocalPosition: {x: 0, y: 0.36, z: 0}
+  m_LocalScale: {x: 0.86, y: 0.62, z: 0.86}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1001}
@@ -269,8 +269,8 @@ Transform:
   m_GameObject: {fileID: 2020}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.98, z: 0}
-  m_LocalScale: {x: 0.98, y: 0.12, z: 0.98}
+  m_LocalPosition: {x: 0, y: 0.68, z: 0}
+  m_LocalScale: {x: 0.98, y: 0.1, z: 0.98}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1001}
@@ -352,7 +352,7 @@ Transform:
   m_GameObject: {fileID: 3000}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1.048, z: 0}
+  m_LocalPosition: {x: 0, y: 0.728, z: 0}
   m_LocalScale: {x: 0.94, y: 0.006, z: 0.94}
   m_ConstrainProportionsScale: 0
   m_Children: []

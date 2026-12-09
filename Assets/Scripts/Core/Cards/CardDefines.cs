@@ -72,6 +72,16 @@ namespace FE.Core
         public int MinRange { get; }
         public int MaxRange { get; }
         public TerrainType TargetTerrain { get; }
+        /// <summary>
+        /// Effect duration in player turns. Values <= 0 indicate a permanent effect.
+        /// </summary>
+        public int DurationTurns { get; }
+        public bool IsPermanent => DurationTurns <= 0;
+        /// <summary>
+        /// Manhattan AOE radius around the focus grid. 0 indicates single-target skills.
+        /// </summary>
+        public int AoeRadius { get; }
+        public bool IsAoe => AoeRadius > 0;
 
         public CardProfile(
             string cardId,
@@ -84,7 +94,9 @@ namespace FE.Core
             int power = 0,
             int minRange = 0,
             int maxRange = 0,
-            TerrainType targetTerrain = TerrainType.Plain)
+            TerrainType targetTerrain = TerrainType.Plain,
+            int durationTurns = 1,
+            int aoeRadius = 0)
         {
             if (string.IsNullOrWhiteSpace(cardId))
             {
@@ -132,6 +144,22 @@ namespace FE.Core
                     "Max range cannot be less than min range.");
             }
 
+            if (durationTurns < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(durationTurns),
+                    durationTurns,
+                    "Duration turns cannot be negative.");
+            }
+
+            if (aoeRadius < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(aoeRadius),
+                    aoeRadius,
+                    "AOE radius cannot be negative.");
+            }
+
             CardId = cardId;
             DisplayName = displayName;
             Description = description ?? string.Empty;
@@ -143,6 +171,8 @@ namespace FE.Core
             MinRange = minRange;
             MaxRange = maxRange;
             TargetTerrain = targetTerrain;
+            DurationTurns = durationTurns;
+            AoeRadius = aoeRadius;
         }
     }
 
@@ -261,12 +291,13 @@ namespace FE.Core
             return new CardProfile(
                 "empowerment_array",
                 "强化阵",
-                "将目标可行走地块改造为强化阵（+3攻击 / +20闪避）。",
+                "将目标可行走地块改造为强化阵（+3攻击 / +20闪避，持续1回合）。",
                 energyCost: 1,
                 CardCastMode.CommanderTactic,
                 CardTargetKind.Tile,
                 CardEffectKind.SetTerrain,
-                targetTerrain: TerrainType.EmpowermentArray);
+                targetTerrain: TerrainType.EmpowermentArray,
+                durationTurns: 1);
         }
 
         public static CardProfile CreateIronShieldCard()
@@ -274,12 +305,13 @@ namespace FE.Core
             return new CardProfile(
                 "iron_shield",
                 "铁壁护盾",
-                "为一名友方单位附加 5 点护盾。",
+                "为一名友方单位附加 5 点护盾（持续1回合）。",
                 energyCost: 1,
                 CardCastMode.CommanderTactic,
                 CardTargetKind.AllyUnit,
                 CardEffectKind.GrantShield,
-                power: 5);
+                power: 5,
+                durationTurns: 1);
         }
 
         public static CardProfile CreateSwiftOrderCard()
@@ -300,7 +332,7 @@ namespace FE.Core
             return new CardProfile(
                 "arcane_bolt",
                 "奥术飞弹",
-                "由一名未行动友方单位施放（射程 1-3），造成基于魔攻+3的魔法伤害且不受反击。",
+                "由一名未行动友方单位施放（射程 1-3），造成（魔攻+魔导书威力+3）的魔法伤害且不受反击。",
                 energyCost: 2,
                 CardCastMode.UnitSkill,
                 CardTargetKind.EnemyUnit,

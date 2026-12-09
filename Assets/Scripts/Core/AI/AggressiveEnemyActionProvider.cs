@@ -41,16 +41,16 @@ namespace FE.Core
                     bool isSuccessForecast = CombatForecastQuery.TryCalculate(context, enemy, target, destination, out var result);
                     if(!isSuccessForecast) continue;
 
-                    int damage = result.AttackerForecast.Damage;
+                    int damage = result.TotalAttackerRawDamage;
                     int expectedDamage = damage * result.AttackerForecast.HitChance / 100;
                     bool canKill =
                         result.DefenderForecast.ProjectedHp <= 0;
 
                     int expectedCounterDamage = 0;
-                    if(!canKill)
+                    if (!canKill)
                     {
                         expectedCounterDamage = result.CanCounter
-                            ? result.DefenderForecast.Damage * result.DefenderForecast.HitChance / 100
+                            ? result.TotalDefenderRawDamage * result.DefenderForecast.HitChance / 100
                             : 0;
                     }
                     int score =

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace FE.Core
 {
     public sealed class EndPhaseCommand :
@@ -33,6 +35,15 @@ namespace FE.Core
 
             if (transition.NewPhase == BattlePhase.PlayerPhase)
             {
+                List<GridCoord> revertedGrids =
+                    context.Map.TickTemporaryTerrains();
+                transition = new BattlePhaseTransitionResult(
+                    transition.PreviousPhase,
+                    transition.NewPhase,
+                    transition.PreviousTurnNumber,
+                    transition.NewTurnNumber,
+                    revertedGrids);
+
                 if (context.Energy.Rules.TurnStartEnergy > 0)
                 {
                     context.Energy.Gain(context.Energy.Rules.TurnStartEnergy);

@@ -20,25 +20,31 @@ namespace FE.Battle
         [SerializeField, Min(0)] private int phyDef = 3;
         [SerializeField, Min(0)] private int mAtk = 10;
         [SerializeField, Min(0)] private int magicDef = 3;
-        [SerializeField, Min(0)] private int hit = 80;
-        [SerializeField, Min(0)] private int avoid = 0;
+        [SerializeField, Min(0)] private int speed = 8;
+        [SerializeField, Min(0)] private int dexterity = 8;
+        [SerializeField, Min(0)] private int luck = 6;
+        [SerializeField, Min(0), HideInInspector] private int hit = 80;
+        [SerializeField, Min(0), HideInInspector] private int avoid = 0;
 
         public string DisplayName => displayName;
         public int Level => level;
         public UnitClassDefinition UnitClass => unitClass;
         public WeaponDefinition EquippedWeapon => equippedWeapon;
+        public int Speed => speed;
+        public int Dexterity => dexterity;
+        public int Luck => luck;
 
         public UnitStats CreateStats()
         {
-            return new UnitStats(
-                maxHP:this.maxHP,
-                patk:this.pAtk,
-                phyDef:this.phyDef,
-                matk:this.mAtk,
-                magicDef:this.magicDef,
-                hit: this.hit,
-                avoid: this.avoid
-            );
+            return UnitStats.Create(
+                maxHP: maxHP,
+                patk: pAtk,
+                phyDef: phyDef,
+                matk: mAtk,
+                magicDef: magicDef,
+                speed: speed,
+                dexterity: dexterity,
+                luck: luck);
         }
 
         private void OnValidate()

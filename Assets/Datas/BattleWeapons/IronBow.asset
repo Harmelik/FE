@@ -15,8 +15,9 @@ MonoBehaviour:
   displayName: "\u94C1\u5F13"
   category: 8
   damageType: 0
-  might: 4
-  hit: 5
+  might: 5
+  hit: 85
   crit: 0
+  avoid: 0
   minRange: 2
   maxRange: 3

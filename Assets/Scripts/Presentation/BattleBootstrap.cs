@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using FE.Battle;
 using FE.Core;
 using UnityEngine;
@@ -25,6 +26,8 @@ namespace FE.Presentation
         [SerializeField] private BattleHistoryPanelController battleHistoryPanelController;
         [SerializeField] private ThreatArrowView threatArrowPrefab;
         [SerializeField] private BattleObjectiveHudView objectiveHudPrefab;
+        [SerializeField] private BattleCardHudView cardHudPrefab;
+        [SerializeField] private BattleUnitHudOverlayController unitHudOverlayPrefab;
         [SerializeField] private BattleInputRouter battleInputRouter;
         [SerializeField] private GridCursorController gridCursorController;
         [SerializeField] private BattleCameraController battleCameraController;
@@ -38,6 +41,11 @@ namespace FE.Presentation
         private ThreatArrowPresenter threatArrowPresenter;
         private BattleOutcomeView battleOutcomeView;
         private BattleSceneFlowController battleSceneFlowController;
+        private BattleCardHudView battleCardHudView;
+        private BattleCardInteractionController battleCardInteractionController;
+        private BattleUnitHudOverlayController unitHudOverlay;
+        private BattleTerrainOcclusionController terrainOcclusionController;
+        private TerrainInfoView terrainInfoView;
         public BattleRewindCoordinator RewindCoordinator { get; private set; }
 
         public void Start()
@@ -99,10 +107,26 @@ namespace FE.Presentation
                 gridCursorController,
                 battleInputRouter);
             battlePathView.Init(gg, gridMap);
+            EnsureUnitHudOverlay();
+            unitHudOverlay?.Init(Camera.main);
             battleUnitsViewController.Init(
                 context,
                 gg,
-                gridMap);
+                gridMap,
+                unitHudOverlay);
+            terrainOcclusionController =
+                GetComponent<BattleTerrainOcclusionController>();
+            if (terrainOcclusionController == null)
+            {
+                terrainOcclusionController =
+                    gameObject.AddComponent<BattleTerrainOcclusionController>();
+            }
+
+            terrainOcclusionController.Init(
+                Camera.main,
+                context,
+                gridMap,
+                gridCursorController);
             InitializeGridCursor(context);
             threatArrowPresenter = threatArrowPrefab != null
                 ? new ThreatArrowPresenter(
@@ -112,6 +136,7 @@ namespace FE.Presentation
                     Camera.main)
                 : null;
             EnsureUnitInfoView();
+            EnsureTerrainInfoView();
 
             battleSelectionController.Init(gridMap, context,
                 battleInputRouter,
@@ -122,12 +147,16 @@ namespace FE.Presentation
                 battleCombatPresentationController,
                 unitInfoView,
                 threatArrowPresenter);
+            battleSelectionController.BindTerrainInfoView(terrainInfoView);
+            battleCardInteractionController =
+                new BattleCardInteractionController();
             RewindCoordinator = new BattleRewindCoordinator(
                 context,
                 commandProcessor,
                 gridMap,
                 battleUnitsViewController,
-                battleSelectionController);
+                battleSelectionController,
+                battleCardInteractionController);
             enemyAiDebugView = GetComponent<EnemyAiDebugView>();
             if (enemyAiDebugView == null)
             {
@@ -168,7 +197,27 @@ namespace FE.Presentation
                 battleSelectionController,
                 battleEnemyPhaseController,
                 battleInputRouter,
-                battleUnitsViewController);
+                battleUnitsViewController,
+                gridMap);
+            RewindCoordinator.BindTurnController(
+                battleTurnPresentationController);
+
+            EnsureCardHudView();
+            Dictionary<string, Sprite> cardIcons = BuildCardIconLookup();
+            battleCardInteractionController.Init(
+                context,
+                commandProcessor,
+                battleCardHudView,
+                gridMap,
+                gridPointerController,
+                battleUnitsViewController,
+                battleCombatPresentationController,
+                battleSelectionController,
+                battleTurnPresentationController,
+                battleInputRouter,
+                cardId => cardIcons.TryGetValue(cardId, out Sprite icon) ? icon : null);
+            battleSelectionController.BindCardInteractionController(
+                battleCardInteractionController);
             battleHistoryPanelController ??=
                 FindObjectOfType<BattleHistoryPanelController>();
             battleHistoryPanelController?.Init(
@@ -325,8 +374,147 @@ namespace FE.Presentation
             }
         }
 
+        private void EnsureTerrainInfoView()
+        {
+            if (terrainInfoView != null)
+            {
+                return;
+            }
+
+            terrainInfoView = FindObjectOfType<TerrainInfoView>();
+            if (terrainInfoView != null)
+            {
+                return;
+            }
+
+            Transform canvasParent = unitInfoView != null && unitInfoView.transform.parent != null
+                ? unitInfoView.transform.parent
+                : null;
+
+            if (canvasParent == null)
+            {
+                GameObject canvasGo = new GameObject(
+                    "TerrainInfoCanvas",
+                    typeof(RectTransform),
+                    typeof(Canvas),
+                    typeof(CanvasScaler));
+                Canvas canvas = canvasGo.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = 15;
+                CanvasScaler scaler = canvasGo.GetComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                scaler.matchWidthOrHeight = 0.5f;
+                canvasParent = canvasGo.transform;
+            }
+
+            GameObject terrainGo = new GameObject(
+                "TerrainInfoPanel",
+                typeof(RectTransform),
+                typeof(CanvasGroup));
+            terrainGo.transform.SetParent(canvasParent, false);
+            terrainInfoView = terrainGo.AddComponent<TerrainInfoView>();
+        }
+
+        private void EnsureCardHudView()
+        {
+            if (battleCardHudView != null)
+            {
+                return;
+            }
+
+            if (cardHudPrefab != null)
+            {
+                battleCardHudView = Instantiate(cardHudPrefab);
+                return;
+            }
+
+            battleCardHudView = FindObjectOfType<BattleCardHudView>();
+            if (battleCardHudView != null)
+            {
+                return;
+            }
+
+#if UNITY_EDITOR
+            BattleCardHudView editorPrefab =
+                UnityEditor.AssetDatabase.LoadAssetAtPath<BattleCardHudView>(
+                    "Assets/Prefabs/UI/BattleCardHudCanvas.prefab");
+            if (editorPrefab != null)
+            {
+                Debug.LogWarning(
+                    "BattleBootstrap: cardHudPrefab was null in the open scene (reload BattleProto.unity or assign it in Inspector); using Editor prefab fallback.");
+                battleCardHudView = Instantiate(editorPrefab);
+                return;
+            }
+#endif
+
+            Debug.LogWarning(
+                "BattleBootstrap: cardHudPrefab is not assigned.");
+        }
+
+        private void EnsureUnitHudOverlay()
+        {
+            if (unitHudOverlay != null)
+            {
+                return;
+            }
+
+            if (unitHudOverlayPrefab != null)
+            {
+                unitHudOverlay = Instantiate(unitHudOverlayPrefab);
+                return;
+            }
+
+            unitHudOverlay = FindObjectOfType<BattleUnitHudOverlayController>();
+            if (unitHudOverlay != null)
+            {
+                return;
+            }
+
+#if UNITY_EDITOR
+            BattleUnitHudOverlayController editorPrefab =
+                UnityEditor.AssetDatabase.LoadAssetAtPath<BattleUnitHudOverlayController>(
+                    "Assets/Prefabs/UI/BattleUnitHudOverlayCanvas.prefab");
+            if (editorPrefab != null)
+            {
+                unitHudOverlay = Instantiate(editorPrefab);
+                return;
+            }
+#endif
+
+            Debug.LogWarning(
+                "BattleBootstrap: unitHudOverlayPrefab is not assigned.");
+        }
+
+        private Dictionary<string, Sprite> BuildCardIconLookup()
+        {
+            var icons = new Dictionary<string, Sprite>();
+            BattleDeckConfig deckConfig = encounterConfig != null
+                ? encounterConfig.DeckConfig
+                : null;
+            if (deckConfig == null || deckConfig.Cards == null)
+            {
+                return icons;
+            }
+
+            for (int i = 0; i < deckConfig.Cards.Count; i++)
+            {
+                DeckCardEntry entry = deckConfig.Cards[i];
+                if (entry != null &&
+                    entry.Card != null &&
+                    !string.IsNullOrWhiteSpace(entry.Card.CardId) &&
+                    entry.Card.Icon != null)
+                {
+                    icons[entry.Card.CardId] = entry.Card.Icon;
+                }
+            }
+
+            return icons;
+        }
+
         private void OnDestroy()
         {
+            battleCardInteractionController?.Dispose();
             battleSelectionController?.Dispose();
             threatArrowPresenter?.Hide();
         }

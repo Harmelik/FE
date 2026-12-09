@@ -14,6 +14,10 @@ namespace FE.Core
         public int HitChance { get; }
         public int ProjectedHp { get; }
         public bool CanAttack { get; }
+        public int CritChance { get; }
+        public int AttackCount { get; }
+        public bool CanFollowUp => CanAttack && AttackCount > 1;
+        public int TotalForecastDamage => CanAttack ? Damage * AttackCount : 0;
 
         public CombatSideForecast(
             UnitId unitId,
@@ -22,7 +26,9 @@ namespace FE.Core
             int damage,
             int hitChance,
             int projectedHp,
-            bool canAttack)
+            bool canAttack,
+            int critChance = 0,
+            int attackCount = 1)
         {
             if (maxHp <= 0)
             {
@@ -64,6 +70,22 @@ namespace FE.Core
                     "Projected HP must be within the valid HP range.");
             }
 
+            if (critChance < 0 || critChance > 100)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(critChance),
+                    critChance,
+                    "Crit chance must be between 0 and 100.");
+            }
+
+            if (attackCount < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(attackCount),
+                    attackCount,
+                    "Attack count cannot be negative.");
+            }
+
             UnitId = unitId;
             CurrentHp = currentHp;
             MaxHp = maxHp;
@@ -71,6 +93,8 @@ namespace FE.Core
             HitChance = hitChance;
             ProjectedHp = projectedHp;
             CanAttack = canAttack;
+            CritChance = canAttack ? critChance : 0;
+            AttackCount = canAttack ? Math.Max(1, attackCount) : 0;
         }
 
         public bool IsDefeatedAfterForecast => ProjectedHp <= 0;
@@ -87,13 +111,17 @@ namespace FE.Core
         public CombatSideForecast AttackerForecast { get; }
         public CombatSideForecast DefenderForecast { get; }
         public bool CanCounter => DefenderForecast.CanAttack;
+        public int TotalAttackerRawDamage { get; }
+        public int TotalDefenderRawDamage { get; }
 
         public CombatForecastResult(
             UnitId attackerId,
             UnitId defenderId,
             int distance,
             CombatSideForecast attackerForecast,
-            CombatSideForecast defenderForecast)
+            CombatSideForecast defenderForecast,
+            int totalAttackerRawDamage = -1,
+            int totalDefenderRawDamage = -1)
         {
             if (attackerId == defenderId)
             {
@@ -121,6 +149,12 @@ namespace FE.Core
             Distance = distance;
             AttackerForecast = attackerForecast;
             DefenderForecast = defenderForecast;
+            TotalAttackerRawDamage = totalAttackerRawDamage >= 0
+                ? totalAttackerRawDamage
+                : attackerForecast.TotalForecastDamage;
+            TotalDefenderRawDamage = totalDefenderRawDamage >= 0
+                ? totalDefenderRawDamage
+                : defenderForecast.TotalForecastDamage;
         }
     }
 }

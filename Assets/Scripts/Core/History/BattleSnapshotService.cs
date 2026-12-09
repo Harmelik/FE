@@ -25,7 +25,11 @@ namespace FE.Core
                     unit.HasActed,
                     unit.EquippedWeapon,
                     unit.Shield,
-                    unit.TurnMovementBonus);
+                    unit.TurnMovementBonus,
+                    unit.PermanentShield,
+                    unit.CaptureTemporaryShields(),
+                    unit.PermanentMovementBonus,
+                    unit.CaptureTemporaryMovementBonuses());
             }
 
             return new BattleSnapshot(
@@ -38,7 +42,8 @@ namespace FE.Core
                 unitStates,
                 context.Map.CaptureTerrainTypes(),
                 context.Energy.CaptureState(),
-                context.Cards.CaptureState());
+                context.Cards.CaptureState(),
+                context.Map.CaptureTemporaryTerrains());
         }
 
         public static void Restore(
@@ -58,7 +63,8 @@ namespace FE.Core
             Validate(context, snapshot);
 
             context.Map.RestoreTerrainTypes(
-                snapshot.CaptureTerrainTypes());
+                snapshot.CaptureTerrainTypes(),
+                snapshot.CaptureTemporaryTerrains());
 
             foreach (BattleUnitState unitState in snapshot.UnitStates)
             {
@@ -69,8 +75,10 @@ namespace FE.Core
                     unitState.Grid,
                     unitState.HasActed,
                     unitState.EquippedWeapon,
-                    unitState.Shield,
-                    unitState.TurnMovementBonus);
+                    unitState.PermanentShield,
+                    unitState.TemporaryShields,
+                    unitState.PermanentMovementBonus,
+                    unitState.TemporaryMovementBonuses);
             }
 
             context.Units.RebuildIndexes();

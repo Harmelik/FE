@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace FE.Core
 {
@@ -30,39 +31,83 @@ namespace FE.Core
                     "Forecast participants do not match combat participants.");
             }
 
-            int attackerRoll = context.BattleRandom.RollPercent();
-            bool attackerHit =
-                attackerRoll < forecast.AttackerForecast.HitChance;
+            var strikes = new List<CombatStrikeResult>(4);
 
-            int attackerDamage = 0;
-            if (attackerHit)
-            {
-                attackerDamage = defender.ApplyDamage(
-                    forecast.AttackerForecast.Damage);
-            }
+            // 1. Attacker initial strike
+            CombatStrikeResult firstStrike = ExecuteSingleStrike(
+                context.BattleRandom,
+                attacker,
+                defender,
+                forecast.AttackerForecast,
+                isCounterattack: false,
+                isFollowUp: false);
+            strikes.Add(firstStrike);
 
+            int attackerRoll = firstStrike.HitRoll;
+            bool attackerHit = firstStrike.Hit;
+            int attackerTotalDamage = firstStrike.Damage;
+
+            // 2. Defender counterattack (if alive and in range)
             bool countered =
                 !defender.IsDead &&
                 forecast.DefenderForecast.CanAttack;
 
             int defenderRoll = -1;
-            int defenderDamage = 0;
             bool defenderHit = false;
             int defenderHitChance = 0;
+            int defenderTotalDamage = 0;
 
             if (countered)
             {
-                defenderHitChance =
-                    forecast.DefenderForecast.HitChance;
-                defenderRoll = context.BattleRandom.RollPercent();
-                defenderHit =
-                    defenderRoll < defenderHitChance;
+                defenderHitChance = forecast.DefenderForecast.HitChance;
+                CombatStrikeResult counterStrike = ExecuteSingleStrike(
+                    context.BattleRandom,
+                    defender,
+                    attacker,
+                    forecast.DefenderForecast,
+                    isCounterattack: true,
+                    isFollowUp: false);
+                strikes.Add(counterStrike);
 
-                if (defenderHit)
-                {
-                    defenderDamage = attacker.ApplyDamage(
-                        forecast.DefenderForecast.Damage);
-                }
+                defenderRoll = counterStrike.HitRoll;
+                defenderHit = counterStrike.Hit;
+                defenderTotalDamage += counterStrike.Damage;
+            }
+
+            // 3. Attacker follow-up strike (if both alive and attacker AS >= defender AS + 4)
+            if (!attacker.IsDead &&
+                !defender.IsDead &&
+                forecast.AttackerForecast.CanFollowUp)
+            {
+                CombatStrikeResult followUp = ExecuteSingleStrike(
+                    context.BattleRandom,
+                    attacker,
+                    defender,
+                    forecast.AttackerForecast,
+                    isCounterattack: false,
+                    isFollowUp: true);
+                strikes.Add(followUp);
+
+                attackerHit |= followUp.Hit;
+                attackerTotalDamage += followUp.Damage;
+            }
+
+            // 4. Defender follow-up strike (if both alive, in range, and defender AS >= attacker AS + 4)
+            if (!defender.IsDead &&
+                !attacker.IsDead &&
+                forecast.DefenderForecast.CanFollowUp)
+            {
+                CombatStrikeResult followUpCounter = ExecuteSingleStrike(
+                    context.BattleRandom,
+                    defender,
+                    attacker,
+                    forecast.DefenderForecast,
+                    isCounterattack: true,
+                    isFollowUp: true);
+                strikes.Add(followUpCounter);
+
+                defenderHit |= followUpCounter.Hit;
+                defenderTotalDamage += followUpCounter.Damage;
             }
 
             if (defender.IsDead)
@@ -81,16 +126,66 @@ namespace FE.Core
                 forecast.AttackerForecast.HitChance,
                 attackerRoll,
                 attackerHit,
-                attackerDamage,
+                attackerTotalDamage,
                 countered,
                 defenderHitChance,
                 defenderRoll,
                 defenderHit,
-                defenderDamage,
+                defenderTotalDamage,
                 attacker.CurHP,
                 defender.CurHP,
                 attacker.CurGrid,
-                defender.CurGrid);
+                defender.CurGrid,
+                strikes);
+        }
+
+        private static CombatStrikeResult ExecuteSingleStrike(
+            IBattleRandom battleRandom,
+            BattleUnit striker,
+            BattleUnit target,
+            CombatSideForecast sideForecast,
+            bool isCounterattack,
+            bool isFollowUp)
+        {
+            int hitRoll = battleRandom.RollPercent();
+            bool hit = hitRoll < sideForecast.HitChance;
+
+            int critRoll = -1;
+            bool isCrit = false;
+            int hpDamage = 0;
+            int shieldAbsorbed = 0;
+
+            if (hit)
+            {
+                if (sideForecast.CritChance > 0)
+                {
+                    critRoll = battleRandom.RollPercent();
+                    isCrit = critRoll < sideForecast.CritChance;
+                }
+
+                int rawDamage = isCrit
+                    ? sideForecast.Damage * CombatForecastQuery.CritDamageMultiplier
+                    : sideForecast.Damage;
+                target.ApplyDamageDetailed(
+                    rawDamage,
+                    out hpDamage,
+                    out shieldAbsorbed);
+            }
+
+            return new CombatStrikeResult(
+                striker.Id,
+                target.Id,
+                isCounterattack,
+                isFollowUp,
+                sideForecast.HitChance,
+                hitRoll,
+                hit,
+                sideForecast.CritChance,
+                critRoll,
+                isCrit,
+                hpDamage,
+                shieldAbsorbed,
+                target.CurHP);
         }
     }
 }

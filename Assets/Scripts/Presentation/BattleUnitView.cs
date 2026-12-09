@@ -28,6 +28,23 @@ namespace FE.Presentation
         private Vector3 defaultScale;
         private MaterialPropertyBlock propertyBlock;
         private Color baseMaterialColor;
+        private BattleUnitHealthBarView overlayHealthBar;
+
+        public Vector3 HealthBarAnchorWorldPosition =>
+            worldHudView != null
+                ? worldHudView.transform.position
+                : transform.position + new Vector3(0f, -0.46f, -0.34f);
+
+        public void BindOverlayHealthBar(BattleUnitHealthBarView bar)
+        {
+            overlayHealthBar = bar;
+            if (worldHudView != null && bar != null)
+            {
+                worldHudView.gameObject.SetActive(false);
+            }
+
+            RefreshHealth();
+        }
 
         public void Init(
             BattleUnit unit,
@@ -275,26 +292,70 @@ namespace FE.Presentation
 
         public void RefreshHealth()
         {
+            if (overlayHealthBar != null && battleUnit != null)
+            {
+                overlayHealthBar.SetHealth(
+                    battleUnit.CurHP,
+                    battleUnit.BaseStats.MaxHP,
+                    battleUnit.Shield);
+                return;
+            }
+
             worldHudView?.RefreshHealth();
         }
 
         public void ShowDamagePreview(int incomingRawDamage)
         {
+            if (overlayHealthBar != null && battleUnit != null)
+            {
+                overlayHealthBar.ShowDamagePreview(
+                    battleUnit.CurHP,
+                    battleUnit.BaseStats.MaxHP,
+                    battleUnit.Shield,
+                    incomingRawDamage);
+                return;
+            }
+
             worldHudView?.ShowDamagePreview(incomingRawDamage);
         }
 
         public void ShowHealPreview(int healAmount)
         {
+            if (overlayHealthBar != null && battleUnit != null)
+            {
+                overlayHealthBar.ShowHealPreview(
+                    battleUnit.CurHP,
+                    battleUnit.BaseStats.MaxHP,
+                    healAmount);
+                return;
+            }
+
             worldHudView?.ShowHealPreview(healAmount);
         }
 
         public void ShowShieldPreview(int shieldAmount)
         {
+            if (overlayHealthBar != null && battleUnit != null)
+            {
+                overlayHealthBar.ShowShieldPreview(
+                    battleUnit.CurHP,
+                    battleUnit.BaseStats.MaxHP,
+                    battleUnit.Shield,
+                    shieldAmount);
+                return;
+            }
+
             worldHudView?.ShowShieldPreview(shieldAmount);
         }
 
         public void ClearHealthPreview()
         {
+            if (overlayHealthBar != null)
+            {
+                overlayHealthBar.ClearPreview();
+                return;
+            }
+
             worldHudView?.ClearHealthPreview();
         }
 

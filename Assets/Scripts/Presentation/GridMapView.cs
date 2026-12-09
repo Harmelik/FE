@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using FE.Battle;
 using FE.Core;
@@ -29,6 +30,12 @@ namespace FE.Presentation
         private Dictionary<GridCoord, HashSet<UnitId>> inAttackGrids = new();
         private Dictionary<GridCoord, HashSet<UnitId>> inHoverMovementGrids = new();
         private Dictionary<GridCoord, HashSet<UnitId>> inHoverAttackGrids = new();
+        private readonly Dictionary<GridCoord, Color> cardHighlightGrids = new();
+
+        public event Action<BattleMap> MapVisualsRefreshed;
+
+        public bool TryGetTileView(GridCoord grid, out GridTileView tileView) =>
+            TryGetTile(grid, out tileView);
 
         private void Awake()
         {
@@ -64,6 +71,7 @@ namespace FE.Presentation
             ClearHovered();
             ClearSelected();
             ClearAttackTargets();
+            MapVisualsRefreshed?.Invoke(map);
         }
 
         public Vector3 GetWorldPosition(
@@ -89,6 +97,29 @@ namespace FE.Presentation
             CreateTiles(map, geometry);
         }
 
+        public void RefreshTile(BattleMap map, GridCoord grid)
+        {
+            if (map == null || geometry == null || !map.IsInside(grid))
+            {
+                return;
+            }
+
+            if (TryGetTile(grid, out GridTileView existingTile) && existingTile != null)
+            {
+                Destroy(existingTile.gameObject);
+            }
+
+            TerrainType terrainType = map.GetTerrainType(grid);
+            GridTileView tilePrefab = terrainTileCatalog.GetPrefab(terrainType);
+            GridTileView tile = Instantiate(tilePrefab, transform);
+            tile.name = $"{grid.x}_{grid.y}_{terrainType}";
+            tile.transform.position = geometry.GetCellCenter(grid);
+            tileObjects[grid.x, grid.y] = tile;
+
+            RefreshRangeTiles();
+            MapVisualsRefreshed?.Invoke(map);
+        }
+
         private void ClearTiles()
         {
             if (tileObjects != null)
@@ -97,7 +128,7 @@ namespace FE.Presentation
                 {
                     if (tile != null)
                     {
-                        Destroy(tile);
+                        Destroy(tile.gameObject);
                     }
                 }
             }
@@ -110,6 +141,7 @@ namespace FE.Presentation
             inAttackGrids.Clear();
             inHoverMovementGrids.Clear();
             inHoverAttackGrids.Clear();
+            cardHighlightGrids.Clear();
         }
 
         public void SetHovered(GridCoord grid)
@@ -214,6 +246,66 @@ namespace FE.Presentation
                     cursor.Hide();
                 }
             }
+        }
+
+        public void SetTargetGrids(
+            IReadOnlyList<GridCoord> grids,
+            GridCoord? activeGrid)
+        {
+            EnsureCursors();
+
+            int count = grids?.Count ?? 0;
+            EnsureTargetCursorCount(count);
+
+            for (int i = 0; i < targetCursors.Count; i++)
+            {
+                WorldCursorView cursor = targetCursors[i];
+                if (i >= count)
+                {
+                    cursor.Hide();
+                    continue;
+                }
+
+                GridCoord grid = grids[i];
+                if (!TryGetTile(grid, out _))
+                {
+                    cursor.Hide();
+                    continue;
+                }
+
+                WorldCursorStyle style =
+                    activeGrid.HasValue && grid == activeGrid.Value
+                        ? WorldCursorStyle.ActiveTarget
+                        : WorldCursorStyle.ValidTarget;
+                cursor.ShowAt(GetWorldPosition(grid), style);
+            }
+        }
+
+        public void SetCardHighlights(
+            IEnumerable<GridCoord> grids,
+            Color color)
+        {
+            cardHighlightGrids.Clear();
+            if (grids != null)
+            {
+                foreach (GridCoord grid in grids)
+                {
+                    cardHighlightGrids[grid] = color;
+                }
+            }
+
+            RefreshRangeTiles();
+        }
+
+        public void ClearCardHighlights()
+        {
+            if (cardHighlightGrids.Count == 0)
+            {
+                return;
+            }
+
+            cardHighlightGrids.Clear();
+            RefreshRangeTiles();
         }
 
         public void SetInMovement(MovementRange range, UnitId id)
@@ -405,6 +497,8 @@ namespace FE.Presentation
                     }
 
                     var grid = new GridCoord(x, y);
+                    bool hasCardHighlight = cardHighlightGrids.TryGetValue(grid, out Color cardColor);
+                    tileView.SetCardHighlight(hasCardHighlight, cardColor);
                     tileView.SetMovement(
                         HasRangeSource(inMovementGrids, grid));
                     tileView.SetAttack(

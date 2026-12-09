@@ -1,8 +1,37 @@
 
 using System;
+using System.Collections.Generic;
 
 namespace FE.Core
 {
+    public readonly struct TimedValue
+    {
+        public int Amount { get; }
+        public int RemainingTurns { get; }
+
+        public TimedValue(int amount, int remainingTurns)
+        {
+            if (amount < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(amount),
+                    amount,
+                    "Timed amount cannot be negative.");
+            }
+
+            if (remainingTurns < 1)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(remainingTurns),
+                    remainingTurns,
+                    "Timed remaining turns must be positive.");
+            }
+
+            Amount = amount;
+            RemainingTurns = remainingTurns;
+        }
+    }
+
     /// <summary>
     /// 保存单位身份、阵营和基础属性。
     /// 保存当前 HP、当前格子和是否已行动。
@@ -33,9 +62,64 @@ namespace FE.Core
                        EquippedWeapon.DamageType) ?? 0);
         }
 
+        /// <summary>
+        /// v1 follow-up factor equals the unit's Speed.
+        /// </summary>
+        public int AttackSpeed => BaseStats.Speed;
+
+        public int GetPanelHit()
+        {
+            if (!BaseStats.UsesAttributeCombatFormulas)
+            {
+                return BaseStats.Hit + EquippedWeapon.Hit;
+            }
+
+            int statHit = EquippedWeapon.DamageType == DamageType.Magical
+                ? (BaseStats.Dexterity + BaseStats.Luck) / 2
+                : BaseStats.Dexterity;
+            return EquippedWeapon.Hit + statHit;
+        }
+
+        public int GetPanelAvoid(
+            DamageType incomingDamageType,
+            TerrainProfile terrain = null)
+        {
+            int terrainAvoid = terrain?.AvoidBonus ?? 0;
+            if (!BaseStats.UsesAttributeCombatFormulas)
+            {
+                return BaseStats.Avoid + EquippedWeapon.Avoid + terrainAvoid;
+            }
+
+            int statAvoid = incomingDamageType == DamageType.Magical
+                ? (BaseStats.Speed + BaseStats.Luck) / 2
+                : AttackSpeed;
+            return statAvoid + EquippedWeapon.Avoid + terrainAvoid;
+        }
+
+        public int GetPanelCrit()
+        {
+            if (!BaseStats.UsesAttributeCombatFormulas)
+            {
+                return EquippedWeapon.Crit;
+            }
+
+            return EquippedWeapon.Crit + (BaseStats.Dexterity + BaseStats.Luck) / 2;
+        }
+
+        public int GetCritAvoid()
+        {
+            return BaseStats.UsesAttributeCombatFormulas ? BaseStats.Luck : 0;
+        }
+
+        private int permanentShield;
+        private readonly List<TimedValue> temporaryShields = new();
+        private int permanentMovementBonus;
+        private readonly List<TimedValue> temporaryMovementBonuses = new();
+
         public int CurHP { get; private set; }
-        public int Shield { get; private set; }
-        public int TurnMovementBonus { get; private set; }
+        public int Shield => CalculateTotal(permanentShield, temporaryShields);
+        public int TurnMovementBonus =>
+            CalculateTotal(permanentMovementBonus, temporaryMovementBonuses);
         public GridCoord CurGrid { get; private set; }
         public bool HasActed { get; private set; }
         public bool IsBoss { get; }
@@ -153,11 +237,36 @@ namespace FE.Core
             }
 
             int remaining = amount;
-            if (Shield > 0)
+            if (temporaryShields.Count > 0)
             {
-                shieldAbsorbed = Math.Min(Shield, remaining);
-                Shield -= shieldAbsorbed;
-                remaining -= shieldAbsorbed;
+                // Consume shortest-lived temporary shields first.
+                temporaryShields.Sort((a, b) => a.RemainingTurns.CompareTo(b.RemainingTurns));
+                for (int i = 0; i < temporaryShields.Count && remaining > 0; i++)
+                {
+                    TimedValue entry = temporaryShields[i];
+                    int take = Math.Min(entry.Amount, remaining);
+                    shieldAbsorbed += take;
+                    remaining -= take;
+
+                    int left = entry.Amount - take;
+                    if (left > 0)
+                    {
+                        temporaryShields[i] = new TimedValue(left, entry.RemainingTurns);
+                    }
+                    else
+                    {
+                        temporaryShields.RemoveAt(i);
+                        i--;
+                    }
+                }
+            }
+
+            if (remaining > 0 && permanentShield > 0)
+            {
+                int take = Math.Min(permanentShield, remaining);
+                permanentShield -= take;
+                shieldAbsorbed += take;
+                remaining -= take;
             }
 
             if (remaining > 0)
@@ -168,24 +277,38 @@ namespace FE.Core
             }
         }
 
-        internal void AddShield(int amount)
+        internal void AddShield(int amount, int durationTurns = 1)
         {
             if (amount <= 0 || IsDead)
             {
                 return;
             }
 
-            Shield += amount;
+            if (durationTurns <= 0)
+            {
+                permanentShield += amount;
+            }
+            else
+            {
+                temporaryShields.Add(new TimedValue(amount, durationTurns));
+            }
         }
 
-        internal void AddTurnMovementBonus(int amount)
+        internal void AddTurnMovementBonus(int amount, int durationTurns = 1)
         {
             if (amount <= 0 || IsDead)
             {
                 return;
             }
 
-            TurnMovementBonus += amount;
+            if (durationTurns <= 0)
+            {
+                permanentMovementBonus += amount;
+            }
+            else
+            {
+                temporaryMovementBonuses.Add(new TimedValue(amount, durationTurns));
+            }
         }
 
         internal void MoveTo(GridCoord destination)
@@ -202,10 +325,22 @@ namespace FE.Core
 
         public void ResetActionState()
         {
-            if(IsDead) return;
+            if (IsDead) return;
             HasActed = false;
-            TurnMovementBonus = 0;
+            TickTimedList(temporaryShields);
+            TickTimedList(temporaryMovementBonuses);
         }
+
+        internal int PermanentShield => permanentShield;
+        internal int PermanentMovementBonus => permanentMovementBonus;
+
+        internal TimedValue[] CaptureTemporaryShields() =>
+            temporaryShields.Count == 0 ? Array.Empty<TimedValue>() : temporaryShields.ToArray();
+
+        internal TimedValue[] CaptureTemporaryMovementBonuses() =>
+            temporaryMovementBonuses.Count == 0
+                ? Array.Empty<TimedValue>()
+                : temporaryMovementBonuses.ToArray();
 
         internal void RestoreState(
             int curHP,
@@ -215,6 +350,34 @@ namespace FE.Core
             int shield = 0,
             int turnMovementBonus = 0)
         {
+            TimedValue[] restoredShields = shield > 0
+                ? new[] { new TimedValue(shield, 1) }
+                : Array.Empty<TimedValue>();
+            TimedValue[] restoredMoves = turnMovementBonus > 0
+                ? new[] { new TimedValue(turnMovementBonus, 1) }
+                : Array.Empty<TimedValue>();
+
+            RestoreState(
+                curHP,
+                curGrid,
+                hasActed,
+                equippedWeapon,
+                permanentShieldValue: 0,
+                restoredShields,
+                permanentMovementValue: 0,
+                restoredMoves);
+        }
+
+        internal void RestoreState(
+            int curHP,
+            GridCoord curGrid,
+            bool hasActed,
+            WeaponProfile equippedWeapon,
+            int permanentShieldValue,
+            TimedValue[] temporaryShieldEntries,
+            int permanentMovementValue,
+            TimedValue[] temporaryMovementEntries)
+        {
             if (curHP < 0 || curHP > BaseStats.MaxHP)
             {
                 throw new ArgumentOutOfRangeException(
@@ -223,20 +386,20 @@ namespace FE.Core
                     "Restored HP must be within the unit's HP range.");
             }
 
-            if (shield < 0)
+            if (permanentShieldValue < 0)
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(shield),
-                    shield,
+                    nameof(permanentShieldValue),
+                    permanentShieldValue,
                     "Restored shield cannot be negative.");
             }
 
-            if (turnMovementBonus < 0)
+            if (permanentMovementValue < 0)
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(turnMovementBonus),
-                    turnMovementBonus,
-                    "Restored turn movement bonus cannot be negative.");
+                    nameof(permanentMovementValue),
+                    permanentMovementValue,
+                    "Restored movement bonus cannot be negative.");
             }
 
             if (equippedWeapon == null ||
@@ -251,8 +414,62 @@ namespace FE.Core
             CurGrid = curGrid;
             HasActed = hasActed;
             EquippedWeapon = equippedWeapon;
-            Shield = shield;
-            TurnMovementBonus = turnMovementBonus;
+
+            permanentShield = permanentShieldValue;
+            temporaryShields.Clear();
+            if (temporaryShieldEntries != null)
+            {
+                for (int i = 0; i < temporaryShieldEntries.Length; i++)
+                {
+                    if (temporaryShieldEntries[i].Amount > 0 &&
+                        temporaryShieldEntries[i].RemainingTurns > 0)
+                    {
+                        temporaryShields.Add(temporaryShieldEntries[i]);
+                    }
+                }
+            }
+
+            permanentMovementBonus = permanentMovementValue;
+            temporaryMovementBonuses.Clear();
+            if (temporaryMovementEntries != null)
+            {
+                for (int i = 0; i < temporaryMovementEntries.Length; i++)
+                {
+                    if (temporaryMovementEntries[i].Amount > 0 &&
+                        temporaryMovementEntries[i].RemainingTurns > 0)
+                    {
+                        temporaryMovementBonuses.Add(temporaryMovementEntries[i]);
+                    }
+                }
+            }
+        }
+
+        private static int CalculateTotal(int permanentValue, List<TimedValue> timedEntries)
+        {
+            int total = permanentValue;
+            for (int i = 0; i < timedEntries.Count; i++)
+            {
+                total += timedEntries[i].Amount;
+            }
+
+            return total;
+        }
+
+        private static void TickTimedList(List<TimedValue> entries)
+        {
+            for (int i = entries.Count - 1; i >= 0; i--)
+            {
+                TimedValue entry = entries[i];
+                int nextTurns = entry.RemainingTurns - 1;
+                if (nextTurns <= 0)
+                {
+                    entries.RemoveAt(i);
+                }
+                else
+                {
+                    entries[i] = new TimedValue(entry.Amount, nextTurns);
+                }
+            }
         }
     }
 }

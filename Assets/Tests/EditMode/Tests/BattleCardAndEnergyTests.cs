@@ -559,6 +559,312 @@ namespace FE.Tests
             Assert.That(player.TurnMovementBonus, Is.EqualTo(0));
         }
 
+        [Test]
+        public void DefaultOneTurnDuration_ExpiresShieldAndTerrainAtNextPlayerTurn_WhilePermanentPersists()
+        {
+            var permTerrainCard = new CardProfile(
+                "perm_array",
+                "永久强化阵",
+                "Permanent array",
+                0,
+                CardCastMode.CommanderTactic,
+                CardTargetKind.Tile,
+                CardEffectKind.SetTerrain,
+                targetTerrain: TerrainType.EmpowermentArray,
+                durationTurns: 0);
+            var permShieldCard = new CardProfile(
+                "perm_shield",
+                "永久护盾",
+                "Permanent shield",
+                0,
+                CardCastMode.CommanderTactic,
+                CardTargetKind.AllyUnit,
+                CardEffectKind.GrantShield,
+                power: 4,
+                durationTurns: 0);
+
+            var deck = new List<CardProfile>
+            {
+                DefaultBattleCardCatalog.CreateEmpowermentArrayCard(),
+                DefaultBattleCardCatalog.CreateIronShieldCard(),
+                permTerrainCard,
+                permShieldCard
+            };
+
+            BattleContext context = CreateContext(
+                deck,
+                seed: 21,
+                out BattleUnit player,
+                out BattleUnit allyMage,
+                out _);
+            var processor = new BattleCommandProcessor(context);
+
+            CardInstance tempTerrain = context.Cards.Hand.First(c => c.Profile.CardId == "empowerment_array");
+            CardInstance tempShield = context.Cards.Hand.First(c => c.Profile.CardId == "iron_shield");
+            CardInstance permTerrain = context.Cards.Hand.First(c => c.Profile.CardId == "perm_array");
+            CardInstance permShield = context.Cards.Hand.First(c => c.Profile.CardId == "perm_shield");
+
+            var tempGrid = new GridCoord(3, 3);
+            var permGrid = new GridCoord(3, 4);
+
+            Assert.That(processor.Execute(new PlayCardCommand(tempTerrain.InstanceId, CardPlayTarget.ForTile(tempGrid))).IsSuccess, Is.True);
+            Assert.That(processor.Execute(new PlayCardCommand(tempShield.InstanceId, CardPlayTarget.ForUnit(player.Id))).IsSuccess, Is.True);
+            Assert.That(processor.Execute(new PlayCardCommand(permTerrain.InstanceId, CardPlayTarget.ForTile(permGrid))).IsSuccess, Is.True);
+            Assert.That(processor.Execute(new PlayCardCommand(permShield.InstanceId, CardPlayTarget.ForUnit(allyMage.Id))).IsSuccess, Is.True);
+
+            // End PlayerPhase -> during EnemyPhase, temporary shield & terrain stay active!
+            BattleCommandResult toEnemy = processor.Execute(new EndPhaseCommand());
+            Assert.That(toEnemy.IsSuccess, Is.True);
+            Assert.That(player.Shield, Is.EqualTo(5));
+            Assert.That(context.Map.GetTerrainType(tempGrid), Is.EqualTo(TerrainType.EmpowermentArray));
+
+            // End EnemyPhase -> Turn 2 PlayerPhase: temporary shield & terrain expire; permanent ones remain!
+            BattleCommandResult toTurn2 = processor.Execute(new EndPhaseCommand());
+            Assert.That(toTurn2.IsSuccess, Is.True);
+            Assert.That(player.Shield, Is.EqualTo(0));
+            Assert.That(allyMage.Shield, Is.EqualTo(4));
+            Assert.That(context.Map.GetTerrainType(tempGrid), Is.EqualTo(TerrainType.Plain));
+            Assert.That(context.Map.GetTerrainType(permGrid), Is.EqualTo(TerrainType.EmpowermentArray));
+            Assert.That(toTurn2.PhaseTransition.Value.RevertedTerrainGrids, Has.Member(tempGrid));
+
+            // Rewind before EnemyPhase end -> restores active temporary shield & terrain cleanly!
+            Assert.That(processor.TryRewindToBefore(processor.History.Count - 2), Is.True);
+            Assert.That(player.Shield, Is.EqualTo(5));
+            Assert.That(context.Map.GetTerrainType(tempGrid), Is.EqualTo(TerrainType.EmpowermentArray));
+        }
+
+        [Test]
+        public void ArcaneBolt_IncludesMagicWeaponMightAndEmpowermentTerrainBonus()
+        {
+            CardProfile arcaneBolt = DefaultBattleCardCatalog.CreateArcaneBoltCard();
+            var map = new BattleMap(6, 6);
+            var units = new BattleUnitController();
+
+            var mageClass = new UnitClassProfile("Mage", WeaponCategory.Tome, 4);
+            var fireTome = new WeaponProfile("火焰", WeaponCategory.Tome, DamageType.Magical, 5, 85, 0, 1, 2);
+            var mage = new BattleUnit(
+                new UnitId(1),
+                Faction.Player,
+                "法师",
+                1,
+                mageClass,
+                fireTome,
+                CreateStats(maxHp: 20, patk: 4, matk: 8, magicDef: 5, movement: 4),
+                new GridCoord(0, 1));
+            var enemy = new BattleUnit(
+                new UnitId(2),
+                Faction.Enemy,
+                "盗贼",
+                CreateStats(maxHp: 30, patk: 5, magicDef: 3, movement: 4),
+                new GridCoord(2, 1));
+
+            Assert.That(units.AddUnit(mage, map), Is.Not.Null);
+            Assert.That(units.AddUnit(enemy, map), Is.Not.Null);
+
+            var context = new BattleContext(
+                map,
+                units,
+                new SeededBattleRandom(3),
+                new BattleTurnController(units),
+                energy: new BattleEnergyState(BattleEnergyRules.Default),
+                cards: new BattleCardController(BattleCardRules.Default, new[] { arcaneBolt, arcaneBolt, arcaneBolt, arcaneBolt }));
+
+            // Normal FireTome attack forecast: MAtk(8) + Might(5) - MagicDef(3) = 10.
+            Assert.That(
+                CombatForecastQuery.TryCalculate(context, mage, enemy, mage.CurGrid, out CombatForecastResult normalForecast),
+                Is.True);
+            Assert.That(normalForecast.AttackerForecast.Damage, Is.EqualTo(10));
+
+            // ArcaneBolt includes FireTome Might(5) + card Power(3): 8 + 5 + 3 - 3 = 13 > 10.
+            int boltDamage = CardTargetQuery.PreviewMagicSkillDamage(
+                context,
+                arcaneBolt,
+                mage,
+                enemy,
+                mage.CurGrid);
+            Assert.That(boltDamage, Is.EqualTo(13));
+
+            // Standing on EmpowermentArray (+3 MAtk) adds +3: 8 + 5 + 3 + 3 - 3 = 16.
+            var empoweredTile = new GridCoord(1, 1);
+            map.SetTerrain(empoweredTile, TerrainType.EmpowermentArray, 1);
+            int empoweredDamage = CardTargetQuery.PreviewMagicSkillDamage(
+                context,
+                arcaneBolt,
+                mage,
+                enemy,
+                empoweredTile);
+            Assert.That(empoweredDamage, Is.EqualTo(16));
+        }
+
+        [Test]
+        public void SkillCombatForecast_SingleTargetArcaneBolt_ComputesDamageShieldAndNoCounter()
+        {
+            CardProfile arcaneBolt = DefaultBattleCardCatalog.CreateArcaneBoltCard();
+            var enemyShieldCard = new CardProfile(
+                "enemy_shield_test",
+                "敌方护盾",
+                "Grant shield to enemy for test",
+                0,
+                CardCastMode.CommanderTactic,
+                CardTargetKind.EnemyUnit,
+                CardEffectKind.GrantShield,
+                power: 4,
+                durationTurns: 1);
+
+            var map = new BattleMap(6, 6);
+            var units = new BattleUnitController();
+
+            var mageClass = new UnitClassProfile("Mage", WeaponCategory.Tome, 4);
+            var fireTome = new WeaponProfile("火焰", WeaponCategory.Tome, DamageType.Magical, 5, 85, 0, 1, 2);
+            var mage = new BattleUnit(
+                new UnitId(1),
+                Faction.Player,
+                "法师",
+                1,
+                mageClass,
+                fireTome,
+                CreateStats(maxHp: 20, patk: 4, matk: 8, magicDef: 5, movement: 4),
+                new GridCoord(0, 1));
+            var enemy = new BattleUnit(
+                new UnitId(2),
+                Faction.Enemy,
+                "盗贼",
+                CreateStats(maxHp: 20, patk: 5, magicDef: 3, movement: 4),
+                new GridCoord(2, 1));
+
+            Assert.That(units.AddUnit(mage, map), Is.Not.Null);
+            Assert.That(units.AddUnit(enemy, map), Is.Not.Null);
+
+            var context = new BattleContext(
+                map,
+                units,
+                new SeededBattleRandom(3),
+                new BattleTurnController(units),
+                energy: new BattleEnergyState(BattleEnergyRules.Default),
+                cards: new BattleCardController(BattleCardRules.Default, new[] { enemyShieldCard, arcaneBolt, arcaneBolt, arcaneBolt }));
+
+            var processor = new BattleCommandProcessor(context);
+            CardInstance shieldInstance = context.Cards.Hand.First(c => c.Profile.CardId == "enemy_shield_test");
+            Assert.That(
+                processor.Execute(new PlayCardCommand(shieldInstance.InstanceId, CardPlayTarget.ForUnit(enemy.Id))).IsSuccess,
+                Is.True);
+            Assert.That(enemy.Shield, Is.EqualTo(4));
+
+            Assert.That(
+                CardTargetQuery.TryCalculateSkillCombatForecast(
+                    context,
+                    arcaneBolt,
+                    mage,
+                    enemy.CurGrid,
+                    mage.CurGrid,
+                    out CombatForecastResult forecast,
+                    out BattleUnit primaryTarget,
+                    out List<BattleUnit> affectedEnemies),
+                Is.True);
+
+            // Raw damage = MAtk(8) + Might(5) + Power(3) - MagicDef(3) = 13.
+            // Enemy shield = 4 -> HP damage = 9 -> ProjectedHp = 20 - 9 = 11.
+            Assert.That(primaryTarget, Is.SameAs(enemy));
+            Assert.That(affectedEnemies.Count, Is.EqualTo(1));
+            Assert.That(forecast.AttackerForecast.Damage, Is.EqualTo(13));
+            Assert.That(forecast.AttackerForecast.HitChance, Is.EqualTo(100));
+            Assert.That(forecast.CanCounter, Is.False);
+            Assert.That(forecast.DefenderForecast.ProjectedHp, Is.EqualTo(11));
+        }
+
+        [Test]
+        public void SkillCombatForecast_AoeSkill_SelectsClickedEnemyWhenPresent_OtherwiseNearestEnemy()
+        {
+            var meteorCard = new CardProfile(
+                "meteor_aoe",
+                "陨石术",
+                "AOE fire magic",
+                2,
+                CardCastMode.UnitSkill,
+                CardTargetKind.EnemyUnit,
+                CardEffectKind.MagicDamageNoCounter,
+                power: 5,
+                minRange: 1,
+                maxRange: 3,
+                aoeRadius: 2);
+
+            var map = new BattleMap(7, 7);
+            var units = new BattleUnitController();
+
+            var mageClass = new UnitClassProfile("Mage", WeaponCategory.Tome, 4);
+            var fireTome = new WeaponProfile("火焰", WeaponCategory.Tome, DamageType.Magical, 4, 85, 0, 1, 2);
+            var mage = new BattleUnit(
+                new UnitId(1),
+                Faction.Player,
+                "法师",
+                1,
+                mageClass,
+                fireTome,
+                CreateStats(maxHp: 20, patk: 3, matk: 7, magicDef: 4, movement: 4),
+                new GridCoord(0, 2));
+            var nearEnemy = new BattleUnit(
+                new UnitId(2),
+                Faction.Enemy,
+                "近处敌兵",
+                CreateStats(maxHp: 22, patk: 5, magicDef: 2, movement: 3),
+                new GridCoord(2, 2));
+            var clickedEnemy = new BattleUnit(
+                new UnitId(3),
+                Faction.Enemy,
+                "点击目标",
+                CreateStats(maxHp: 24, patk: 5, magicDef: 4, movement: 3),
+                new GridCoord(3, 3));
+
+            Assert.That(units.AddUnit(mage, map), Is.Not.Null);
+            Assert.That(units.AddUnit(nearEnemy, map), Is.Not.Null);
+            Assert.That(units.AddUnit(clickedEnemy, map), Is.Not.Null);
+
+            var context = new BattleContext(
+                map,
+                units,
+                new SeededBattleRandom(5),
+                new BattleTurnController(units),
+                energy: new BattleEnergyState(BattleEnergyRules.Default),
+                cards: new BattleCardController(BattleCardRules.Default, new[] { meteorCard, meteorCard, meteorCard, meteorCard }));
+
+            // Clicking directly on clickedEnemy selects clickedEnemy even though nearEnemy is closer to caster.
+            Assert.That(
+                CardTargetQuery.TryCalculateSkillCombatForecast(
+                    context,
+                    meteorCard,
+                    mage,
+                    clickedEnemy.CurGrid,
+                    mage.CurGrid,
+                    out CombatForecastResult clickForecast,
+                    out BattleUnit clickPrimary,
+                    out List<BattleUnit> clickAffected),
+                Is.True);
+
+            Assert.That(clickPrimary, Is.SameAs(clickedEnemy));
+            Assert.That(clickAffected.Count, Is.EqualTo(2));
+            Assert.That(clickAffected, Has.Member(nearEnemy));
+            Assert.That(clickAffected, Has.Member(clickedEnemy));
+            // MAtk(7) + Might(4) + Power(5) - MagicDef(4) = 12.
+            Assert.That(clickForecast.AttackerForecast.Damage, Is.EqualTo(12));
+            Assert.That(clickForecast.DefenderForecast.ProjectedHp, Is.EqualTo(12));
+
+            // Clicking an empty focus grid selects the enemy nearest to the focus grid.
+            Assert.That(
+                CardTargetQuery.TryCalculateSkillCombatForecast(
+                    context,
+                    meteorCard,
+                    mage,
+                    new GridCoord(2, 1),
+                    mage.CurGrid,
+                    out _,
+                    out BattleUnit nearestPrimary,
+                    out List<BattleUnit> nearestAffected),
+                Is.True);
+
+            Assert.That(nearestPrimary, Is.SameAs(nearEnemy));
+            Assert.That(nearestAffected.Count, Is.EqualTo(1));
+        }
+
         private static List<CardProfile> CreateStandardDeck(int count)
         {
             var deck = new List<CardProfile>(count);

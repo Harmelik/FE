@@ -21,5 +21,8 @@ MonoBehaviour:
   phyDef: 6
   mAtk: 0
   magicDef: 5
+  speed: 11
+  dexterity: 11
+  luck: 8
   hit: 90
   avoid: 15

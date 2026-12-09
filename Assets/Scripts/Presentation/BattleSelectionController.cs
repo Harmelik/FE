@@ -17,6 +17,7 @@ namespace FE.Presentation
             MovePreviewing,
             ActionMenu,
             BattleForecast,
+            CardSkillTargeting,
             ResolvingCombat,
             PhaseTransition,
             BattleEnded
@@ -43,7 +44,13 @@ namespace FE.Presentation
         private BattleStatus battleStatus;
         private BattleCombatPresentationController combatPresentationController;
         private UnitInfoView unitInfoView;
+        private TerrainInfoView terrainInfoView;
         private ThreatArrowPresenter threatArrowPresenter;
+        private BattleCardInteractionController cardInteractionController;
+        private CardInstance activeSkillCard;
+        private readonly List<BattleUnit> previewedSkillTargets = new List<BattleUnit>();
+        private BattleUnit previewedForecastAttacker;
+        private BattleUnit previewedForecastDefender;
         private BattleUnit hoveredUnit;
         private bool isExternalInputSuspended;
 
@@ -51,8 +58,56 @@ namespace FE.Presentation
 
         public bool CanOpenBattleMenu =>
             !isExternalInputSuspended &&
+            (cardInteractionController == null ||
+             !cardInteractionController.IsAimingCard) &&
             (battleStatus == BattleStatus.Idle ||
              battleStatus == BattleStatus.UnitSelected);
+
+        public bool IsBusyForCardInteraction =>
+            isExternalInputSuspended ||
+            (battleStatus != BattleStatus.Idle &&
+             battleStatus != BattleStatus.UnitSelected);
+
+        public bool ShouldShowCardHud =>
+            !isExternalInputSuspended &&
+            (battleStatus == BattleStatus.Idle ||
+             battleStatus == BattleStatus.UnitSelected);
+
+        public void BindTerrainInfoView(TerrainInfoView view)
+        {
+            terrainInfoView = view;
+        }
+
+        public void BindCardInteractionController(
+            BattleCardInteractionController controller)
+        {
+            cardInteractionController = controller;
+        }
+
+        public void RefreshHoveredUnitInfo(GridCoord? grid)
+        {
+            RefreshUnitInfo(grid);
+        }
+
+        public void CancelForCardTargeting()
+        {
+            if (curSelectPlayer != null &&
+                (battleStatus == BattleStatus.UnitSelected ||
+                 battleStatus == BattleStatus.Idle))
+            {
+                CancelCurrentSelection();
+            }
+        }
+
+        public void SelectUnitForStagedSkill(BattleUnit unit)
+        {
+            if (unit == null || !CanHandleGridInput())
+            {
+                return;
+            }
+
+            OnClickPlayer(unit);
+        }
 
         public void Init(GridMapView mapView, BattleContext context,
             BattleInputRouter battleInputRouter,
@@ -127,6 +182,20 @@ namespace FE.Presentation
 
         public void OnClickGrid(GridCoord grid)
         {
+            if (cardInteractionController != null &&
+                cardInteractionController.IsAimingCard &&
+                !isExternalInputSuspended)
+            {
+                cardInteractionController.TryHandleGridClick(grid);
+                return;
+            }
+
+            if (battleStatus == BattleStatus.CardSkillTargeting)
+            {
+                HandleCardSkillTargetClick(grid);
+                return;
+            }
+
             if (battleStatus == BattleStatus.BattleForecast)
             {
                 HandleBattleForecastClick(grid);
@@ -281,7 +350,7 @@ namespace FE.Presentation
             actionMenuView.Hide();
             ClearHoveredUnitRange();
             battlePath?.HidePath();
-            unitInfoView?.Hide();
+            HideHoverInfoPanels();
             threatArrowPresenter?.Hide();
             ChangeState(BattleStatus.BattleForecast);
             RefreshCurrentTarget();
@@ -321,34 +390,64 @@ namespace FE.Presentation
             gridMapView.SetAttackTargets(
                 targetSelection.Targets,
                 target.Id);
+            ApplyForecastHealthPreviews(forecast, curSelectPlayer, target);
         }
 
         private void OnQPressed()
         {
-            if (battleStatus != BattleStatus.BattleForecast ||
+            if ((battleStatus != BattleStatus.BattleForecast &&
+                 battleStatus != BattleStatus.CardSkillTargeting) ||
                 !targetSelection.HasTargets)
             {
                 return;
             }
 
             targetSelection.SelectPrevious();
-            RefreshCurrentTarget();
+            if (battleStatus == BattleStatus.CardSkillTargeting)
+            {
+                RefreshCurrentCardSkillTarget();
+            }
+            else
+            {
+                RefreshCurrentTarget();
+            }
         }
 
         private void OnEPressed()
         {
-            if (battleStatus != BattleStatus.BattleForecast ||
+            if ((battleStatus != BattleStatus.BattleForecast &&
+                 battleStatus != BattleStatus.CardSkillTargeting) ||
                 !targetSelection.HasTargets)
             {
                 return;
             }
 
             targetSelection.SelectNext();
-            RefreshCurrentTarget();
+            if (battleStatus == BattleStatus.CardSkillTargeting)
+            {
+                RefreshCurrentCardSkillTarget();
+            }
+            else
+            {
+                RefreshCurrentTarget();
+            }
         }
 
         private void OnEscapePressed()
         {
+            if (cardInteractionController != null &&
+                cardInteractionController.IsAimingCard)
+            {
+                cardInteractionController.CancelCardAiming();
+                return;
+            }
+
+            if (battleStatus == BattleStatus.CardSkillTargeting)
+            {
+                ReturnToActionMenuFromCardSkill();
+                return;
+            }
+
             if (battleStatus != BattleStatus.BattleForecast) return;
             if (curSelectPlayer == null || !targetSelection.HasTargets) return;
 
@@ -369,6 +468,7 @@ namespace FE.Presentation
             BattleUnit defender = targetSelection.ActiveTarget;
             GridCoord destination = previewGrid.Value;
 
+            ClearForecastHealthPreviews();
             gridMapView.ClearAttackTargets();
             resultView.Hide();
             ChangeState(BattleStatus.ResolvingCombat);
@@ -433,6 +533,7 @@ namespace FE.Presentation
 
         private void ReturnToActionMenu()
         {
+            ClearForecastHealthPreviews();
             gridMapView.ClearAttackTargets();
             resultView.Hide();
             ShowMoveActionMenu();
@@ -457,6 +558,30 @@ namespace FE.Presentation
                 ? (Action)(() => CommitMoveAndAttack(selectedUnit))
                 : null;
 
+            string skillLabel = null;
+            bool canUseSkill = false;
+            Action skillAction = null;
+
+            if (cardInteractionController != null &&
+                cardInteractionController.TryGetStagedSkillForUnit(
+                    selectedUnit,
+                    destination,
+                    out CardInstance stagedCard,
+                    out List<BattleUnit> skillTargets))
+            {
+                skillLabel = stagedCard.Profile.DisplayName;
+                canUseSkill = skillTargets.Count > 0;
+                if (canUseSkill)
+                {
+                    CardInstance capturedCard = stagedCard;
+                    List<BattleUnit> capturedTargets = skillTargets;
+                    skillAction = () => BeginCardSkillTargeting(
+                        selectedUnit,
+                        capturedCard,
+                        capturedTargets);
+                }
+            }
+
             ChangeState(BattleStatus.ActionMenu);
             actionMenuView.Show(
                 selectedUnit,
@@ -466,7 +591,315 @@ namespace FE.Presentation
                     selectedUnit,
                     selectedUnitView,
                     destination),
-                CancelMovePreview);
+                CancelMovePreview,
+                skillLabel,
+                canUseSkill,
+                skillAction);
+        }
+
+        private void BeginCardSkillTargeting(
+            BattleUnit caster,
+            CardInstance card,
+            List<BattleUnit> targets)
+        {
+            if (caster == null || card == null || targets == null || targets.Count == 0)
+            {
+                return;
+            }
+
+            actionMenuView.Hide();
+            ClearHoveredUnitRange();
+            battlePath?.HidePath();
+            HideHoverInfoPanels();
+            threatArrowPresenter?.Hide();
+
+            activeSkillCard = card;
+            targetSelection.Begin(targets, null);
+            ChangeState(BattleStatus.CardSkillTargeting);
+            RefreshCurrentCardSkillTarget();
+        }
+
+        private void RefreshCurrentCardSkillTarget()
+        {
+            ClearPreviewedSkillTargetHealth();
+
+            if (battleStatus != BattleStatus.CardSkillTargeting ||
+                curSelectPlayer == null ||
+                activeSkillCard == null ||
+                !targetSelection.HasTargets)
+            {
+                resultView.Hide();
+                return;
+            }
+
+            BattleUnit target = targetSelection.ActiveTarget;
+            if (target == null)
+            {
+                resultView.Hide();
+                return;
+            }
+
+            if (!CardTargetQuery.TryCalculateSkillCombatForecast(
+                    context,
+                    activeSkillCard.Profile,
+                    curSelectPlayer,
+                    target.CurGrid,
+                    previewGrid,
+                    out CombatForecastResult forecast,
+                    out BattleUnit primaryTarget,
+                    out List<BattleUnit> affectedEnemies))
+            {
+                resultView.Hide();
+                return;
+            }
+
+            gridMapView.SetAttackTargets(targetSelection.Targets, primaryTarget.Id);
+            resultView.Show(
+                forecast,
+                curSelectPlayer,
+                primaryTarget,
+                activeSkillCard.Profile.DisplayName,
+                Math.Max(0, affectedEnemies.Count - 1));
+
+            for (int i = 0; i < affectedEnemies.Count; i++)
+            {
+                BattleUnit affected = affectedEnemies[i];
+                int affectedDamage = CardTargetQuery.PreviewMagicSkillDamage(
+                    context,
+                    activeSkillCard.Profile,
+                    curSelectPlayer,
+                    affected,
+                    previewGrid);
+                if (battleUnitsViewController.TryGetUnitViewById(
+                        affected.Id,
+                        out BattleUnitView affectedView))
+                {
+                    affectedView.ShowDamagePreview(affectedDamage);
+                    previewedSkillTargets.Add(affected);
+                }
+            }
+
+            cardInteractionController?.ShowSkillTargetPrompt(
+                activeSkillCard.Profile.DisplayName,
+                forecast.AttackerForecast.Damage,
+                affectedEnemies.Count);
+        }
+
+        private void OnConfirmCardSkillPressed()
+        {
+            if (battleStatus != BattleStatus.CardSkillTargeting ||
+                curSelectPlayer == null ||
+                activeSkillCard == null ||
+                targetSelection.ActiveTarget == null ||
+                !previewGrid.HasValue)
+            {
+                return;
+            }
+
+            BattleUnit caster = curSelectPlayer;
+            BattleUnit target = targetSelection.ActiveTarget;
+            CardInstance skillCard = activeSkillCard;
+            GridCoord destination = previewGrid.Value;
+
+            ClearPreviewedSkillTargetHealth();
+            gridMapView.ClearAttackTargets();
+            gridMapView.ClearCardHighlights();
+            resultView.Hide();
+            HideHoverInfoPanels();
+            cardInteractionController?.HidePrompt();
+            ChangeState(BattleStatus.ResolvingCombat);
+
+            BattleCommandResult result = commandProcessor.Execute(
+                new PlayCardCommand(
+                    skillCard.InstanceId,
+                    CardPlayTarget.ForUnit(target.Id, caster.Id, destination)));
+
+            if (!result.IsSuccess || !result.CardPlayResult.HasValue)
+            {
+                Debug.LogError(result.ErrorMessage);
+                ReturnToActionMenuFromCardSkill();
+                return;
+            }
+
+            activeSkillCard = null;
+            cardInteractionController?.ClearStagedCard();
+
+            battleUnitsViewController.TryGetUnitViewById(caster.Id, out var casterView);
+            battleUnitsViewController.TryGetUnitViewById(target.Id, out var targetView);
+            if (targetView == null)
+            {
+                battleUnitsViewController.RefreshAfterCommand(context);
+                ClearInactiveEnemySelections();
+                ClearAllSelectionStatus(caster);
+                if (result.BattleOutcome.HasValue)
+                {
+                    EnterBattleEnded(result.BattleOutcome.Value);
+                }
+
+                return;
+            }
+
+            combatPresentationController.StartCoroutine(
+                combatPresentationController.PlayCardSkillRoutine(
+                    casterView,
+                    targetView,
+                    result.CardPlayResult.Value,
+                    destination,
+                    () => OnCardSkillPresentationCompleted(
+                        caster,
+                        target,
+                        destination,
+                        result.BattleOutcome)));
+        }
+
+        private void OnCardSkillPresentationCompleted(
+            BattleUnit caster,
+            BattleUnit target,
+            GridCoord destination,
+            BattleOutcomeResult? battleOutcome)
+        {
+            if (battleStatus != BattleStatus.ResolvingCombat ||
+                !ReferenceEquals(curSelectPlayer, caster) ||
+                !ReferenceEquals(targetSelection.ActiveTarget, target) ||
+                previewGrid != destination)
+            {
+                return;
+            }
+
+            battleUnitsViewController.RefreshAfterCommand(context);
+            ClearInactiveEnemySelections();
+            ClearAllSelectionStatus(caster);
+
+            if (battleOutcome.HasValue)
+            {
+                EnterBattleEnded(battleOutcome.Value);
+            }
+        }
+
+        private void ReturnToActionMenuFromCardSkill()
+        {
+            ClearPreviewedSkillTargetHealth();
+            activeSkillCard = null;
+            gridMapView.ClearAttackTargets();
+            resultView.Hide();
+            HideHoverInfoPanels();
+            cardInteractionController?.HidePrompt();
+
+            if (curSelectPlayer != null && previewGrid.HasValue)
+            {
+                HashSet<GridCoord> exactAttackRange =
+                    AttackRangeQuery.TryCalculateAttackRangesByGrid(
+                        curSelectPlayer,
+                        context.Map,
+                        previewGrid.Value);
+                List<BattleUnit> attackTargets = exactAttackRange != null
+                    ? AttackTargetQuery.FindTargetsInRange(
+                        context,
+                        curSelectPlayer,
+                        exactAttackRange)
+                    : new List<BattleUnit>();
+                targetSelection.Begin(attackTargets, null);
+            }
+            else
+            {
+                targetSelection.Clear();
+            }
+
+            ShowMoveActionMenu();
+        }
+
+        private void ClearPreviewedSkillTargetHealth()
+        {
+            for (int i = 0; i < previewedSkillTargets.Count; i++)
+            {
+                BattleUnit trackedUnit = previewedSkillTargets[i];
+                if (trackedUnit != null &&
+                    battleUnitsViewController != null &&
+                    battleUnitsViewController.TryGetUnitViewById(
+                        trackedUnit.Id,
+                        out BattleUnitView unitView))
+                {
+                    unitView.ClearHealthPreview();
+                }
+            }
+
+            previewedSkillTargets.Clear();
+        }
+
+        private void ApplyForecastHealthPreviews(
+            CombatForecastResult forecast,
+            BattleUnit attacker,
+            BattleUnit defender)
+        {
+            ClearForecastHealthPreviews();
+
+            if (defender != null &&
+                forecast.TotalAttackerRawDamage > 0 &&
+                battleUnitsViewController.TryGetUnitViewById(
+                    defender.Id,
+                    out BattleUnitView defenderView))
+            {
+                defenderView.ShowDamagePreview(forecast.TotalAttackerRawDamage);
+                previewedForecastDefender = defender;
+            }
+
+            if (attacker != null &&
+                forecast.CanCounter &&
+                !forecast.DefenderForecast.IsDefeatedAfterForecast &&
+                forecast.TotalDefenderRawDamage > 0 &&
+                battleUnitsViewController.TryGetUnitViewById(
+                    attacker.Id,
+                    out BattleUnitView attackerView))
+            {
+                attackerView.ShowDamagePreview(forecast.TotalDefenderRawDamage);
+                previewedForecastAttacker = attacker;
+            }
+        }
+
+        private void ClearForecastHealthPreviews()
+        {
+            ClearUnitHealthPreview(ref previewedForecastDefender);
+            ClearUnitHealthPreview(ref previewedForecastAttacker);
+        }
+
+        private void ClearUnitHealthPreview(ref BattleUnit trackedUnit)
+        {
+            if (trackedUnit == null)
+            {
+                return;
+            }
+
+            if (battleUnitsViewController != null &&
+                battleUnitsViewController.TryGetUnitViewById(
+                    trackedUnit.Id,
+                    out BattleUnitView unitView))
+            {
+                unitView.ClearHealthPreview();
+            }
+
+            trackedUnit = null;
+        }
+
+        private void RefreshStagedDestinationHighlights(BattleUnit unit)
+        {
+            if (cardInteractionController == null || unit == null)
+            {
+                gridMapView.ClearCardHighlights();
+                return;
+            }
+
+            List<GridCoord> destinations =
+                cardInteractionController.GetStagedCastableDestinations(unit);
+            if (destinations.Count > 0)
+            {
+                gridMapView.SetCardHighlights(
+                    destinations,
+                    new Color(1f, 0.82f, 0.28f, 0.72f));
+            }
+            else
+            {
+                gridMapView.ClearCardHighlights();
+            }
         }
 
         private void ClearInactiveEnemySelections()
@@ -524,7 +957,7 @@ namespace FE.Presentation
             targetSelection.Clear();
             threatArrowPresenter?.Hide();
             ClearHoveredUnitRange();
-            unitInfoView?.Hide();
+            HideHoverInfoPanels();
             unitView.RefreshToDefaultPosition();
 
             previewGrid = null;
@@ -555,6 +988,7 @@ namespace FE.Presentation
             gridMapView.SetInMovement(movement, unit.Id);
             gridMapView.SetInAttackRange(attackRange, unit.Id);
             gridMapView.SetSelected(unit.CurGrid);
+            RefreshStagedDestinationHighlights(unit);
             ChangeState(BattleStatus.UnitSelected);
         }
 
@@ -565,8 +999,24 @@ namespace FE.Presentation
                 return;
             }
 
+            if (cardInteractionController != null &&
+                cardInteractionController.IsAimingCard)
+            {
+                cardInteractionController.CancelCardAiming();
+                return;
+            }
+
             switch (battleStatus)
             {
+                case BattleStatus.Idle:
+                    if (cardInteractionController != null &&
+                        cardInteractionController.StagedCard != null)
+                    {
+                        cardInteractionController.ClearStagedCard();
+                        gridMapView.ClearCardHighlights();
+                        cardInteractionController.HidePrompt();
+                    }
+                    break;
                 case BattleStatus.UnitSelected:
                     CancelCurrentSelection();
                     break;
@@ -576,6 +1026,9 @@ namespace FE.Presentation
                     break;
                 case BattleStatus.BattleForecast:
                     ReturnToActionMenu();
+                    break;
+                case BattleStatus.CardSkillTargeting:
+                    ReturnToActionMenuFromCardSkill();
                     break;
             }
         }
@@ -593,6 +1046,12 @@ namespace FE.Presentation
                 return;
             }
 
+            if (battleStatus == BattleStatus.CardSkillTargeting)
+            {
+                OnConfirmCardSkillPressed();
+                return;
+            }
+
             if (!CanHandleGridInput() ||
                 gridCursor == null ||
                 !gridCursor.CurrentGrid.HasValue)
@@ -606,7 +1065,8 @@ namespace FE.Presentation
         private void OnNavigationStepRequested(
             GridDirection direction)
         {
-            if (battleStatus != BattleStatus.BattleForecast ||
+            if ((battleStatus != BattleStatus.BattleForecast &&
+                 battleStatus != BattleStatus.CardSkillTargeting) ||
                 isExternalInputSuspended)
             {
                 return;
@@ -624,7 +1084,10 @@ namespace FE.Presentation
 
         private void OnEscapeInputRequested()
         {
-            if (battleStatus == BattleStatus.BattleForecast)
+            if ((cardInteractionController != null &&
+                 cardInteractionController.IsAimingCard) ||
+                battleStatus == BattleStatus.BattleForecast ||
+                battleStatus == BattleStatus.CardSkillTargeting)
             {
                 OnEscapePressed();
             }
@@ -641,16 +1104,20 @@ namespace FE.Presentation
             battlePath.HidePath();
             threatArrowPresenter?.Hide();
             ClearHoveredUnitRange();
-            unitInfoView?.Hide();
+            HideHoverInfoPanels();
             ClearAllSelectionStatus(unit);
         }
 
         private void ClearAllSelectionStatus(BattleUnit unit)
         {
+            ClearPreviewedSkillTargetHealth();
+            ClearForecastHealthPreviews();
+            activeSkillCard = null;
             curSelectPlayer = null;
             curMovementRange = null;
             gridMapView.SetOffMovement(unit.Id);
             gridMapView.SetOffAttackRange(unit.Id);
+            gridMapView.ClearCardHighlights();
             gridMapView.ClearSelected();
             battlePath.HidePath();
             ChangeState(BattleStatus.Idle);
@@ -659,6 +1126,7 @@ namespace FE.Presentation
             gridMapView.ClearAttackTargets();
             resultView.Hide();
             actionMenuView.Hide();
+            cardInteractionController?.HidePrompt();
             battleUnitsViewController.RefreshActionStates(context);
         }
 
@@ -702,6 +1170,7 @@ namespace FE.Presentation
                 curMovementRange = result;
 
                 curSelectPlayer = unit;
+                RefreshStagedDestinationHighlights(unit);
             //}
         }
 
@@ -759,18 +1228,23 @@ namespace FE.Presentation
             }
 
             curOpUnitView?.RefreshToDefaultPosition();
+            ClearPreviewedSkillTargetHealth();
+            ClearForecastHealthPreviews();
+            activeSkillCard = null;
             curSelectPlayer = null;
             curMovementRange = null;
             previewGrid = null;
             targetSelection.Clear();
             gridMapView.ClearAttackTargets();
+            gridMapView.ClearCardHighlights();
             gridMapView.ClearHovered();
             gridMapView.ClearSelected();
             battlePath.HidePath();
             threatArrowPresenter?.Hide();
             resultView.Hide();
             actionMenuView.Hide();
-            unitInfoView?.Hide();
+            HideHoverInfoPanels();
+            cardInteractionController?.HidePrompt();
             ChangeState(BattleStatus.Idle);
         }
 
@@ -835,7 +1309,7 @@ namespace FE.Presentation
 
             ClearEnemySelections();
             ClearHoveredUnitRange();
-            unitInfoView?.Hide();
+            HideHoverInfoPanels();
             threatArrowPresenter?.Hide();
             ChangeState(BattleStatus.BattleEnded);
             inputRouter?.SetWorldInputEnabled(false);
@@ -854,7 +1328,24 @@ namespace FE.Presentation
                 threatArrowPresenter?.Hide();
                 ClearHoveredUnitRange();
                 battlePath?.HidePath();
-                unitInfoView?.Hide();
+                HideHoverInfoPanels();
+                return;
+            }
+
+            if (cardInteractionController != null &&
+                cardInteractionController.IsAimingCard)
+            {
+                threatArrowPresenter?.Hide();
+                ClearHoveredUnitRange();
+                battlePath?.HidePath();
+                cardInteractionController.HandleHoverGrid(grid);
+                return;
+            }
+
+            if (battleStatus == BattleStatus.CardSkillTargeting)
+            {
+                threatArrowPresenter?.Hide();
+                HandleCardSkillTargetHover(grid);
                 return;
             }
 
@@ -947,6 +1438,42 @@ namespace FE.Presentation
             OnConfirmPressed();
         }
 
+        private void HandleCardSkillTargetHover(GridCoord? grid)
+        {
+            RefreshUnitInfo(grid);
+
+            if (!grid.HasValue)
+            {
+                targetSelection.ClearHover();
+                return;
+            }
+
+            BattleUnit target = context.Units.GetUnitByGrid(grid.Value);
+            if (!targetSelection.TryHover(target))
+            {
+                return;
+            }
+
+            RefreshCurrentCardSkillTarget();
+        }
+
+        private void HandleCardSkillTargetClick(GridCoord grid)
+        {
+            if (isExternalInputSuspended)
+            {
+                return;
+            }
+
+            BattleUnit target = context.Units.GetUnitByGrid(grid);
+            if (!targetSelection.TryHover(target))
+            {
+                return;
+            }
+
+            RefreshCurrentCardSkillTarget();
+            OnConfirmCardSkillPressed();
+        }
+
         public void SetExternalInputSuspended(bool isSuspended)
         {
             if (isExternalInputSuspended == isSuspended)
@@ -961,35 +1488,46 @@ namespace FE.Presentation
                 threatArrowPresenter?.Hide();
                 ClearHoveredUnitRange();
                 battlePath?.HidePath();
-                unitInfoView?.Hide();
+                HideHoverInfoPanels();
             }
 
+            cardInteractionController?.SetExternalInputSuspended(isSuspended);
             RefreshPointerInputEnabled();
         }
 
         private void RefreshUnitInfo(GridCoord? grid)
         {
-            if (unitInfoView == null)
+            if (context == null ||
+                !grid.HasValue ||
+                !context.Map.IsInside(grid.Value))
             {
+                HideHoverInfoPanels();
                 return;
             }
 
-            if (!grid.HasValue)
+            GridCoord coord = grid.Value;
+            BattleUnit unit = context.Units.GetUnitByGrid(coord);
+            bool hasUnitAbove = unit != null && !unit.IsDead && unitInfoView != null;
+
+            if (hasUnitAbove)
             {
-                unitInfoView.Hide();
-                return;
+                unitInfoView.Show(unit, context.Map);
+            }
+            else
+            {
+                unitInfoView?.Hide();
             }
 
-            BattleUnit unit =
-                context.Units.GetUnitByGrid(grid.Value);
+            terrainInfoView?.Show(
+                context.Map.GetTerrain(coord),
+                hasUnitAbove,
+                unitInfoView != null ? unitInfoView.PanelRect : null);
+        }
 
-            if (unit == null)
-            {
-                unitInfoView.Hide();
-                return;
-            }
-
-            unitInfoView.Show(unit, context.Map);
+        private void HideHoverInfoPanels()
+        {
+            unitInfoView?.Hide();
+            terrainInfoView?.Hide();
         }
 
         private bool CanHandleGridInput()
@@ -1007,6 +1545,8 @@ namespace FE.Presentation
             {
                 RefreshPointerInputEnabled();
             }
+
+            cardInteractionController?.RefreshHud();
         }
 
         private void ClearEnemySelections()
@@ -1139,7 +1679,8 @@ namespace FE.Presentation
             bool isPlayable =
                 battleStatus == BattleStatus.Idle ||
                 battleStatus == BattleStatus.UnitSelected ||
-                battleStatus == BattleStatus.BattleForecast;
+                battleStatus == BattleStatus.BattleForecast ||
+                battleStatus == BattleStatus.CardSkillTargeting;
             bool isEnabled =
                 isPlayable && !isExternalInputSuspended;
             inputRouter.SetWorldInputEnabled(isEnabled);

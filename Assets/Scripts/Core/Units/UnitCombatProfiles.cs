@@ -85,6 +85,7 @@ namespace FE.Core
         public int Crit { get; }
         public int MinRange { get; }
         public int MaxRange { get; }
+        public int Avoid { get; }
 
         public WeaponProfile(
             string displayName,
@@ -94,7 +95,8 @@ namespace FE.Core
             int hit,
             int crit,
             int minRange,
-            int maxRange)
+            int maxRange,
+            int avoid = 0)
         {
             if (string.IsNullOrWhiteSpace(displayName))
             {
@@ -144,6 +146,7 @@ namespace FE.Core
             Crit = crit;
             MinRange = minRange;
             MaxRange = maxRange;
+            Avoid = avoid;
         }
 
         public bool CanAttackAtDistance(int distance)

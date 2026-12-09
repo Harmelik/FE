@@ -16,12 +16,7 @@ MonoBehaviour:
   m_Data:
     m_SerializedData: []
   m_GUID: 710713c65410021459f652f8b818aff0
-  m_SerializeEntries:
-  - m_GUID: 39c564a0b18945e6c08a94d7f5b67399
-    m_Address: Assets/Datas/BattleDecks/Chapter01Deck.asset
-    m_ReadOnly: 0
-    m_SerializedLabels: []
-    FlaggedDuringContentUpdateRestriction: 0
+  m_SerializeEntries: []
   m_ReadOnly: 0
   m_Settings: {fileID: 11400000, guid: ba950724ed290f24f93795660e37cc07, type: 2}
   m_SchemaSet:

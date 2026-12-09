@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace FE.Core
 {
@@ -8,12 +9,14 @@ namespace FE.Core
         public BattlePhase NewPhase { get; }
         public int PreviousTurnNumber { get; }
         public int NewTurnNumber { get; }
+        public IReadOnlyList<GridCoord> RevertedTerrainGrids { get; }
 
         public BattlePhaseTransitionResult(
             BattlePhase previousPhase,
             BattlePhase newPhase,
             int previousTurnNumber,
-            int newTurnNumber)
+            int newTurnNumber,
+            IReadOnlyList<GridCoord> revertedTerrainGrids = null)
         {
             if (previousPhase == BattlePhase.BattleEnded)
             {
@@ -32,6 +35,7 @@ namespace FE.Core
             NewPhase = newPhase;
             PreviousTurnNumber = previousTurnNumber;
             NewTurnNumber = newTurnNumber;
+            RevertedTerrainGrids = revertedTerrainGrids ?? Array.Empty<GridCoord>();
         }
     }
 }

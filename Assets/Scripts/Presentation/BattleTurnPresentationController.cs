@@ -16,6 +16,7 @@ namespace FE.Presentation
         private BattleEnemyPhaseController enemyPhaseController;
         private BattleInputRouter inputRouter;
         private BattleUnitsViewController unitsViewController;
+        private GridMapView gridMapView;
         private Coroutine enemyPhaseRoutine;
         private bool isTransitioning;
         private bool isExternalInputSuspended;
@@ -37,7 +38,8 @@ namespace FE.Presentation
             BattleSelectionController selectionController,
             BattleEnemyPhaseController enemyPhaseController,
             BattleInputRouter inputRouter,
-            BattleUnitsViewController unitsViewController)
+            BattleUnitsViewController unitsViewController,
+            GridMapView gridMapView = null)
         {
             this.context = context;
             this.commandProcessor = commandProcessor;
@@ -45,6 +47,7 @@ namespace FE.Presentation
             this.enemyPhaseController = enemyPhaseController;
             this.inputRouter = inputRouter;
             this.unitsViewController = unitsViewController;
+            this.gridMapView = gridMapView;
             selectionController.BattleEnded -= OnBattleEnded;
             selectionController.BattleEnded += OnBattleEnded;
             inputRouter.EndTurnRequested -= OnEndTurnInputRequested;
@@ -156,8 +159,32 @@ namespace FE.Presentation
         private void ApplyTransition(
             BattlePhaseTransitionResult transition)
         {
+            if (gridMapView != null &&
+                transition.RevertedTerrainGrids != null)
+            {
+                for (int i = 0; i < transition.RevertedTerrainGrids.Count; i++)
+                {
+                    gridMapView.RefreshTile(
+                        context.Map,
+                        transition.RevertedTerrainGrids[i]);
+                }
+            }
+
             unitsViewController?.RefreshActionStates(context);
             PhaseChanged?.Invoke(transition);
+            UpdateView();
+        }
+
+        public void RefreshAfterRewind()
+        {
+            if (enemyPhaseRoutine != null)
+            {
+                StopCoroutine(enemyPhaseRoutine);
+                enemyPhaseRoutine = null;
+            }
+
+            isTransitioning = false;
+            unitsViewController?.RefreshActionStates(context);
             UpdateView();
         }
 

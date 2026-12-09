@@ -333,16 +333,32 @@ namespace FE.Core
             BattleContext context,
             CardProfile card,
             BattleUnit caster,
-            BattleUnit target)
+            BattleUnit target,
+            GridCoord? casterOriginOverride = null)
         {
             if (context == null || card == null || caster == null || target == null)
             {
                 return 0;
             }
 
+            GridCoord castOrigin = casterOriginOverride ?? caster.CurGrid;
+            int weaponMagicMight =
+                caster.EquippedWeapon != null &&
+                caster.EquippedWeapon.DamageType == DamageType.Magical
+                    ? caster.EquippedWeapon.Might
+                    : 0;
+            int terrainMagicBonus =
+                context.Map.IsInside(castOrigin)
+                    ? context.Map.GetTerrain(castOrigin).GetAttackBonus(DamageType.Magical)
+                    : 0;
+
             TerrainProfile targetTerrain =
                 context.Map.GetTerrain(target.CurGrid);
-            int rawAttack = caster.BaseStats.MAtk + card.Power;
+            int rawAttack =
+                caster.BaseStats.MAtk +
+                weaponMagicMight +
+                terrainMagicBonus +
+                card.Power;
             int magicDefense =
                 target.BaseStats.MagicDef +
                 targetTerrain.GetDefenseBonus(DamageType.Magical);
@@ -436,15 +452,217 @@ namespace FE.Core
             return true;
         }
 
+        public static List<BattleUnit> GetAffectedEnemyTargets(
+            BattleContext context,
+            CardProfile card,
+            BattleUnit caster,
+            GridCoord focusGrid,
+            GridCoord? casterOriginOverride = null)
+        {
+            var result = new List<BattleUnit>();
+            if (context == null ||
+                card == null ||
+                caster == null ||
+                !context.Map.IsInside(focusGrid))
+            {
+                return result;
+            }
+
+            GridCoord castOrigin = casterOriginOverride ?? caster.CurGrid;
+
+            if (card.AoeRadius <= 0)
+            {
+                BattleUnit unitAtFocus = context.Units.GetUnitByGrid(focusGrid);
+                if (unitAtFocus != null &&
+                    !unitAtFocus.IsDead &&
+                    unitAtFocus.Fac == Faction.Enemy)
+                {
+                    result.Add(unitAtFocus);
+                }
+
+                return result;
+            }
+
+            foreach (BattleUnit unit in context.Units.AllUnits)
+            {
+                if (unit.IsDead || unit.Fac != Faction.Enemy)
+                {
+                    continue;
+                }
+
+                if (ManhattanDistance(focusGrid, unit.CurGrid) <= card.AoeRadius)
+                {
+                    result.Add(unit);
+                }
+            }
+
+            result.Sort((left, right) =>
+            {
+                int focusCompare =
+                    ManhattanDistance(focusGrid, left.CurGrid)
+                        .CompareTo(ManhattanDistance(focusGrid, right.CurGrid));
+                if (focusCompare != 0)
+                {
+                    return focusCompare;
+                }
+
+                int casterCompare =
+                    ManhattanDistance(castOrigin, left.CurGrid)
+                        .CompareTo(ManhattanDistance(castOrigin, right.CurGrid));
+                if (casterCompare != 0)
+                {
+                    return casterCompare;
+                }
+
+                return left.Id.Value.CompareTo(right.Id.Value);
+            });
+
+            return result;
+        }
+
+        public static BattleUnit SelectForecastPrimaryEnemy(
+            IReadOnlyList<BattleUnit> affectedEnemies,
+            GridCoord focusGrid,
+            GridCoord? casterOrigin = null)
+        {
+            if (affectedEnemies == null || affectedEnemies.Count == 0)
+            {
+                return null;
+            }
+
+            BattleUnit best = null;
+            int bestFocusDistance = int.MaxValue;
+            int bestCasterDistance = int.MaxValue;
+
+            for (int i = 0; i < affectedEnemies.Count; i++)
+            {
+                BattleUnit candidate = affectedEnemies[i];
+                if (candidate == null || candidate.IsDead)
+                {
+                    continue;
+                }
+
+                if (candidate.CurGrid == focusGrid)
+                {
+                    return candidate;
+                }
+
+                int focusDistance = ManhattanDistance(focusGrid, candidate.CurGrid);
+                int casterDistance = casterOrigin.HasValue
+                    ? ManhattanDistance(casterOrigin.Value, candidate.CurGrid)
+                    : 0;
+
+                bool isBetter = best == null ||
+                    focusDistance < bestFocusDistance ||
+                    (focusDistance == bestFocusDistance && casterDistance < bestCasterDistance) ||
+                    (focusDistance == bestFocusDistance &&
+                     casterDistance == bestCasterDistance &&
+                     candidate.Id.Value < best.Id.Value);
+
+                if (isBetter)
+                {
+                    best = candidate;
+                    bestFocusDistance = focusDistance;
+                    bestCasterDistance = casterDistance;
+                }
+            }
+
+            return best;
+        }
+
+        public static bool TryCalculateSkillCombatForecast(
+            BattleContext context,
+            CardProfile card,
+            BattleUnit caster,
+            GridCoord focusGrid,
+            GridCoord? casterOriginOverride,
+            out CombatForecastResult forecast,
+            out BattleUnit primaryTarget,
+            out List<BattleUnit> affectedEnemies)
+        {
+            forecast = default;
+            primaryTarget = null;
+            affectedEnemies = new List<BattleUnit>();
+
+            if (context == null ||
+                card == null ||
+                caster == null ||
+                caster.IsDead ||
+                card.EffectKind != CardEffectKind.MagicDamageNoCounter ||
+                !context.Map.IsInside(focusGrid))
+            {
+                return false;
+            }
+
+            GridCoord castOrigin = casterOriginOverride ?? caster.CurGrid;
+            if (!context.Map.IsInside(castOrigin))
+            {
+                return false;
+            }
+
+            affectedEnemies = GetAffectedEnemyTargets(
+                context,
+                card,
+                caster,
+                focusGrid,
+                castOrigin);
+            primaryTarget = SelectForecastPrimaryEnemy(
+                affectedEnemies,
+                focusGrid,
+                castOrigin);
+            if (primaryTarget == null || primaryTarget.Id == caster.Id)
+            {
+                return false;
+            }
+
+            int rawDamage = PreviewMagicSkillDamage(
+                context,
+                card,
+                caster,
+                primaryTarget,
+                castOrigin);
+            int defenderHpDamage = Math.Max(0, rawDamage - primaryTarget.Shield);
+            int defenderProjectedHp = Math.Max(0, primaryTarget.CurHP - defenderHpDamage);
+            int distance = ManhattanDistance(castOrigin, primaryTarget.CurGrid);
+
+            var attackerForecast = new CombatSideForecast(
+                caster.Id,
+                caster.CurHP,
+                caster.BaseStats.MaxHP,
+                rawDamage,
+                100,
+                caster.CurHP,
+                true);
+            var defenderForecast = new CombatSideForecast(
+                primaryTarget.Id,
+                primaryTarget.CurHP,
+                primaryTarget.BaseStats.MaxHP,
+                0,
+                0,
+                defenderProjectedHp,
+                false);
+
+            forecast = new CombatForecastResult(
+                caster.Id,
+                primaryTarget.Id,
+                distance,
+                attackerForecast,
+                defenderForecast);
+            return true;
+        }
+
         private static bool IsInSkillRange(
             CardProfile card,
             GridCoord origin,
             GridCoord target)
         {
-            int distance =
-                Math.Abs(origin.x - target.x) +
-                Math.Abs(origin.y - target.y);
+            int distance = ManhattanDistance(origin, target);
             return distance >= card.MinRange && distance <= card.MaxRange;
+        }
+
+        private static int ManhattanDistance(GridCoord from, GridCoord to)
+        {
+            return Math.Abs(from.x - to.x) + Math.Abs(from.y - to.y);
         }
     }
 }

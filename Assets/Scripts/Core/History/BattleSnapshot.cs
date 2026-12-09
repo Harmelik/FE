@@ -8,7 +8,11 @@ namespace FE.Core
         public UnitId UnitId { get; }
         public int CurrentHP { get; }
         public int Shield { get; }
+        public int PermanentShield { get; }
+        public TimedValue[] TemporaryShields { get; }
         public int TurnMovementBonus { get; }
+        public int PermanentMovementBonus { get; }
+        public TimedValue[] TemporaryMovementBonuses { get; }
         public GridCoord Grid { get; }
         public bool HasActed { get; }
         public WeaponProfile EquippedWeapon { get; }
@@ -20,7 +24,11 @@ namespace FE.Core
             bool hasActed,
             WeaponProfile equippedWeapon,
             int shield = 0,
-            int turnMovementBonus = 0)
+            int turnMovementBonus = 0,
+            int permanentShield = 0,
+            TimedValue[] temporaryShields = null,
+            int permanentMovementBonus = 0,
+            TimedValue[] temporaryMovementBonuses = null)
         {
             if (currentHP < 0)
             {
@@ -49,7 +57,17 @@ namespace FE.Core
             UnitId = unitId;
             CurrentHP = currentHP;
             Shield = shield;
+            PermanentShield = permanentShield;
+            TemporaryShields = temporaryShields ??
+                (shield > 0 && permanentShield == 0
+                    ? new[] { new TimedValue(shield, 1) }
+                    : Array.Empty<TimedValue>());
             TurnMovementBonus = turnMovementBonus;
+            PermanentMovementBonus = permanentMovementBonus;
+            TemporaryMovementBonuses = temporaryMovementBonuses ??
+                (turnMovementBonus > 0 && permanentMovementBonus == 0
+                    ? new[] { new TimedValue(turnMovementBonus, 1) }
+                    : Array.Empty<TimedValue>());
             Grid = grid;
             HasActed = hasActed;
             EquippedWeapon = equippedWeapon ??
@@ -61,6 +79,7 @@ namespace FE.Core
     {
         private readonly BattleUnitState[] unitStates;
         private readonly TerrainType[,] terrainTypes;
+        private readonly TemporaryTerrainOverride[] temporaryTerrains;
 
         public int MapWidth { get; }
         public int MapHeight { get; }
@@ -82,7 +101,8 @@ namespace FE.Core
             BattleUnitState[] unitStates,
             TerrainType[,] terrainTypes,
             BattleEnergySnapshot energyState,
-            BattleCardSnapshot cardState)
+            BattleCardSnapshot cardState,
+            TemporaryTerrainOverride[] temporaryTerrains = null)
         {
             MapWidth = mapWidth;
             MapHeight = mapHeight;
@@ -97,6 +117,8 @@ namespace FE.Core
                 throw new ArgumentNullException(nameof(unitStates));
             this.terrainTypes = terrainTypes ??
                 throw new ArgumentNullException(nameof(terrainTypes));
+            this.temporaryTerrains = temporaryTerrains ??
+                Array.Empty<TemporaryTerrainOverride>();
             UnitStates = Array.AsReadOnly(this.unitStates);
         }
 
@@ -116,6 +138,13 @@ namespace FE.Core
         internal TerrainType[,] CaptureTerrainTypes()
         {
             return (TerrainType[,])terrainTypes.Clone();
+        }
+
+        internal TemporaryTerrainOverride[] CaptureTemporaryTerrains()
+        {
+            return temporaryTerrains.Length == 0
+                ? Array.Empty<TemporaryTerrainOverride>()
+                : (TemporaryTerrainOverride[])temporaryTerrains.Clone();
         }
     }
 }

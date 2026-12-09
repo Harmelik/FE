@@ -30,15 +30,21 @@ namespace FE.Presentation
         [SerializeField] private BattleCardAimArrowView aimArrowView;
 
         [Header("Fan Layout")]
-        [SerializeField, Min(60f)] private float cardSpacing = 148f;
-        [SerializeField, Min(120f)] private float maxHandSpread = 860f;
-        [SerializeField, Range(0f, 18f)] private float maxFanAngle = 8f;
-        [SerializeField, Min(0f)] private float fanArchHeight = 24f;
+        [SerializeField, Min(60f)] private float cardSpacing = 158f;
+        [SerializeField, Min(120f)] private float maxHandSpread = 920f;
+        [SerializeField, Range(0f, 18f)] private float maxFanAngle = 7f;
+        [SerializeField, Min(0f)] private float fanArchHeight = 20f;
+        [SerializeField] private float restBaseY = 78f;
+        [SerializeField, Min(0f)] private float neighborPushOffset = 48f;
 
         private readonly List<BattleCardItemView> handViews = new();
         private BattleCardItemView stagedCardView;
+        private BattleCardItemView hoveredCardView;
+        private int visibleCardCount;
         private int lastDisplayedEnergy = -1;
         private Tween energyPunchTween;
+        private bool isDeckHudVisible = true;
+        private bool hasVisibleStagedCard;
 
         public event Action<BattleCardItemView> CardHoverEntered;
         public event Action<BattleCardItemView> CardHoverExited;
@@ -46,6 +52,7 @@ namespace FE.Presentation
         public event Action<BattleCardItemView, PointerEventData> CardDragged;
         public event Action<BattleCardItemView, PointerEventData> CardDragEnded;
         public event Action<BattleCardItemView> CardClicked;
+        public event Action<CardInstanceId> StagedCardClicked;
 
         public void Refresh(
             BattleContext context,
@@ -72,6 +79,50 @@ namespace FE.Presentation
                 context,
                 iconLookup,
                 stagedCardId);
+            ApplyDeckHudVisibility();
+        }
+
+        public void SetDeckHudVisible(bool visible)
+        {
+            if (isDeckHudVisible == visible)
+            {
+                return;
+            }
+
+            isDeckHudVisible = visible;
+            ApplyDeckHudVisibility();
+            if (!visible)
+            {
+                HideAimArrow();
+            }
+        }
+
+        private void ApplyDeckHudVisibility()
+        {
+            if (handContainer != null)
+            {
+                handContainer.gameObject.SetActive(isDeckHudVisible);
+            }
+
+            if (energyOrbRoot != null)
+            {
+                energyOrbRoot.gameObject.SetActive(isDeckHudVisible);
+            }
+
+            if (drawPileCountText != null && drawPileCountText.transform.parent != null)
+            {
+                drawPileCountText.transform.parent.gameObject.SetActive(isDeckHudVisible);
+            }
+
+            if (discardPileCountText != null && discardPileCountText.transform.parent != null)
+            {
+                discardPileCountText.transform.parent.gameObject.SetActive(isDeckHudVisible);
+            }
+
+            if (stagedSlotRoot != null)
+            {
+                stagedSlotRoot.SetActive(isDeckHudVisible && hasVisibleStagedCard);
+            }
         }
 
         public void PlayEnergyPunch()
@@ -120,6 +171,14 @@ namespace FE.Presentation
         public void HideAimArrow()
         {
             aimArrowView?.Hide();
+        }
+
+        public void SetDraggingCardVisual(CardInstanceId id, bool dragging)
+        {
+            if (TryGetCardView(id, out BattleCardItemView view))
+            {
+                view.SetDraggingVisual(dragging);
+            }
         }
 
         public bool TryGetCardView(
@@ -214,17 +273,13 @@ namespace FE.Presentation
             }
 
             EnsureHandPoolSize(visibleCards.Count);
-
-            int count = visibleCards.Count;
-            float spacing = count > 1
-                ? Mathf.Min(cardSpacing, maxHandSpread / (count - 1))
-                : 0f;
-            float midIndex = (count - 1) * 0.5f;
+            visibleCardCount = visibleCards.Count;
+            hoveredCardView = null;
 
             for (int i = 0; i < handViews.Count; i++)
             {
                 BattleCardItemView view = handViews[i];
-                if (i >= count)
+                if (i >= visibleCardCount)
                 {
                     view.gameObject.SetActive(false);
                     continue;
@@ -237,19 +292,68 @@ namespace FE.Presentation
 
                 view.gameObject.SetActive(true);
                 view.Bind(card, icon, playable);
+            }
+
+            ApplyFanPoses(instant: false);
+
+            for (int i = 0; i < visibleCardCount; i++)
+            {
+                handViews[i].SetSelectedVisual(
+                    selectedCardId.HasValue &&
+                    visibleCards[i].InstanceId == selectedCardId.Value);
+            }
+        }
+
+        private void ApplyFanPoses(bool instant)
+        {
+            int count = Mathf.Min(visibleCardCount, handViews.Count);
+            if (count <= 0)
+            {
+                return;
+            }
+
+            int hoveredIndex = -1;
+            if (hoveredCardView != null && hoveredCardView.gameObject.activeSelf)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (ReferenceEquals(handViews[i], hoveredCardView))
+                    {
+                        hoveredIndex = i;
+                        break;
+                    }
+                }
+            }
+
+            float spacing = count > 1
+                ? Mathf.Min(cardSpacing, maxHandSpread / (count - 1))
+                : 0f;
+            float midIndex = (count - 1) * 0.5f;
+
+            for (int i = 0; i < count; i++)
+            {
+                BattleCardItemView view = handViews[i];
+                if (view == null || !view.gameObject.activeSelf)
+                {
+                    continue;
+                }
 
                 float offset = i - midIndex;
                 float normalized = count <= 1
                     ? 0f
                     : offset / Mathf.Max(1f, midIndex);
                 float posX = offset * spacing;
-                float posY = -(normalized * normalized) * fanArchHeight;
+                if (hoveredIndex >= 0 && i != hoveredIndex)
+                {
+                    int delta = i - hoveredIndex;
+                    posX += Mathf.Sign(delta) *
+                        (neighborPushOffset / Mathf.Sqrt(Mathf.Abs(delta)));
+                }
+
+                float posY = restBaseY - (normalized * normalized) * fanArchHeight;
                 float rotZ = -normalized * maxFanAngle;
 
-                view.SetFanPose(new Vector2(posX, posY), rotZ, i, instant: false);
-                view.SetSelectedVisual(
-                    selectedCardId.HasValue &&
-                    card.InstanceId == selectedCardId.Value);
+                view.SetFanPose(new Vector2(posX, posY), rotZ, i, instant);
             }
         }
 
@@ -266,6 +370,7 @@ namespace FE.Presentation
             if (!stagedCardId.HasValue ||
                 !context.Cards.TryGetHandCard(stagedCardId.Value, out CardInstance stagedCard))
             {
+                hasVisibleStagedCard = false;
                 stagedSlotRoot.SetActive(false);
                 if (stagedCardView != null)
                 {
@@ -279,9 +384,11 @@ namespace FE.Presentation
             {
                 stagedCardView = Instantiate(cardItemPrefab, stagedCardContainer, false);
                 stagedCardView.name = "StagedCardPreview";
+                stagedCardView.Clicked += OnStagedCardItemClicked;
             }
 
-            stagedSlotRoot.SetActive(true);
+            hasVisibleStagedCard = true;
+            stagedSlotRoot.SetActive(isDeckHudVisible);
             stagedCardView.gameObject.SetActive(true);
             stagedCardView.Bind(
                 stagedCard,
@@ -330,11 +437,23 @@ namespace FE.Presentation
             item.Clicked -= OnItemClicked;
         }
 
-        private void OnItemHoverEntered(BattleCardItemView item) =>
+        private void OnItemHoverEntered(BattleCardItemView item)
+        {
+            hoveredCardView = item;
+            ApplyFanPoses(instant: false);
             CardHoverEntered?.Invoke(item);
+        }
 
-        private void OnItemHoverExited(BattleCardItemView item) =>
+        private void OnItemHoverExited(BattleCardItemView item)
+        {
+            if (ReferenceEquals(hoveredCardView, item))
+            {
+                hoveredCardView = null;
+                ApplyFanPoses(instant: false);
+            }
+
             CardHoverExited?.Invoke(item);
+        }
 
         private void OnItemDragStarted(BattleCardItemView item, PointerEventData data) =>
             CardDragStarted?.Invoke(item, data);
@@ -348,6 +467,14 @@ namespace FE.Presentation
         private void OnItemClicked(BattleCardItemView item) =>
             CardClicked?.Invoke(item);
 
+        private void OnStagedCardItemClicked(BattleCardItemView item)
+        {
+            if (item != null && item.BoundCard != null)
+            {
+                StagedCardClicked?.Invoke(item.BoundCard.InstanceId);
+            }
+        }
+
         private void OnDestroy()
         {
             energyPunchTween?.Kill();
@@ -356,6 +483,11 @@ namespace FE.Presentation
             for (int i = 0; i < handViews.Count; i++)
             {
                 UnsubscribeItem(handViews[i]);
+            }
+
+            if (stagedCardView != null)
+            {
+                stagedCardView.Clicked -= OnStagedCardItemClicked;
             }
         }
     }

@@ -1,12 +1,13 @@
 using DG.Tweening;
 using FE.Core;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace FE.Presentation
 {
     /// <summary>
-    /// Updates a prefab-authored world-space health bar with shield display
+    /// Updates a prefab-authored health bar with a Slay the Spire-style shield badge
     /// and Fire Emblem-style cross-flashing preview segments.
     /// </summary>
     public class BattleUnitHealthBarView : MonoBehaviour
@@ -14,15 +15,23 @@ namespace FE.Presentation
         [SerializeField] private Image fillImage;
         [SerializeField] private Image shieldFillImage;
         [SerializeField] private Image previewFillImage;
+        [Header("StS Shield Badge")]
+        [SerializeField] private GameObject shieldBadgeRoot;
+        [SerializeField] private Image shieldBadgeImage;
+        [SerializeField] private TMP_Text shieldValueText;
+        [SerializeField] private Image shieldFrameImage;
         [SerializeField] private Color damagePreviewColor =
             new Color(1f, 0.78f, 0.24f, 0.92f);
         [SerializeField] private Color healPreviewColor =
             new Color(0.35f, 1f, 0.52f, 0.92f);
         [SerializeField] private Color shieldPreviewColor =
             new Color(0.58f, 0.94f, 1f, 0.92f);
+        [SerializeField] private Color shieldBreakPreviewColor =
+            new Color(1f, 0.42f, 0.34f, 0.96f);
         [SerializeField, Min(0.1f)] private float flashHalfPeriod = 0.38f;
 
         private Tween previewTween;
+        private Tween shieldTween;
         private int cachedCurrentHp;
         private int cachedMaxHp;
         private int cachedShield;
@@ -76,20 +85,32 @@ namespace FE.Presentation
                 return;
             }
 
-            int shieldAbsorbed = Mathf.Min(Mathf.Max(0, currentShield), incomingRawDamage);
+            int clampedShield = Mathf.Max(0, currentShield);
+            int shieldAbsorbed = Mathf.Min(clampedShield, incomingRawDamage);
+            int remainingShield = clampedShield - shieldAbsorbed;
             int hpDamage = Mathf.Max(0, incomingRawDamage - shieldAbsorbed);
             int projectedHp = Mathf.Max(0, currentHp - hpDamage);
 
             float currentRatio = Mathf.Clamp01(currentHp / (float)maxHp);
             float projectedRatio = Mathf.Clamp01(projectedHp / (float)maxHp);
 
+            if (shieldAbsorbed > 0)
+            {
+                if (shieldBadgeRoot != null)
+                {
+                    StartShieldBadgePulse(
+                        remainingShield,
+                        remainingShield == 0 ? shieldBreakPreviewColor : shieldPreviewColor);
+                }
+                else if (shieldFillImage != null)
+                {
+                    StartShieldPulse(remainingShield);
+                }
+            }
+
             if (hpDamage > 0 && previewFillImage != null)
             {
                 StartSegmentFlash(projectedRatio, currentRatio, damagePreviewColor);
-            }
-            else if (shieldAbsorbed > 0 && shieldFillImage != null)
-            {
-                StartShieldPulse(currentShield);
             }
         }
 
@@ -122,7 +143,7 @@ namespace FE.Presentation
             ResolveReferences();
             ClearPreview();
 
-            if (maxHp <= 0 || shieldAmount <= 0 || shieldFillImage == null)
+            if (maxHp <= 0 || shieldAmount <= 0)
             {
                 return;
             }
@@ -132,20 +153,29 @@ namespace FE.Presentation
             cachedShield = Mathf.Max(0, currentShield);
 
             int projectedShield = cachedShield + shieldAmount;
-            StartShieldPulse(projectedShield);
+            if (shieldBadgeRoot != null)
+            {
+                StartShieldBadgePulse(projectedShield, shieldPreviewColor);
+            }
+            else if (shieldFillImage != null)
+            {
+                StartShieldPulse(projectedShield);
+            }
         }
 
         public void ClearPreview()
         {
             previewTween?.Kill();
             previewTween = null;
+            shieldTween?.Kill();
+            shieldTween = null;
 
             if (previewFillImage != null)
             {
                 previewFillImage.enabled = false;
             }
 
-            ApplyShieldFill(cachedShield, 1f);
+            ApplyShieldDisplay(cachedShield, 1f);
         }
 
         public static Color GetFactionColor(Faction faction)
@@ -183,21 +213,85 @@ namespace FE.Presentation
                 return;
             }
 
-            previewTween = shieldFillImage
+            shieldTween = shieldFillImage
                 .DOFade(0.25f, flashHalfPeriod)
                 .SetLoops(-1, LoopType.Yoyo)
                 .SetEase(Ease.InOutSine)
                 .SetUpdate(true);
         }
 
+        private void StartShieldBadgePulse(int displayedShield, Color flashTint)
+        {
+            if (shieldBadgeRoot == null)
+            {
+                return;
+            }
+
+            shieldBadgeRoot.SetActive(true);
+            if (shieldValueText != null)
+            {
+                shieldValueText.text = Mathf.Max(0, displayedShield).ToString();
+            }
+
+            if (shieldFrameImage != null)
+            {
+                shieldFrameImage.enabled = displayedShield > 0;
+            }
+
+            if (shieldBadgeImage != null)
+            {
+                shieldBadgeImage.color = Color.white;
+                shieldTween = shieldBadgeImage
+                    .DOColor(flashTint, flashHalfPeriod)
+                    .SetLoops(-1, LoopType.Yoyo)
+                    .SetEase(Ease.InOutSine)
+                    .SetUpdate(true);
+            }
+        }
+
         private void ApplyShieldFill(int shieldAmount, float alpha)
         {
+            ApplyShieldDisplay(shieldAmount, alpha);
+        }
+
+        private void ApplyShieldDisplay(int shieldAmount, float alpha)
+        {
+            bool hasShield = cachedMaxHp > 0 && shieldAmount > 0;
+
+            if (shieldBadgeRoot != null)
+            {
+                shieldBadgeRoot.SetActive(hasShield);
+                if (shieldBadgeImage != null)
+                {
+                    Color badgeColor = Color.white;
+                    badgeColor.a = alpha;
+                    shieldBadgeImage.color = badgeColor;
+                }
+
+                if (shieldValueText != null)
+                {
+                    shieldValueText.text = hasShield ? shieldAmount.ToString() : string.Empty;
+                }
+
+                if (shieldFrameImage != null)
+                {
+                    shieldFrameImage.enabled = hasShield;
+                }
+
+                if (shieldFillImage != null)
+                {
+                    shieldFillImage.enabled = false;
+                    shieldFillImage.fillAmount = 0f;
+                }
+
+                return;
+            }
+
             if (shieldFillImage == null)
             {
                 return;
             }
 
-            bool hasShield = cachedMaxHp > 0 && shieldAmount > 0;
             shieldFillImage.enabled = hasShield;
             if (!hasShield)
             {
@@ -240,12 +334,42 @@ namespace FE.Presentation
                     previewFillImage = preview.GetComponent<Image>();
                 }
             }
+
+            if (shieldBadgeRoot == null)
+            {
+                Transform badge = transform.Find("ShieldBadge");
+                if (badge != null)
+                {
+                    shieldBadgeRoot = badge.gameObject;
+                }
+            }
+
+            if (shieldBadgeImage == null && shieldBadgeRoot != null)
+            {
+                shieldBadgeImage = shieldBadgeRoot.GetComponent<Image>();
+            }
+
+            if (shieldValueText == null && shieldBadgeRoot != null)
+            {
+                shieldValueText = shieldBadgeRoot.GetComponentInChildren<TMP_Text>(true);
+            }
+
+            if (shieldFrameImage == null)
+            {
+                Transform frame = transform.Find("ShieldFrame");
+                if (frame != null)
+                {
+                    shieldFrameImage = frame.GetComponent<Image>();
+                }
+            }
         }
 
         private void OnDestroy()
         {
             previewTween?.Kill();
             previewTween = null;
+            shieldTween?.Kill();
+            shieldTween = null;
         }
     }
 }
