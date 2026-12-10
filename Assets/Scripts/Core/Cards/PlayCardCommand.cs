@@ -6,13 +6,16 @@ namespace FE.Core
     {
         public CardInstanceId CardInstanceId { get; }
         public CardPlayTarget Target { get; }
+        public int? EquipWeaponSlotIndex { get; }
 
         public PlayCardCommand(
             CardInstanceId cardInstanceId,
-            CardPlayTarget target)
+            CardPlayTarget target,
+            int? equipWeaponSlotIndex = null)
         {
             CardInstanceId = cardInstanceId;
             Target = target;
+            EquipWeaponSlotIndex = equipWeaponSlotIndex;
         }
 
         public BattleCommandHistoryDescriptor GetHistoryDescriptor()
@@ -45,11 +48,21 @@ namespace FE.Core
                     $"Card {CardInstanceId} is not in hand.");
             }
 
-            if (!context.Energy.CanSpend(card.Profile.EnergyCost))
+            if (context.Rules != null &&
+                !context.Rules.CanPlayCard(context, card.Profile, out string ruleError))
+            {
+                return BattleCommandResult.Failure(ruleError);
+            }
+
+            int effectiveCost = context.Rules != null
+                ? context.Rules.GetEffectiveEnergyCost(context, card.Profile)
+                : card.Profile.EnergyCost;
+
+            if (!context.Energy.CanSpend(effectiveCost))
             {
                 return BattleCommandResult.Failure(
                     $"Insufficient energy for {card.Profile.DisplayName}: " +
-                    $"requires {card.Profile.EnergyCost}, have {context.Energy.CurrentEnergy}.");
+                    $"requires {effectiveCost}, have {context.Energy.CurrentEnergy}.");
             }
 
             if (!CardTargetQuery.IsValidTarget(
@@ -61,6 +74,18 @@ namespace FE.Core
                 return BattleCommandResult.Failure(targetError);
             }
 
+            BattleUnit casterForEquip = null;
+            if (EquipWeaponSlotIndex.HasValue && Target.CasterUnitId.HasValue)
+            {
+                casterForEquip = context.Units.GetUnitById(Target.CasterUnitId.Value);
+                if (casterForEquip == null ||
+                    !casterForEquip.CanEquipInventorySlot(EquipWeaponSlotIndex.Value))
+                {
+                    return BattleCommandResult.Failure(
+                        $"Caster cannot equip inventory slot {EquipWeaponSlotIndex.Value}.");
+                }
+            }
+
             if (card.Profile.CastMode == CardCastMode.UnitSkill &&
                 Target.CasterUnitId.HasValue &&
                 Target.CasterDestination.HasValue)
@@ -70,37 +95,57 @@ namespace FE.Core
                 if (caster != null &&
                     caster.CurGrid != Target.CasterDestination.Value)
                 {
-                    GridCoord? movedPosition = context.Units.MoveUnit(
-                        caster,
-                        Target.CasterDestination.Value,
-                        context.Map);
-                    if (!movedPosition.HasValue)
+                    if (!MovementQuery.TryCalculate(
+                            caster,
+                            context.Map,
+                            context.Units,
+                            out MovementRange movementRange) ||
+                        !MovementPathResolver.TryMoveAlongPathWithTraps(
+                            context,
+                            caster,
+                            movementRange,
+                            Target.CasterDestination.Value,
+                            out _,
+                            out MovementTrapTriggerResult? trapTrigger))
                     {
                         return BattleCommandResult.Failure(
                             $"Caster {caster.DisplayName} failed to move to {Target.CasterDestination.Value}.");
                     }
+
+                    if (trapTrigger.HasValue)
+                    {
+                        caster.MarkActed();
+                        return BattleCommandResult.Success(trapTrigger.Value);
+                    }
                 }
             }
 
-            if (!context.Energy.TrySpend(card.Profile.EnergyCost))
+            if (EquipWeaponSlotIndex.HasValue && casterForEquip != null)
+            {
+                casterForEquip.TryEquipWeaponAt(EquipWeaponSlotIndex.Value);
+            }
+
+            if (!context.Energy.TrySpend(effectiveCost))
             {
                 return BattleCommandResult.Failure(
                     $"Failed to spend energy for {card.Profile.DisplayName}.");
             }
 
-            if (!context.Cards.MoveFromHandToDiscard(
-                    CardInstanceId,
-                    out _))
+            bool movedCard = card.Profile.ExhaustsOnPlay
+                ? context.Cards.MoveFromHandToExhaust(CardInstanceId, out _)
+                : context.Cards.MoveFromHandToDiscard(CardInstanceId, out _);
+
+            if (!movedCard)
             {
                 return BattleCommandResult.Failure(
-                    $"Failed to move {card.Profile.DisplayName} to discard pile.");
+                    $"Failed to move {card.Profile.DisplayName} out of hand.");
             }
 
             CardPlayResult playResult = CardEffectResolver.Resolve(
                 context,
                 card,
                 Target,
-                card.Profile.EnergyCost);
+                effectiveCost);
 
             return BattleCommandResult.Success(playResult);
         }

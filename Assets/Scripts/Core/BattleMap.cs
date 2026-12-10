@@ -32,12 +32,13 @@ namespace FE.Core
     }
 
     /// <summary>
-    /// 
+    /// Manages the base terrain grid, temporary base overrides, and single-layer tactical overlays.
     /// </summary>
     public class BattleMap
     {
         private readonly TerrainType[,] _terrainTypes;
         private readonly Dictionary<GridCoord, TemporaryTerrainOverride> _temporaryOverrides = new();
+        private readonly Dictionary<GridCoord, TileOverlayInstance> _overlays = new();
 
         public int Width { get; }
         public int Height { get; }
@@ -92,10 +93,19 @@ namespace FE.Core
 
         public TerrainProfile GetTerrain(GridCoord grid)
         {
-            return TerrainCatalog.Get(GetTerrainType(grid));
+            TerrainProfile baseProfile = TerrainCatalog.Get(GetBaseTerrainType(grid));
+            if (_overlays.TryGetValue(grid, out TileOverlayInstance overlay) &&
+                overlay.Type != TileOverlayType.None)
+            {
+                return TerrainProfile.CombineWithOverlay(
+                    baseProfile,
+                    TileOverlayCatalog.Get(overlay.Type));
+            }
+
+            return baseProfile;
         }
 
-        public TerrainType GetTerrainType(GridCoord grid)
+        public TerrainType GetBaseTerrainType(GridCoord grid)
         {
             if (!IsInside(grid))
             {
@@ -106,6 +116,66 @@ namespace FE.Core
             }
 
             return _terrainTypes[grid.x, grid.y];
+        }
+
+        public TerrainType GetTerrainType(GridCoord grid)
+        {
+            TerrainType baseType = GetBaseTerrainType(grid);
+            if (_overlays.TryGetValue(grid, out TileOverlayInstance overlay) &&
+                overlay.Type == TileOverlayType.EmpowermentArray)
+            {
+                return TerrainType.EmpowermentArray;
+            }
+
+            return baseType;
+        }
+
+        public bool TryGetOverlay(GridCoord grid, out TileOverlayInstance overlay)
+        {
+            if (!IsInside(grid))
+            {
+                overlay = default;
+                return false;
+            }
+
+            return _overlays.TryGetValue(grid, out overlay);
+        }
+
+        public void SetOverlay(
+            GridCoord grid,
+            TileOverlayType overlayType,
+            Faction ownerFaction = Faction.Player,
+            int durationTurns = 1,
+            int power = 0,
+            int secondaryPower = 0)
+        {
+            if (!IsInside(grid))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(grid),
+                    grid,
+                    "Grid coordinate must be inside the map.");
+            }
+
+            if (overlayType == TileOverlayType.None)
+            {
+                _overlays.Remove(grid);
+                return;
+            }
+
+            // Single-layer overlay model: new overlay cleanly replaces previous overlay on this tile.
+            _overlays[grid] = new TileOverlayInstance(
+                grid,
+                overlayType,
+                ownerFaction,
+                durationTurns,
+                power,
+                secondaryPower);
+        }
+
+        public bool RemoveOverlay(GridCoord grid)
+        {
+            return IsInside(grid) && _overlays.Remove(grid);
         }
 
         public void SetTerrain(
@@ -126,6 +196,16 @@ namespace FE.Core
                     nameof(grid),
                     grid,
                     "Grid coordinate must be inside the map.");
+            }
+
+            if (terrainType == TerrainType.EmpowermentArray)
+            {
+                SetOverlay(
+                    grid,
+                    TileOverlayType.EmpowermentArray,
+                    Faction.Player,
+                    durationTurns);
+                return;
             }
 
             if (durationTurns <= 0)
@@ -151,30 +231,61 @@ namespace FE.Core
         internal List<GridCoord> TickTemporaryTerrains()
         {
             var revertedGrids = new List<GridCoord>();
-            if (_temporaryOverrides.Count == 0)
+            var revertedLookup = new HashSet<GridCoord>();
+
+            if (_temporaryOverrides.Count > 0)
             {
-                return revertedGrids;
+                var keys = new List<GridCoord>(_temporaryOverrides.Keys);
+                for (int i = 0; i < keys.Count; i++)
+                {
+                    GridCoord grid = keys[i];
+                    TemporaryTerrainOverride entry = _temporaryOverrides[grid];
+                    int nextTurns = entry.RemainingTurns - 1;
+                    if (nextTurns <= 0)
+                    {
+                        _terrainTypes[grid.x, grid.y] = entry.OriginalTerrain;
+                        _temporaryOverrides.Remove(grid);
+                        if (revertedLookup.Add(grid))
+                        {
+                            revertedGrids.Add(grid);
+                        }
+                    }
+                    else
+                    {
+                        _temporaryOverrides[grid] = new TemporaryTerrainOverride(
+                            grid,
+                            entry.OriginalTerrain,
+                            entry.OverrideTerrain,
+                            nextTurns);
+                    }
+                }
             }
 
-            var keys = new List<GridCoord>(_temporaryOverrides.Keys);
-            for (int i = 0; i < keys.Count; i++)
+            if (_overlays.Count > 0)
             {
-                GridCoord grid = keys[i];
-                TemporaryTerrainOverride entry = _temporaryOverrides[grid];
-                int nextTurns = entry.RemainingTurns - 1;
-                if (nextTurns <= 0)
+                var overlayKeys = new List<GridCoord>(_overlays.Keys);
+                for (int i = 0; i < overlayKeys.Count; i++)
                 {
-                    _terrainTypes[grid.x, grid.y] = entry.OriginalTerrain;
-                    _temporaryOverrides.Remove(grid);
-                    revertedGrids.Add(grid);
-                }
-                else
-                {
-                    _temporaryOverrides[grid] = new TemporaryTerrainOverride(
-                        grid,
-                        entry.OriginalTerrain,
-                        entry.OverrideTerrain,
-                        nextTurns);
+                    GridCoord grid = overlayKeys[i];
+                    TileOverlayInstance overlay = _overlays[grid];
+                    if (overlay.IsPermanent)
+                    {
+                        continue;
+                    }
+
+                    int nextTurns = overlay.RemainingTurns - 1;
+                    if (nextTurns <= 0)
+                    {
+                        _overlays.Remove(grid);
+                        if (revertedLookup.Add(grid))
+                        {
+                            revertedGrids.Add(grid);
+                        }
+                    }
+                    else
+                    {
+                        _overlays[grid] = overlay.WithRemainingTurns(nextTurns);
+                    }
                 }
             }
 
@@ -203,9 +314,27 @@ namespace FE.Core
             return list;
         }
 
+        internal TileOverlayInstance[] CaptureOverlays()
+        {
+            if (_overlays.Count == 0)
+            {
+                return Array.Empty<TileOverlayInstance>();
+            }
+
+            var list = new TileOverlayInstance[_overlays.Count];
+            int idx = 0;
+            foreach (TileOverlayInstance entry in _overlays.Values)
+            {
+                list[idx++] = entry;
+            }
+
+            return list;
+        }
+
         internal void RestoreTerrainTypes(
             TerrainType[,] terrainTypes,
-            TemporaryTerrainOverride[] temporaryOverrides = null)
+            TemporaryTerrainOverride[] temporaryOverrides = null,
+            TileOverlayInstance[] overlays = null)
         {
             if (terrainTypes == null ||
                 terrainTypes.GetLength(0) != Width ||
@@ -233,6 +362,19 @@ namespace FE.Core
                     if (IsInside(entry.Grid) && entry.RemainingTurns > 0)
                     {
                         _temporaryOverrides[entry.Grid] = entry;
+                    }
+                }
+            }
+
+            _overlays.Clear();
+            if (overlays != null)
+            {
+                for (int i = 0; i < overlays.Length; i++)
+                {
+                    TileOverlayInstance entry = overlays[i];
+                    if (IsInside(entry.Grid) && entry.Type != TileOverlayType.None)
+                    {
+                        _overlays[entry.Grid] = entry;
                     }
                 }
             }

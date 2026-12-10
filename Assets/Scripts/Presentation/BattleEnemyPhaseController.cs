@@ -12,7 +12,9 @@ namespace FE.Presentation
         private static readonly ProfilerMarker PlanMarker =
             new ProfilerMarker("EnemyAI.Plan");
 
-        [SerializeField, Min(0f)] private float stepDelay = 0.15f;
+        [SerializeField, Min(0f)] private float stepDelay = 0.55f;
+        [SerializeField, Min(0.04f)] private float enemyMoveStepDuration = 0.14f;
+        [SerializeField, Min(0f)] private float preMoveCameraPause = 0.28f;
 
         private BattleContext context;
         private BattleCommandProcessor commandProcessor;
@@ -22,8 +24,14 @@ namespace FE.Presentation
         private BattleCombatPresentationController combatPresentation;
         private EnemyAiDebugView debugView;
         private IEnemyActionProvider actionProvider;
+        private BattleCameraController cameraController;
 
         public BattleOutcomeResult? BattleOutcome { get; private set; }
+
+        public void BindCameraController(BattleCameraController controller)
+        {
+            cameraController = controller;
+        }
 
         public void Init(
             BattleContext context,
@@ -43,7 +51,6 @@ namespace FE.Presentation
             this.combatPresentation = combatPresentation;
             this.debugView = debugView;
             this.actionProvider = actionProvider;
-            Rigidbody2D rb = new Rigidbody2D();
         }
 
         public IEnumerator PlayEnemyPhaseRoutine()
@@ -85,6 +92,7 @@ namespace FE.Presentation
             }
 
             debugView?.ClearPlan();
+            cameraController?.ClearTrackedTarget();
         }
 
         private IEnumerator ExecuteEnemyAction(BattleUnit enemy)
@@ -163,7 +171,36 @@ namespace FE.Presentation
                 $"CounterDamage={plan.ExpectedCounterDamage}");
 
             gridMapView.SetSelected(plan.Destination);
-            yield return enemyView.MoveToPositionByPathRoutine(path);
+            if (cameraController != null)
+            {
+                bool originVisible = cameraController.IsWorldPointComfortablyVisible(
+                    enemyView.transform.position,
+                    margin: 0.20f);
+                bool destinationVisible = cameraController.IsWorldPointComfortablyVisible(
+                    destinationPosition,
+                    margin: 0.20f);
+
+                if (originVisible && destinationVisible)
+                {
+                    // Both start & end are already framed; keep camera calm without chasing every tile.
+                    cameraController.ClearTrackedTarget();
+                }
+                else
+                {
+                    if (!originVisible)
+                    {
+                        cameraController.FocusOn(enemy.CurGrid, force: true);
+                        if (preMoveCameraPause > 0f)
+                        {
+                            yield return new WaitForSeconds(preMoveCameraPause);
+                        }
+                    }
+
+                    cameraController.FollowTarget(enemyView.transform);
+                }
+            }
+
+            yield return enemyView.MoveToPositionByPathRoutine(path, enemyMoveStepDuration);
 
             BattleCommandResult result;
 
@@ -196,6 +233,22 @@ namespace FE.Presentation
                     result.AttackResult.HasValue &&
                     targetView != null)
                 {
+                    if (cameraController != null)
+                    {
+                        Vector3 combatMidpoint =
+                            (enemyView.transform.position + targetView.transform.position) * 0.5f;
+                        if (!cameraController.IsWorldPointComfortablyVisible(combatMidpoint, margin: 0.24f))
+                        {
+                            cameraController.FocusBetween(
+                                enemyView.transform.position,
+                                targetView.transform.position);
+                        }
+                        else
+                        {
+                            cameraController.ClearTrackedTarget();
+                        }
+                    }
+
                     yield return combatPresentation.PlayCombatRoutine(
                         enemyView,
                         targetView,
@@ -226,6 +279,7 @@ namespace FE.Presentation
                 yield break;
             }
 
+            cameraController?.ClearTrackedTarget();
             unitsViewController.RefreshAfterCommand(context);
         }
 
@@ -247,6 +301,7 @@ namespace FE.Presentation
                 Debug.LogError(result.ErrorMessage);
             }
 
+            cameraController?.ClearTrackedTarget();
             unitsViewController.RefreshAfterCommand(context);
         }
     }

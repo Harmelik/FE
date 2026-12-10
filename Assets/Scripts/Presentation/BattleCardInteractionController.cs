@@ -628,7 +628,7 @@ namespace FE.Presentation
                 {
                     selectionController?.SelectUnitForStagedSkill(caster);
                     cardHudView?.ShowPrompt(
-                        $"已暂存【{card.Profile.DisplayName}】给 {caster.DisplayName}（移动后在行动菜单施放，点击暂存卡可退回）");
+                        $"已暂存【{card.Profile.DisplayName}】给 {caster.DisplayName}（移至黄格后可在行动菜单施放，点击暂存卡可退回）");
                 }
                 else
                 {

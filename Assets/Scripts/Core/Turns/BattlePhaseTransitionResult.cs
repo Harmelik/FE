@@ -10,13 +10,15 @@ namespace FE.Core
         public int PreviousTurnNumber { get; }
         public int NewTurnNumber { get; }
         public IReadOnlyList<GridCoord> RevertedTerrainGrids { get; }
+        public IReadOnlyList<TurnStartStatusEvent> TurnStartStatusEvents { get; }
 
         public BattlePhaseTransitionResult(
             BattlePhase previousPhase,
             BattlePhase newPhase,
             int previousTurnNumber,
             int newTurnNumber,
-            IReadOnlyList<GridCoord> revertedTerrainGrids = null)
+            IReadOnlyList<GridCoord> revertedTerrainGrids = null,
+            IReadOnlyList<TurnStartStatusEvent> turnStartStatusEvents = null)
         {
             if (previousPhase == BattlePhase.BattleEnded)
             {
@@ -36,6 +38,7 @@ namespace FE.Core
             PreviousTurnNumber = previousTurnNumber;
             NewTurnNumber = newTurnNumber;
             RevertedTerrainGrids = revertedTerrainGrids ?? Array.Empty<GridCoord>();
+            TurnStartStatusEvents = turnStartStatusEvents ?? Array.Empty<TurnStartStatusEvent>();
         }
     }
 }

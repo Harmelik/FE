@@ -66,6 +66,13 @@ namespace FE.Core
                 attacker.GetPanelCrit(),
                 defender.GetCritAvoid());
 
+            int attackerFirstStrikeDamage = Math.Max(
+                0,
+                attackerDamage + attacker.GetNextStrikeDamageBonus());
+            int attackerFirstStrikeCrit = Math.Max(
+                0,
+                Math.Min(100, attackerCritChance + attacker.GetNextStrikeCritBonus()));
+
             bool defenderCanAttack =
                 defenderWeapon.CanAttackAtDistance(distance);
 
@@ -100,9 +107,9 @@ namespace FE.Core
             int totalAttackerRawDamage = 0;
             int totalDefenderRawDamage = 0;
 
-            // Strike 1: Attacker initial attack
+            // Strike 1: Attacker initial attack (applies NextStrike bonuses only to first strike)
             ApplySimulatedStrike(
-                attackerDamage,
+                attackerFirstStrikeDamage,
                 ref simDefenderHp,
                 ref simDefenderShield,
                 ref totalAttackerRawDamage);
@@ -117,7 +124,7 @@ namespace FE.Core
                     ref totalDefenderRawDamage);
             }
 
-            // Strike 3: Attacker follow-up (if both alive and attacker doubles)
+            // Strike 3: Attacker follow-up (if both alive and attacker doubles; uses base damage without NextStrike bonus)
             if (attackerAttackCount > 1 && simAttackerHp > 0 && simDefenderHp > 0)
             {
                 ApplySimulatedStrike(
@@ -146,7 +153,9 @@ namespace FE.Core
                 simAttackerHp,
                 true,
                 attackerCritChance,
-                attackerAttackCount);
+                attackerAttackCount,
+                attackerFirstStrikeDamage,
+                attackerFirstStrikeCrit);
 
             var defenderForecast = new CombatSideForecast(
                 defender.Id,

@@ -17,6 +17,8 @@ namespace FE.Presentation
         private readonly Camera camera;
         private readonly Transform parent;
         private readonly List<ThreatArrowView> arrows = new();
+        private readonly List<UnitId> activeSourceIds = new();
+        private GridCoord? activeTargetGrid;
 
         public ThreatArrowPresenter(
             ThreatArrowView arrowPrefab,
@@ -53,6 +55,21 @@ namespace FE.Presentation
             var sources = new List<EnemyThreatSource>(
                 queryResult);
             sources.Sort(CompareSources);
+
+            bool sameQuery =
+                activeTargetGrid.HasValue &&
+                activeTargetGrid.Value == targetGrid &&
+                SourcesMatchActive(sources);
+
+            if (!sameQuery)
+            {
+                activeTargetGrid = targetGrid;
+                activeSourceIds.Clear();
+                for (int i = 0; i < sources.Count; i++)
+                {
+                    activeSourceIds.Add(sources[i].EnemyId);
+                }
+            }
 
             int visibleCount = sources.Count;
             EnsureArrowCount(visibleCount);
@@ -92,12 +109,17 @@ namespace FE.Presentation
                     enemyView.ThreatAnchorPosition,
                     targetPosition,
                     camera,
-                    lateralOffset);
+                    lateralOffset,
+                    phaseOffset: Mathf.Min(i * 0.06f, 0.24f),
+                    resetAnimation: !sameQuery);
             }
         }
 
         public void Hide()
         {
+            activeTargetGrid = null;
+            activeSourceIds.Clear();
+
             foreach (ThreatArrowView arrow in arrows)
             {
                 if (arrow != null)
@@ -105,6 +127,24 @@ namespace FE.Presentation
                     arrow.Hide();
                 }
             }
+        }
+
+        private bool SourcesMatchActive(List<EnemyThreatSource> sources)
+        {
+            if (sources.Count != activeSourceIds.Count)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < sources.Count; i++)
+            {
+                if (sources[i].EnemyId != activeSourceIds[i])
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private void EnsureArrowCount(int count)

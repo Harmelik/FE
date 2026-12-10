@@ -359,8 +359,8 @@ namespace FE.Tests
 
             Assert.That(result.IsSuccess, Is.True);
             Assert.That(result.CardPlayResult.HasValue, Is.True);
-            // MAtk(8) + Power(3) - MagicDef(0) = 11 >= enemyHp(10) -> defeated, no counter.
-            Assert.That(result.CardPlayResult.Value.AppliedAmount, Is.EqualTo(10));
+            // MAtk(8) + Power(3) - MagicDef(0) = 11 >= enemyHp(10) -> uncapped overkill damage 11, target defeated.
+            Assert.That(result.CardPlayResult.Value.AppliedAmount, Is.EqualTo(11));
             Assert.That(result.CardPlayResult.Value.TargetDefeated, Is.True);
             Assert.That(result.CardPlayResult.Value.EnergySpent, Is.EqualTo(2));
             Assert.That(result.CardPlayResult.Value.EnergyGained, Is.EqualTo(1));
@@ -634,7 +634,7 @@ namespace FE.Tests
         }
 
         [Test]
-        public void ArcaneBolt_IncludesMagicWeaponMightAndEmpowermentTerrainBonus()
+        public void ArcaneBolt_UsesCasterMAtkTerrainAndCardPower_WithoutWeaponMight()
         {
             CardProfile arcaneBolt = DefaultBattleCardCatalog.CreateArcaneBoltCard();
             var map = new BattleMap(6, 6);
@@ -675,16 +675,16 @@ namespace FE.Tests
                 Is.True);
             Assert.That(normalForecast.AttackerForecast.Damage, Is.EqualTo(10));
 
-            // ArcaneBolt includes FireTome Might(5) + card Power(3): 8 + 5 + 3 - 3 = 13 > 10.
+            // ArcaneBolt uses caster MAtk(8) + card Power(3), excluding FireTome Might(5): 8 + 3 - 3 = 8.
             int boltDamage = CardTargetQuery.PreviewMagicSkillDamage(
                 context,
                 arcaneBolt,
                 mage,
                 enemy,
                 mage.CurGrid);
-            Assert.That(boltDamage, Is.EqualTo(13));
+            Assert.That(boltDamage, Is.EqualTo(8));
 
-            // Standing on EmpowermentArray (+3 MAtk) adds +3: 8 + 5 + 3 + 3 - 3 = 16.
+            // Standing on EmpowermentArray (+3 MAtk) adds +3: 8 + 3 + 3 - 3 = 11.
             var empoweredTile = new GridCoord(1, 1);
             map.SetTerrain(empoweredTile, TerrainType.EmpowermentArray, 1);
             int empoweredDamage = CardTargetQuery.PreviewMagicSkillDamage(
@@ -693,7 +693,7 @@ namespace FE.Tests
                 mage,
                 enemy,
                 empoweredTile);
-            Assert.That(empoweredDamage, Is.EqualTo(16));
+            Assert.That(empoweredDamage, Is.EqualTo(11));
         }
 
         [Test]
@@ -762,14 +762,14 @@ namespace FE.Tests
                     out List<BattleUnit> affectedEnemies),
                 Is.True);
 
-            // Raw damage = MAtk(8) + Might(5) + Power(3) - MagicDef(3) = 13.
-            // Enemy shield = 4 -> HP damage = 9 -> ProjectedHp = 20 - 9 = 11.
+            // Raw damage = MAtk(8) + Power(3) - MagicDef(3) = 8.
+            // Enemy shield = 4 -> HP damage = 4 -> ProjectedHp = 20 - 4 = 16.
             Assert.That(primaryTarget, Is.SameAs(enemy));
             Assert.That(affectedEnemies.Count, Is.EqualTo(1));
-            Assert.That(forecast.AttackerForecast.Damage, Is.EqualTo(13));
+            Assert.That(forecast.AttackerForecast.Damage, Is.EqualTo(8));
             Assert.That(forecast.AttackerForecast.HitChance, Is.EqualTo(100));
             Assert.That(forecast.CanCounter, Is.False);
-            Assert.That(forecast.DefenderForecast.ProjectedHp, Is.EqualTo(11));
+            Assert.That(forecast.DefenderForecast.ProjectedHp, Is.EqualTo(16));
         }
 
         [Test]
@@ -844,9 +844,9 @@ namespace FE.Tests
             Assert.That(clickAffected.Count, Is.EqualTo(2));
             Assert.That(clickAffected, Has.Member(nearEnemy));
             Assert.That(clickAffected, Has.Member(clickedEnemy));
-            // MAtk(7) + Might(4) + Power(5) - MagicDef(4) = 12.
-            Assert.That(clickForecast.AttackerForecast.Damage, Is.EqualTo(12));
-            Assert.That(clickForecast.DefenderForecast.ProjectedHp, Is.EqualTo(12));
+            // MAtk(7) + Power(5) - MagicDef(4) = 8.
+            Assert.That(clickForecast.AttackerForecast.Damage, Is.EqualTo(8));
+            Assert.That(clickForecast.DefenderForecast.ProjectedHp, Is.EqualTo(16));
 
             // Clicking an empty focus grid selects the enemy nearest to the focus grid.
             Assert.That(

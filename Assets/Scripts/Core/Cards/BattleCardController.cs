@@ -13,16 +13,26 @@ namespace FE.Core
                 maxHandSize: 6,
                 discardHandAtTurnEnd: false);
 
+        public static BattleCardRules MoraleDefault =>
+            new BattleCardRules(
+                openingHandSize: 4,
+                turnStartDrawCount: 1,
+                maxHandSize: 6,
+                discardHandAtTurnEnd: false,
+                moraleBonusDrawCount: 1);
+
         public int OpeningHandSize { get; }
         public int TurnStartDrawCount { get; }
         public int MaxHandSize { get; }
         public bool DiscardHandAtTurnEnd { get; }
+        public int MoraleBonusDrawCount { get; }
 
         public BattleCardRules(
             int openingHandSize,
             int turnStartDrawCount,
             int maxHandSize,
-            bool discardHandAtTurnEnd)
+            bool discardHandAtTurnEnd,
+            int moraleBonusDrawCount = 0)
         {
             if (openingHandSize < 0)
             {
@@ -48,10 +58,19 @@ namespace FE.Core
                     "Max hand size cannot be negative.");
             }
 
+            if (moraleBonusDrawCount < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(moraleBonusDrawCount),
+                    moraleBonusDrawCount,
+                    "Morale bonus draw count cannot be negative.");
+            }
+
             OpeningHandSize = openingHandSize;
             TurnStartDrawCount = turnStartDrawCount;
             MaxHandSize = maxHandSize;
             DiscardHandAtTurnEnd = discardHandAtTurnEnd;
+            MoraleBonusDrawCount = moraleBonusDrawCount;
         }
     }
 
@@ -60,19 +79,24 @@ namespace FE.Core
         private readonly CardInstance[] drawPile;
         private readonly CardInstance[] hand;
         private readonly CardInstance[] discardPile;
+        private readonly CardInstance[] exhaustPile;
 
         public ReadOnlyCollection<CardInstance> DrawPile { get; }
         public ReadOnlyCollection<CardInstance> Hand { get; }
         public ReadOnlyCollection<CardInstance> DiscardPile { get; }
+        public ReadOnlyCollection<CardInstance> ExhaustPile { get; }
         public int NextInstanceId { get; }
         public bool IsInitialized { get; }
+        public bool MoraleEarnedThisTurn { get; }
 
         internal BattleCardSnapshot(
             CardInstance[] drawPile,
             CardInstance[] hand,
             CardInstance[] discardPile,
             int nextInstanceId,
-            bool isInitialized)
+            bool isInitialized,
+            CardInstance[] exhaustPile = null,
+            bool moraleEarnedThisTurn = false)
         {
             this.drawPile = drawPile ??
                 throw new ArgumentNullException(nameof(drawPile));
@@ -80,34 +104,41 @@ namespace FE.Core
                 throw new ArgumentNullException(nameof(hand));
             this.discardPile = discardPile ??
                 throw new ArgumentNullException(nameof(discardPile));
+            this.exhaustPile = exhaustPile ?? Array.Empty<CardInstance>();
             NextInstanceId = nextInstanceId;
             IsInitialized = isInitialized;
+            MoraleEarnedThisTurn = moraleEarnedThisTurn;
             DrawPile = Array.AsReadOnly(this.drawPile);
             Hand = Array.AsReadOnly(this.hand);
             DiscardPile = Array.AsReadOnly(this.discardPile);
+            ExhaustPile = Array.AsReadOnly(this.exhaustPile);
         }
     }
 
     /// <summary>
-    /// Manages draw pile, hand, discard pile, deterministic reshuffles, and snapshots.
+    /// Manages draw pile, hand, discard pile, exhaust pile, morale draw bonus, deterministic reshuffles, and snapshots.
     /// </summary>
     public sealed class BattleCardController
     {
         private readonly List<CardInstance> drawPile = new();
         private readonly List<CardInstance> hand = new();
         private readonly List<CardInstance> discardPile = new();
+        private readonly List<CardInstance> exhaustPile = new();
         private readonly ReadOnlyCollection<CardInstance> drawPileView;
         private readonly ReadOnlyCollection<CardInstance> handView;
         private readonly ReadOnlyCollection<CardInstance> discardPileView;
+        private readonly ReadOnlyCollection<CardInstance> exhaustPileView;
         private int nextInstanceId = 1;
 
         public BattleCardRules Rules { get; }
         public IReadOnlyList<CardInstance> DrawPile => drawPileView;
         public IReadOnlyList<CardInstance> Hand => handView;
         public IReadOnlyList<CardInstance> DiscardPile => discardPileView;
+        public IReadOnlyList<CardInstance> ExhaustPile => exhaustPileView;
         public bool IsInitialized { get; private set; }
+        public bool MoraleEarnedThisTurn { get; private set; }
         public bool HasDeck =>
-            drawPile.Count > 0 || hand.Count > 0 || discardPile.Count > 0;
+            drawPile.Count > 0 || hand.Count > 0 || discardPile.Count > 0 || exhaustPile.Count > 0;
 
         public BattleCardController(
             BattleCardRules rules,
@@ -117,6 +148,7 @@ namespace FE.Core
             drawPileView = new ReadOnlyCollection<CardInstance>(drawPile);
             handView = new ReadOnlyCollection<CardInstance>(hand);
             discardPileView = new ReadOnlyCollection<CardInstance>(discardPile);
+            exhaustPileView = new ReadOnlyCollection<CardInstance>(exhaustPile);
 
             if (initialDeck == null)
             {
@@ -143,7 +175,10 @@ namespace FE.Core
         {
         }
 
-        public void InitializeForBattle(IBattleRandom random)
+        public void InitializeForBattle(
+            IBattleRandom random,
+            BattleContext context = null,
+            IList<CardDrawTriggerEvent> triggerEvents = null)
         {
             if (IsInitialized)
             {
@@ -162,10 +197,24 @@ namespace FE.Core
             }
 
             Shuffle(drawPile, random);
-            Draw(Rules.OpeningHandSize, random);
+            Draw(Rules.OpeningHandSize, random, context, triggerEvents);
+        }
+
+        public void NotifyMoraleEarned()
+        {
+            MoraleEarnedThisTurn = true;
         }
 
         public int Draw(int count, IBattleRandom random)
+        {
+            return Draw(count, random, null, null);
+        }
+
+        public int Draw(
+            int count,
+            IBattleRandom random,
+            BattleContext context,
+            IList<CardDrawTriggerEvent> triggerEvents = null)
         {
             if (count < 0)
             {
@@ -206,6 +255,11 @@ namespace FE.Core
                 drawPile.RemoveAt(0);
                 hand.Add(nextCard);
                 drawn++;
+
+                if (context?.Rules != null)
+                {
+                    context.Rules.ProcessDrawnCard(context, nextCard, triggerEvents);
+                }
             }
 
             return drawn;
@@ -228,6 +282,20 @@ namespace FE.Core
             return false;
         }
 
+        public bool TryDiscardFromHand(
+            CardInstanceId instanceId,
+            out CardInstance card)
+        {
+            if (TryGetHandCard(instanceId, out card) &&
+                card.Profile.Role == CardRole.Weakness)
+            {
+                card = null;
+                return false;
+            }
+
+            return MoveFromHandToDiscard(instanceId, out card);
+        }
+
         internal bool MoveFromHandToDiscard(
             CardInstanceId instanceId,
             out CardInstance card)
@@ -247,14 +315,40 @@ namespace FE.Core
             return false;
         }
 
-        internal int OnPlayerPhaseStarted(IBattleRandom random)
+        internal bool MoveFromHandToExhaust(
+            CardInstanceId instanceId,
+            out CardInstance card)
+        {
+            for (int i = 0; i < hand.Count; i++)
+            {
+                if (hand[i].InstanceId == instanceId)
+                {
+                    card = hand[i];
+                    hand.RemoveAt(i);
+                    exhaustPile.Add(card);
+                    return true;
+                }
+            }
+
+            card = null;
+            return false;
+        }
+
+        internal int OnPlayerPhaseStarted(
+            IBattleRandom random,
+            BattleContext context = null,
+            IList<CardDrawTriggerEvent> triggerEvents = null)
         {
             if (!HasDeck)
             {
+                MoraleEarnedThisTurn = false;
                 return 0;
             }
 
-            return Draw(Rules.TurnStartDrawCount, random);
+            int totalDraw = Rules.TurnStartDrawCount +
+                            (MoraleEarnedThisTurn ? Rules.MoraleBonusDrawCount : 0);
+            MoraleEarnedThisTurn = false;
+            return Draw(totalDraw, random, context, triggerEvents);
         }
 
         internal void OnPlayerPhaseEnded()
@@ -275,7 +369,9 @@ namespace FE.Core
                 hand.ToArray(),
                 discardPile.ToArray(),
                 nextInstanceId,
-                IsInitialized);
+                IsInitialized,
+                exhaustPile.ToArray(),
+                MoraleEarnedThisTurn);
         }
 
         internal void RestoreState(BattleCardSnapshot snapshot)
@@ -291,8 +387,11 @@ namespace FE.Core
             hand.AddRange(snapshot.Hand);
             discardPile.Clear();
             discardPile.AddRange(snapshot.DiscardPile);
+            exhaustPile.Clear();
+            exhaustPile.AddRange(snapshot.ExhaustPile);
             nextInstanceId = snapshot.NextInstanceId;
             IsInitialized = snapshot.IsInitialized;
+            MoraleEarnedThisTurn = snapshot.MoraleEarnedThisTurn;
         }
 
         private static void Shuffle(List<CardInstance> cards, IBattleRandom random)

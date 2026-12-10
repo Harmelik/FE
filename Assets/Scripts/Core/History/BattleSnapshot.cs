@@ -16,6 +16,9 @@ namespace FE.Core
         public GridCoord Grid { get; }
         public bool HasActed { get; }
         public WeaponProfile EquippedWeapon { get; }
+        public InventoryItemEntry[] InventoryItems { get; }
+        public int EquippedWeaponIndex { get; }
+        public UnitStatusInstance[] Statuses { get; }
 
         public BattleUnitState(
             UnitId unitId,
@@ -28,7 +31,10 @@ namespace FE.Core
             int permanentShield = 0,
             TimedValue[] temporaryShields = null,
             int permanentMovementBonus = 0,
-            TimedValue[] temporaryMovementBonuses = null)
+            TimedValue[] temporaryMovementBonuses = null,
+            InventoryItemEntry[] inventoryItems = null,
+            int equippedWeaponIndex = -1,
+            UnitStatusInstance[] statuses = null)
         {
             if (currentHP < 0)
             {
@@ -44,14 +50,6 @@ namespace FE.Core
                     nameof(shield),
                     shield,
                     "Shield cannot be negative.");
-            }
-
-            if (turnMovementBonus < 0)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(turnMovementBonus),
-                    turnMovementBonus,
-                    "Turn movement bonus cannot be negative.");
             }
 
             UnitId = unitId;
@@ -72,6 +70,13 @@ namespace FE.Core
             HasActed = hasActed;
             EquippedWeapon = equippedWeapon ??
                 throw new ArgumentNullException(nameof(equippedWeapon));
+            InventoryItems = inventoryItems != null && inventoryItems.Length > 0
+                ? (InventoryItemEntry[])inventoryItems.Clone()
+                : Array.Empty<InventoryItemEntry>();
+            EquippedWeaponIndex = equippedWeaponIndex;
+            Statuses = statuses != null && statuses.Length > 0
+                ? (UnitStatusInstance[])statuses.Clone()
+                : Array.Empty<UnitStatusInstance>();
         }
     }
 
@@ -80,6 +85,7 @@ namespace FE.Core
         private readonly BattleUnitState[] unitStates;
         private readonly TerrainType[,] terrainTypes;
         private readonly TemporaryTerrainOverride[] temporaryTerrains;
+        private readonly TileOverlayInstance[] tileOverlays;
 
         public int MapWidth { get; }
         public int MapHeight { get; }
@@ -102,7 +108,8 @@ namespace FE.Core
             TerrainType[,] terrainTypes,
             BattleEnergySnapshot energyState,
             BattleCardSnapshot cardState,
-            TemporaryTerrainOverride[] temporaryTerrains = null)
+            TemporaryTerrainOverride[] temporaryTerrains = null,
+            TileOverlayInstance[] tileOverlays = null)
         {
             MapWidth = mapWidth;
             MapHeight = mapHeight;
@@ -119,6 +126,8 @@ namespace FE.Core
                 throw new ArgumentNullException(nameof(terrainTypes));
             this.temporaryTerrains = temporaryTerrains ??
                 Array.Empty<TemporaryTerrainOverride>();
+            this.tileOverlays = tileOverlays ??
+                Array.Empty<TileOverlayInstance>();
             UnitStates = Array.AsReadOnly(this.unitStates);
         }
 
@@ -145,6 +154,13 @@ namespace FE.Core
             return temporaryTerrains.Length == 0
                 ? Array.Empty<TemporaryTerrainOverride>()
                 : (TemporaryTerrainOverride[])temporaryTerrains.Clone();
+        }
+
+        internal TileOverlayInstance[] CaptureTileOverlays()
+        {
+            return tileOverlays.Length == 0
+                ? Array.Empty<TileOverlayInstance>()
+                : (TileOverlayInstance[])tileOverlays.Clone();
         }
     }
 }

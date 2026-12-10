@@ -16,8 +16,13 @@ namespace FE.Core
         public bool CanAttack { get; }
         public int CritChance { get; }
         public int AttackCount { get; }
+        public int FirstStrikeDamage { get; }
+        public int FirstStrikeCritChance { get; }
         public bool CanFollowUp => CanAttack && AttackCount > 1;
-        public int TotalForecastDamage => CanAttack ? Damage * AttackCount : 0;
+        public int TotalForecastDamage =>
+            !CanAttack
+                ? 0
+                : FirstStrikeDamage + Damage * Math.Max(0, AttackCount - 1);
 
         public CombatSideForecast(
             UnitId unitId,
@@ -28,7 +33,9 @@ namespace FE.Core
             int projectedHp,
             bool canAttack,
             int critChance = 0,
-            int attackCount = 1)
+            int attackCount = 1,
+            int? firstStrikeDamage = null,
+            int? firstStrikeCritChance = null)
         {
             if (maxHp <= 0)
             {
@@ -52,6 +59,15 @@ namespace FE.Core
                     nameof(damage),
                     damage,
                     "Damage cannot be negative.");
+            }
+
+            int resolvedFirstStrikeDamage = firstStrikeDamage ?? damage;
+            if (resolvedFirstStrikeDamage < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(firstStrikeDamage),
+                    resolvedFirstStrikeDamage,
+                    "First strike damage cannot be negative.");
             }
 
             if (hitChance < 0 || hitChance > 100)
@@ -78,6 +94,15 @@ namespace FE.Core
                     "Crit chance must be between 0 and 100.");
             }
 
+            int resolvedFirstStrikeCrit = firstStrikeCritChance ?? critChance;
+            if (resolvedFirstStrikeCrit < 0 || resolvedFirstStrikeCrit > 100)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(firstStrikeCritChance),
+                    resolvedFirstStrikeCrit,
+                    "First strike crit chance must be between 0 and 100.");
+            }
+
             if (attackCount < 0)
             {
                 throw new ArgumentOutOfRangeException(
@@ -94,6 +119,8 @@ namespace FE.Core
             ProjectedHp = projectedHp;
             CanAttack = canAttack;
             CritChance = canAttack ? critChance : 0;
+            FirstStrikeDamage = canAttack ? resolvedFirstStrikeDamage : 0;
+            FirstStrikeCritChance = canAttack ? resolvedFirstStrikeCrit : 0;
             AttackCount = canAttack ? Math.Max(1, attackCount) : 0;
         }
 

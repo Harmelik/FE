@@ -46,6 +46,7 @@ namespace FE.Presentation
         private BattleUnitHudOverlayController unitHudOverlay;
         private BattleTerrainOcclusionController terrainOcclusionController;
         private TerrainInfoView terrainInfoView;
+        private BattleInventoryView battleInventoryView;
         public BattleRewindCoordinator RewindCoordinator { get; private set; }
 
         public void Start()
@@ -106,6 +107,7 @@ namespace FE.Presentation
                 gridMap,
                 gridCursorController,
                 battleInputRouter);
+            gridCursorController.BindCameraYawProvider(() => battleCameraController.CurrentYaw);
             battlePathView.Init(gg, gridMap);
             EnsureUnitHudOverlay();
             unitHudOverlay?.Init(Camera.main);
@@ -137,6 +139,7 @@ namespace FE.Presentation
                 : null;
             EnsureUnitInfoView();
             EnsureTerrainInfoView();
+            EnsureInventoryView();
 
             battleSelectionController.Init(gridMap, context,
                 battleInputRouter,
@@ -148,6 +151,7 @@ namespace FE.Presentation
                 unitInfoView,
                 threatArrowPresenter);
             battleSelectionController.BindTerrainInfoView(terrainInfoView);
+            battleSelectionController.BindInventoryView(battleInventoryView);
             battleCardInteractionController =
                 new BattleCardInteractionController();
             RewindCoordinator = new BattleRewindCoordinator(
@@ -181,6 +185,7 @@ namespace FE.Presentation
                 battleCombatPresentationController,
                 enemyAiDebugView,
                 new AggressiveEnemyActionProvider());
+            battleEnemyPhaseController.BindCameraController(battleCameraController);
 
             battleTurnPresentationController =
                 GetComponent<BattleTurnPresentationController>();
@@ -199,8 +204,11 @@ namespace FE.Presentation
                 battleInputRouter,
                 battleUnitsViewController,
                 gridMap);
+            battleTurnPresentationController.BindCameraController(battleCameraController);
             RewindCoordinator.BindTurnController(
                 battleTurnPresentationController);
+            RewindCoordinator.BindCameraController(
+                battleCameraController);
 
             EnsureCardHudView();
             Dictionary<string, Sprite> cardIcons = BuildCardIconLookup();
@@ -414,6 +422,41 @@ namespace FE.Presentation
                 typeof(CanvasGroup));
             terrainGo.transform.SetParent(canvasParent, false);
             terrainInfoView = terrainGo.AddComponent<TerrainInfoView>();
+        }
+
+        private void EnsureInventoryView()
+        {
+            if (battleInventoryView != null)
+            {
+                return;
+            }
+
+            battleInventoryView = FindObjectOfType<BattleInventoryView>();
+            if (battleInventoryView != null)
+            {
+                return;
+            }
+
+            GameObject canvasGo = new GameObject(
+                "BattleInventoryCanvas",
+                typeof(RectTransform),
+                typeof(Canvas),
+                typeof(CanvasScaler),
+                typeof(GraphicRaycaster));
+            Canvas canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 35;
+            CanvasScaler scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            GameObject panelGo = new GameObject(
+                "BattleInventoryPanel",
+                typeof(RectTransform),
+                typeof(CanvasGroup));
+            panelGo.transform.SetParent(canvasGo.transform, false);
+            battleInventoryView = panelGo.AddComponent<BattleInventoryView>();
         }
 
         private void EnsureCardHudView()

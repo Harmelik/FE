@@ -95,5 +95,114 @@ namespace FE.Presentation
                     verticalDistance,
                     horizontalDistance));
         }
+
+        public static GridDirection RemapDirectionForYaw(
+            GridDirection inputDirection,
+            float cameraYawDegrees)
+        {
+            float normalizedYaw = Mathf.Repeat(cameraYawDegrees, 360f);
+            int quadrant = Mathf.RoundToInt(normalizedYaw / 90f) % 4;
+
+            return quadrant switch
+            {
+                1 => inputDirection switch
+                {
+                    GridDirection.Up => GridDirection.Right,
+                    GridDirection.Right => GridDirection.Down,
+                    GridDirection.Down => GridDirection.Left,
+                    GridDirection.Left => GridDirection.Up,
+                    _ => inputDirection
+                },
+                2 => inputDirection switch
+                {
+                    GridDirection.Up => GridDirection.Down,
+                    GridDirection.Right => GridDirection.Left,
+                    GridDirection.Down => GridDirection.Up,
+                    GridDirection.Left => GridDirection.Right,
+                    _ => inputDirection
+                },
+                3 => inputDirection switch
+                {
+                    GridDirection.Up => GridDirection.Left,
+                    GridDirection.Right => GridDirection.Up,
+                    GridDirection.Down => GridDirection.Right,
+                    GridDirection.Left => GridDirection.Down,
+                    _ => inputDirection
+                },
+                _ => inputDirection
+            };
+        }
+
+        public static float CalculateZoomLinkedPitch(
+            float distance,
+            float minDistance,
+            float maxDistance,
+            float minPitch,
+            float maxPitch,
+            float manualPitchOffset = 0f,
+            float absoluteMinPitch = 28f,
+            float absoluteMaxPitch = 78f)
+        {
+            float t = Mathf.InverseLerp(minDistance, maxDistance, distance);
+            float basePitch = Mathf.Lerp(minPitch, maxPitch, t);
+            return Mathf.Clamp(
+                basePitch + manualPitchOffset,
+                absoluteMinPitch,
+                absoluteMaxPitch);
+        }
+
+        public static Vector2 CalculateEdgePanVector(
+            Vector2 mousePosition,
+            float screenWidth,
+            float screenHeight,
+            float marginPx,
+            bool excludeBottomCardBand = true)
+        {
+            if (screenWidth <= 0f || screenHeight <= 0f || marginPx <= 0f)
+            {
+                return Vector2.zero;
+            }
+
+            if (mousePosition.x < 0f ||
+                mousePosition.x > screenWidth ||
+                mousePosition.y < 0f ||
+                mousePosition.y > screenHeight)
+            {
+                return Vector2.zero;
+            }
+
+            float edgeX = 0f;
+            if (mousePosition.x < marginPx)
+            {
+                float d = Mathf.Clamp01(1f - mousePosition.x / marginPx);
+                edgeX = -(d * d);
+            }
+            else if (mousePosition.x > screenWidth - marginPx)
+            {
+                float d = Mathf.Clamp01(1f - (screenWidth - mousePosition.x) / marginPx);
+                edgeX = d * d;
+            }
+
+            float edgeY = 0f;
+            if (mousePosition.y > screenHeight - marginPx)
+            {
+                float d = Mathf.Clamp01(1f - (screenHeight - mousePosition.y) / marginPx);
+                edgeY = d * d;
+            }
+            else if (mousePosition.y < marginPx)
+            {
+                bool insideCardBand =
+                    excludeBottomCardBand &&
+                    mousePosition.x >= screenWidth * 0.16f &&
+                    mousePosition.x <= screenWidth * 0.84f;
+                if (!insideCardBand)
+                {
+                    float d = Mathf.Clamp01(1f - mousePosition.y / marginPx);
+                    edgeY = -(d * d);
+                }
+            }
+
+            return Vector2.ClampMagnitude(new Vector2(edgeX, edgeY), 1f);
+        }
     }
 }

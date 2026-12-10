@@ -21,4 +21,18 @@ namespace FE.Presentation
             IsPointerDelta = isPointerDelta;
         }
     }
+
+    public readonly struct CameraOrbitRequest
+    {
+        public Vector2 Value { get; }
+        public bool IsPointerDelta { get; }
+
+        public CameraOrbitRequest(
+            Vector2 value,
+            bool isPointerDelta)
+        {
+            Value = value;
+            IsPointerDelta = isPointerDelta;
+        }
+    }
 }

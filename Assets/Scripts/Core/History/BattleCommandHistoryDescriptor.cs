@@ -14,6 +14,7 @@ namespace FE.Core
         Attack,
         Wait,
         Equip,
+        UseItem,
         PhaseTransition,
         PlayCard,
         Other

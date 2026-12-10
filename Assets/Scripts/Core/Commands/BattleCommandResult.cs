@@ -7,6 +7,8 @@ namespace FE.Core
         public CombatAttackResult? AttackResult { get; }
         public BattlePhaseTransitionResult? PhaseTransition { get; }
         public CardPlayResult? CardPlayResult { get; }
+        public UseConsumableResult? ItemUseResult { get; }
+        public MovementTrapTriggerResult? TrapTrigger { get; }
         public BattleOutcomeResult? BattleOutcome { get; }
 
         private BattleCommandResult(
@@ -15,7 +17,9 @@ namespace FE.Core
             CombatAttackResult? attackResult,
             BattlePhaseTransitionResult? phaseTransition,
             CardPlayResult? cardPlayResult,
-            BattleOutcomeResult? battleOutcome)
+            BattleOutcomeResult? battleOutcome,
+            UseConsumableResult? itemUseResult = null,
+            MovementTrapTriggerResult? trapTrigger = null)
         {
             IsSuccess = isSuccess;
             ErrorMessage = errorMessage;
@@ -23,6 +27,8 @@ namespace FE.Core
             PhaseTransition = phaseTransition;
             CardPlayResult = cardPlayResult;
             BattleOutcome = battleOutcome;
+            ItemUseResult = itemUseResult;
+            TrapTrigger = trapTrigger;
         }
 
         public static BattleCommandResult Success()
@@ -72,6 +78,33 @@ namespace FE.Core
                 null);
         }
 
+        public static BattleCommandResult Success(
+            UseConsumableResult itemUseResult)
+        {
+            return new BattleCommandResult(
+                true,
+                string.Empty,
+                null,
+                null,
+                null,
+                null,
+                itemUseResult);
+        }
+
+        public static BattleCommandResult Success(
+            MovementTrapTriggerResult trapTrigger)
+        {
+            return new BattleCommandResult(
+                true,
+                string.Empty,
+                null,
+                null,
+                null,
+                null,
+                null,
+                trapTrigger);
+        }
+
         public static BattleCommandResult Failure(string errorMessage)
         {
             return new BattleCommandResult(
@@ -92,7 +125,9 @@ namespace FE.Core
                 AttackResult,
                 PhaseTransition,
                 CardPlayResult,
-                battleOutcome);
+                battleOutcome,
+                ItemUseResult,
+                TrapTrigger);
         }
     }
 }

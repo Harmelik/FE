@@ -15,6 +15,8 @@ namespace FE.Presentation
         private float navigationRepeatDelay = 0.35f;
         [SerializeField, Min(0.02f)]
         private float navigationRepeatInterval = 0.12f;
+        [SerializeField, Min(0.5f)]
+        private float gamepadStickZoomSpeed = 5f;
 
         public event Action<Vector2> PointerMoved;
         public event Action<GridDirection>
@@ -28,7 +30,10 @@ namespace FE.Presentation
         public event Action NextTargetRequested;
         public event Action<float> ScrollRequested;
         public event Action<CameraPanRequest> CameraPanRequested;
+        public event Action<CameraOrbitRequest> CameraOrbitRequested;
         public event Action<float> CameraZoomRequested;
+        public event Action CameraResetRequested;
+        public event Action CameraOverviewToggled;
         public event Action<BattleInputMode> InputModeChanged;
         public event Action FocusRequested;
 
@@ -194,10 +199,21 @@ namespace FE.Presentation
                 EscapeRequested?.Invoke();
             }
 
-            if (Input.GetKeyDown(KeyCode.F) ||
-                Input.GetKeyDown(KeyCode.JoystickButton9))
+            if (Input.GetKeyDown(KeyCode.F))
             {
                 FocusRequested?.Invoke();
+            }
+
+            if (Input.GetKeyDown(KeyCode.C) ||
+                Input.GetKeyDown(KeyCode.JoystickButton9))
+            {
+                CameraResetRequested?.Invoke();
+            }
+
+            if (Input.GetKeyDown(KeyCode.Tab) ||
+                Input.GetKeyDown(KeyCode.JoystickButton8))
+            {
+                CameraOverviewToggled?.Invoke();
             }
 
             if (Input.GetKeyDown(KeyCode.T) ||
@@ -228,50 +244,60 @@ namespace FE.Presentation
             if (Mathf.Abs(scroll) > 0.01f)
             {
                 ScrollRequested?.Invoke(scroll);
-                CameraZoomRequested?.Invoke(scroll);
-            }
-
-            if (Input.GetKeyDown(KeyCode.JoystickButton4))
-            {
-                CameraZoomRequested?.Invoke(1f);
-            }
-
-            if (Input.GetKeyDown(KeyCode.JoystickButton5))
-            {
-                CameraZoomRequested?.Invoke(-1f);
+                if (!pointerOverUi)
+                {
+                    CameraZoomRequested?.Invoke(scroll);
+                }
             }
         }
 
         private void UpdateCameraInput()
         {
-            Vector2 pan = Vector2.zero;
-
-            if (CurrentInputMode ==
-                BattleInputMode.MouseKeyboard)
+            if (CurrentInputMode == BattleInputMode.MouseKeyboard)
             {
                 if (Input.GetMouseButton(2))
                 {
-                    pan = new Vector2(
+                    var delta = new Vector2(
                         Input.GetAxisRaw("Mouse X"),
                         Input.GetAxisRaw("Mouse Y"));
-                    CameraPanRequested?.Invoke(
-                        new CameraPanRequest(pan, true));
+                    bool shiftHeld =
+                        Input.GetKey(KeyCode.LeftShift) ||
+                        Input.GetKey(KeyCode.RightShift);
+                    if (shiftHeld)
+                    {
+                        CameraOrbitRequested?.Invoke(default);
+                        CameraPanRequested?.Invoke(new CameraPanRequest(delta, true));
+                    }
+                    else
+                    {
+                        CameraPanRequested?.Invoke(default);
+                        CameraOrbitRequested?.Invoke(new CameraOrbitRequest(delta, true));
+                    }
+
                     return;
                 }
 
-                pan = new Vector2(
+                CameraOrbitRequested?.Invoke(default);
+                Vector2 pan = new Vector2(
                     ReadAxisKey(KeyCode.A, KeyCode.D),
                     ReadAxisKey(KeyCode.S, KeyCode.W));
-            }
-            else
-            {
-                pan = new Vector2(
-                    ReadAxisRawSafe("CameraHorizontal"),
-                    ReadAxisRawSafe("CameraVertical"));
+                CameraPanRequested?.Invoke(new CameraPanRequest(pan, false));
+                return;
             }
 
-            CameraPanRequested?.Invoke(
-                new CameraPanRequest(pan, false));
+            // Gamepad mode: Right stick rotates yaw (X) & zooms (Y); left stick navigates tiles.
+            CameraPanRequested?.Invoke(default);
+            float rightX = ReadAxisRawSafe("CameraHorizontal");
+            float rightY = ReadAxisRawSafe("CameraVertical");
+            float orbitX = Mathf.Abs(rightX) >= 0.18f ? rightX : 0f;
+            CameraOrbitRequested?.Invoke(
+                new CameraOrbitRequest(new Vector2(orbitX, 0f), false));
+
+            if (Mathf.Abs(rightY) >= 0.18f)
+            {
+                CameraZoomRequested?.Invoke(
+                    rightY * gamepadStickZoomSpeed * Time.unscaledDeltaTime);
+            }
         }
 
         private void UpdateInputMode()
@@ -355,6 +381,8 @@ namespace FE.Presentation
                    Input.GetKey(KeyCode.UpArrow) ||
                    Input.GetKey(KeyCode.DownArrow) ||
                    Input.GetKey(KeyCode.F) ||
+                   Input.GetKey(KeyCode.C) ||
+                   Input.GetKey(KeyCode.Tab) ||
                    Input.GetKey(KeyCode.Q) ||
                    Input.GetKey(KeyCode.E) ||
                    Input.GetKey(KeyCode.R) ||

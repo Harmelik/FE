@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 
 namespace FE.Core
 {
@@ -45,7 +47,9 @@ namespace FE.Core
     {
         Tile,
         AllyUnit,
-        EnemyUnit
+        EnemyUnit,
+        Direction,
+        Self
     }
 
     public enum CardEffectKind
@@ -53,7 +57,136 @@ namespace FE.Core
         SetTerrain,
         GrantShield,
         GrantTurnMovement,
-        MagicDamageNoCounter
+        MagicDamageNoCounter,
+        Composable
+    }
+
+    public enum CardEffectAtomKind
+    {
+        DealPhysicalDamage,
+        DealMagicalDamage,
+        Heal,
+        ApplyStatus,
+        PlaceOverlay,
+        ReplaceBaseTerrain,
+        ClearSelf
+    }
+
+    /// <summary>
+    /// Atomic card effect that can be composed in any sequence inside a CardProfile.
+    /// </summary>
+    public sealed class CardEffectAtom
+    {
+        public CardEffectAtomKind Kind { get; }
+        public int Power { get; }
+        public int SecondaryPower { get; }
+        public int DurationTurns { get; }
+        public TileOverlayType OverlayType { get; }
+        public TerrainType TerrainType { get; }
+        public UnitStatusType StatusType { get; }
+        public StatusScope StatusScope { get; }
+        public StatusStackMode StatusStackMode { get; }
+        public string StatusSourceId { get; }
+        public MovementType? EffectiveAgainstMovement { get; }
+        public int EffectivenessMultiplier { get; }
+        public bool TargetAllAllies { get; }
+
+        private CardEffectAtom(
+            CardEffectAtomKind kind,
+            int power = 0,
+            int secondaryPower = 0,
+            int durationTurns = 1,
+            TileOverlayType overlayType = TileOverlayType.None,
+            TerrainType terrainType = TerrainType.Plain,
+            UnitStatusType statusType = UnitStatusType.Shield,
+            StatusScope statusScope = StatusScope.FullTurn,
+            StatusStackMode statusStackMode = StatusStackMode.Additive,
+            string statusSourceId = "",
+            MovementType? effectiveAgainstMovement = null,
+            int effectivenessMultiplier = 1,
+            bool targetAllAllies = false)
+        {
+            Kind = kind;
+            Power = power;
+            SecondaryPower = secondaryPower;
+            DurationTurns = durationTurns;
+            OverlayType = overlayType;
+            TerrainType = terrainType;
+            StatusType = statusType;
+            StatusScope = statusScope;
+            StatusStackMode = statusStackMode;
+            StatusSourceId = statusSourceId ?? string.Empty;
+            EffectiveAgainstMovement = effectiveAgainstMovement;
+            EffectivenessMultiplier = Math.Max(1, effectivenessMultiplier);
+            TargetAllAllies = targetAllAllies;
+        }
+
+        public static CardEffectAtom PhysicalDamage(
+            int power,
+            MovementType? effectiveAgainst = null,
+            int effectivenessMultiplier = 1) =>
+            new CardEffectAtom(
+                CardEffectAtomKind.DealPhysicalDamage,
+                power: power,
+                effectiveAgainstMovement: effectiveAgainst,
+                effectivenessMultiplier: effectivenessMultiplier);
+
+        public static CardEffectAtom MagicalDamage(
+            int power,
+            MovementType? effectiveAgainst = null,
+            int effectivenessMultiplier = 1) =>
+            new CardEffectAtom(
+                CardEffectAtomKind.DealMagicalDamage,
+                power: power,
+                effectiveAgainstMovement: effectiveAgainst,
+                effectivenessMultiplier: effectivenessMultiplier);
+
+        public static CardEffectAtom Heal(int amount, bool targetAllAllies = false) =>
+            new CardEffectAtom(
+                CardEffectAtomKind.Heal,
+                power: amount,
+                targetAllAllies: targetAllAllies);
+
+        public static CardEffectAtom ApplyStatus(
+            UnitStatusType statusType,
+            int value,
+            int durationTurns = 1,
+            StatusScope scope = StatusScope.FullTurn,
+            StatusStackMode stackMode = StatusStackMode.Additive,
+            string sourceId = "",
+            bool targetAllAllies = false) =>
+            new CardEffectAtom(
+                CardEffectAtomKind.ApplyStatus,
+                power: value,
+                durationTurns: durationTurns,
+                statusType: statusType,
+                statusScope: scope,
+                statusStackMode: stackMode,
+                statusSourceId: sourceId,
+                targetAllAllies: targetAllAllies);
+
+        public static CardEffectAtom PlaceOverlay(
+            TileOverlayType overlayType,
+            int durationTurns = 1,
+            int power = 0,
+            int secondaryPower = 0) =>
+            new CardEffectAtom(
+                CardEffectAtomKind.PlaceOverlay,
+                power: power,
+                secondaryPower: secondaryPower,
+                durationTurns: durationTurns,
+                overlayType: overlayType);
+
+        public static CardEffectAtom ReplaceBaseTerrain(
+            TerrainType terrainType,
+            int durationTurns = 1) =>
+            new CardEffectAtom(
+                CardEffectAtomKind.ReplaceBaseTerrain,
+                durationTurns: durationTurns,
+                terrainType: terrainType);
+
+        public static CardEffectAtom ClearSelf() =>
+            new CardEffectAtom(CardEffectAtomKind.ClearSelf);
     }
 
     /// <summary>
@@ -61,6 +194,8 @@ namespace FE.Core
     /// </summary>
     public sealed class CardProfile
     {
+        private readonly ReadOnlyCollection<CardEffectAtom> effectsView;
+
         public string CardId { get; }
         public string DisplayName { get; }
         public string Description { get; }
@@ -81,7 +216,21 @@ namespace FE.Core
         /// Manhattan AOE radius around the focus grid. 0 indicates single-target skills.
         /// </summary>
         public int AoeRadius { get; }
-        public bool IsAoe => AoeRadius > 0;
+        public bool IsAoe => AoeRadius > 0 || (AreaShape != null && AreaShape.Kind != CardAreaShapeKind.SingleTarget);
+
+        // Stage F Composable & Deckbuilding Metadata
+        public CardColor Color { get; }
+        public CardRole Role { get; }
+        public CardTags Tags { get; }
+        public int XpLevel { get; }
+        public int MaxCopies { get; }
+        public bool ExhaustsOnPlay { get; }
+        public bool TriggerOnDraw { get; }
+        public CasterWeaponRequirement CasterRequirement { get; }
+        public CardAreaShape AreaShape { get; }
+        public IReadOnlyList<CardEffectAtom> Effects => effectsView;
+        public CardColor? BlocksHandColor { get; }
+        public CardCastMode? BlocksHandCastMode { get; }
 
         public CardProfile(
             string cardId,
@@ -97,6 +246,61 @@ namespace FE.Core
             TerrainType targetTerrain = TerrainType.Plain,
             int durationTurns = 1,
             int aoeRadius = 0)
+            : this(
+                cardId,
+                displayName,
+                description,
+                energyCost,
+                castMode,
+                targetKind,
+                effectKind,
+                power,
+                minRange,
+                maxRange,
+                targetTerrain,
+                durationTurns,
+                aoeRadius,
+                CardColor.Neutral,
+                CardRole.Normal,
+                CardTags.None,
+                xpLevel: 0,
+                maxCopies: 0,
+                exhaustsOnPlay: false,
+                triggerOnDraw: false,
+                CasterWeaponRequirement.Any,
+                areaShape: null,
+                effects: null,
+                blocksHandColor: null,
+                blocksHandCastMode: null)
+        {
+        }
+
+        private CardProfile(
+            string cardId,
+            string displayName,
+            string description,
+            int energyCost,
+            CardCastMode castMode,
+            CardTargetKind targetKind,
+            CardEffectKind effectKind,
+            int power,
+            int minRange,
+            int maxRange,
+            TerrainType targetTerrain,
+            int durationTurns,
+            int aoeRadius,
+            CardColor color,
+            CardRole role,
+            CardTags tags,
+            int xpLevel,
+            int maxCopies,
+            bool exhaustsOnPlay,
+            bool triggerOnDraw,
+            CasterWeaponRequirement casterRequirement,
+            CardAreaShape areaShape,
+            IList<CardEffectAtom> effects,
+            CardColor? blocksHandColor,
+            CardCastMode? blocksHandCastMode)
         {
             if (string.IsNullOrWhiteSpace(cardId))
             {
@@ -160,6 +364,14 @@ namespace FE.Core
                     "AOE radius cannot be negative.");
             }
 
+            if (xpLevel < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(xpLevel),
+                    xpLevel,
+                    "XP level cannot be negative.");
+            }
+
             CardId = cardId;
             DisplayName = displayName;
             Description = description ?? string.Empty;
@@ -173,6 +385,122 @@ namespace FE.Core
             TargetTerrain = targetTerrain;
             DurationTurns = durationTurns;
             AoeRadius = aoeRadius;
+
+            Color = color;
+            Role = role;
+            Tags = tags;
+            XpLevel = xpLevel;
+            MaxCopies = maxCopies;
+            ExhaustsOnPlay = exhaustsOnPlay;
+            TriggerOnDraw = triggerOnDraw;
+            CasterRequirement = casterRequirement;
+            AreaShape = areaShape ?? CardAreaShape.Single();
+            effectsView = new ReadOnlyCollection<CardEffectAtom>(
+                effects != null && effects.Count > 0
+                    ? effects
+                    : SynthesizeDefaultEffects(effectKind, power, targetTerrain, durationTurns));
+            BlocksHandColor = blocksHandColor;
+            BlocksHandCastMode = blocksHandCastMode;
+        }
+
+        public static CardProfile CreateComposable(
+            string cardId,
+            string displayName,
+            string description,
+            int energyCost,
+            CardCastMode castMode,
+            CardTargetKind targetKind,
+            CardColor color,
+            IList<CardEffectAtom> effects,
+            CardAreaShape areaShape = null,
+            CardRole role = CardRole.Normal,
+            CardTags tags = CardTags.None,
+            int xpLevel = 0,
+            int maxCopies = 2,
+            bool exhaustsOnPlay = false,
+            bool triggerOnDraw = false,
+            CasterWeaponRequirement casterRequirement = CasterWeaponRequirement.Any,
+            int minRange = 0,
+            int maxRange = 0,
+            int durationTurns = 1,
+            CardColor? blocksHandColor = null,
+            CardCastMode? blocksHandCastMode = null)
+        {
+            int derivedPower = 0;
+            if (effects != null && effects.Count > 0)
+            {
+                derivedPower = Math.Max(0, effects[0].Power);
+            }
+
+            int derivedAoeRadius = areaShape != null &&
+                                   (areaShape.Kind == CardAreaShapeKind.SelfCenteredDiamond ||
+                                    areaShape.Kind == CardAreaShapeKind.SingleTarget)
+                ? areaShape.Radius
+                : 0;
+
+            return new CardProfile(
+                cardId,
+                displayName,
+                description,
+                energyCost,
+                castMode,
+                targetKind,
+                CardEffectKind.Composable,
+                power: derivedPower,
+                minRange: minRange,
+                maxRange: maxRange,
+                targetTerrain: TerrainType.Plain,
+                durationTurns: durationTurns,
+                aoeRadius: derivedAoeRadius,
+                color: color,
+                role: role,
+                tags: tags,
+                xpLevel: xpLevel,
+                maxCopies: maxCopies,
+                exhaustsOnPlay: exhaustsOnPlay,
+                triggerOnDraw: triggerOnDraw,
+                casterRequirement: casterRequirement,
+                areaShape: areaShape ?? CardAreaShape.Single(),
+                effects: effects ?? Array.Empty<CardEffectAtom>(),
+                blocksHandColor: blocksHandColor,
+                blocksHandCastMode: blocksHandCastMode);
+        }
+
+        private static IList<CardEffectAtom> SynthesizeDefaultEffects(
+            CardEffectKind effectKind,
+            int power,
+            TerrainType targetTerrain,
+            int durationTurns)
+        {
+            return effectKind switch
+            {
+                CardEffectKind.SetTerrain => targetTerrain == TerrainType.EmpowermentArray
+                    ? new[] { CardEffectAtom.PlaceOverlay(TileOverlayType.EmpowermentArray, durationTurns) }
+                    : new[] { CardEffectAtom.ReplaceBaseTerrain(targetTerrain, durationTurns) },
+                CardEffectKind.GrantShield => new[]
+                {
+                    CardEffectAtom.ApplyStatus(
+                        UnitStatusType.Shield,
+                        power,
+                        durationTurns,
+                        durationTurns <= 0 ? StatusScope.Permanent : (durationTurns == 1 ? StatusScope.FullTurn : StatusScope.MultiTurn),
+                        StatusStackMode.Additive)
+                },
+                CardEffectKind.GrantTurnMovement => new[]
+                {
+                    CardEffectAtom.ApplyStatus(
+                        UnitStatusType.MovementDelta,
+                        power,
+                        durationTurns,
+                        durationTurns <= 0 ? StatusScope.Permanent : (durationTurns == 1 ? StatusScope.FullTurn : StatusScope.MultiTurn),
+                        StatusStackMode.Additive)
+                },
+                CardEffectKind.MagicDamageNoCounter => new[]
+                {
+                    CardEffectAtom.MagicalDamage(power)
+                },
+                _ => Array.Empty<CardEffectAtom>()
+            };
         }
     }
 
@@ -195,17 +523,23 @@ namespace FE.Core
         public UnitId? TargetUnitId { get; }
         public GridCoord? TargetGrid { get; }
         public GridCoord? CasterDestination { get; }
+        public CardinalDirection? Direction { get; }
+        public GridCoord? AnchorOverride { get; }
 
         private CardPlayTarget(
             UnitId? casterUnitId,
             UnitId? targetUnitId,
             GridCoord? targetGrid,
-            GridCoord? casterDestination)
+            GridCoord? casterDestination,
+            CardinalDirection? direction = null,
+            GridCoord? anchorOverride = null)
         {
             CasterUnitId = casterUnitId;
             TargetUnitId = targetUnitId;
             TargetGrid = targetGrid;
             CasterDestination = casterDestination;
+            Direction = direction;
+            AnchorOverride = anchorOverride;
         }
 
         public static CardPlayTarget ForTile(
@@ -222,6 +556,57 @@ namespace FE.Core
             GridCoord? casterDestination = null)
         {
             return new CardPlayTarget(casterUnitId, targetUnitId, null, casterDestination);
+        }
+
+        public static CardPlayTarget ForDirection(
+            CardinalDirection direction,
+            UnitId? casterUnitId = null,
+            GridCoord? casterDestination = null,
+            GridCoord? anchorOverride = null)
+        {
+            return new CardPlayTarget(
+                casterUnitId,
+                null,
+                null,
+                casterDestination,
+                direction,
+                anchorOverride);
+        }
+
+        public static CardPlayTarget ForSelf(
+            UnitId? casterUnitId = null,
+            GridCoord? casterDestination = null)
+        {
+            return new CardPlayTarget(casterUnitId, null, null, casterDestination);
+        }
+    }
+
+    public readonly struct CardUnitHitResult
+    {
+        public UnitId UnitId { get; }
+        public GridCoord Grid { get; }
+        public int DamageDealt { get; }
+        public int ShieldAbsorbed { get; }
+        public int HealApplied { get; }
+        public bool Defeated { get; }
+        public UnitStatusType? AppliedStatus { get; }
+
+        public CardUnitHitResult(
+            UnitId unitId,
+            GridCoord grid,
+            int damageDealt = 0,
+            int shieldAbsorbed = 0,
+            int healApplied = 0,
+            bool defeated = false,
+            UnitStatusType? appliedStatus = null)
+        {
+            UnitId = unitId;
+            Grid = grid;
+            DamageDealt = damageDealt;
+            ShieldAbsorbed = shieldAbsorbed;
+            HealApplied = healApplied;
+            Defeated = defeated;
+            AppliedStatus = appliedStatus;
         }
     }
 
@@ -241,11 +626,13 @@ namespace FE.Core
         public TerrainType? PreviousTerrain { get; }
         public TerrainType? NewTerrain { get; }
         /// <summary>
-        /// Actual HP damage dealt, shield granted, or movement bonus applied.
+        /// Actual HP damage dealt, shield granted, or movement bonus applied (primary target or aggregate).
         /// </summary>
         public int AppliedAmount { get; }
         public int ShieldAbsorbed { get; }
         public bool TargetDefeated { get; }
+        public IReadOnlyList<CardUnitHitResult> UnitHits { get; }
+        public IReadOnlyList<GridCoord> AffectedGrids { get; }
 
         public CardPlayResult(
             CardInstanceId cardInstanceId,
@@ -263,7 +650,9 @@ namespace FE.Core
             int appliedAmount,
             int shieldAbsorbed,
             bool targetDefeated,
-            GridCoord? casterDestination = null)
+            GridCoord? casterDestination = null,
+            IReadOnlyList<CardUnitHitResult> unitHits = null,
+            IReadOnlyList<GridCoord> affectedGrids = null)
         {
             CardInstanceId = cardInstanceId;
             CardId = cardId ?? string.Empty;
@@ -281,6 +670,8 @@ namespace FE.Core
             AppliedAmount = appliedAmount;
             ShieldAbsorbed = shieldAbsorbed;
             TargetDefeated = targetDefeated;
+            UnitHits = unitHits ?? Array.Empty<CardUnitHitResult>();
+            AffectedGrids = affectedGrids ?? Array.Empty<GridCoord>();
         }
     }
 

@@ -6,13 +6,16 @@ namespace FE.Core
     {
         public UnitId UnitId { get; }
         public GridCoord Destination { get; }
+        public int? EquipWeaponSlotIndex { get; }
 
         public MoveAndWaitCommand(
             UnitId unitId,
-            GridCoord destination)
+            GridCoord destination,
+            int? equipWeaponSlotIndex = null)
         {
             UnitId = unitId;
             Destination = destination;
+            EquipWeaponSlotIndex = equipWeaponSlotIndex;
         }
 
         public BattleCommandHistoryDescriptor GetHistoryDescriptor()
@@ -74,18 +77,37 @@ namespace FE.Core
                     $"Unit {UnitId} cannot stop at {Destination}.");
             }
 
+            if (EquipWeaponSlotIndex.HasValue &&
+                !unit.CanEquipInventorySlot(EquipWeaponSlotIndex.Value))
+            {
+                return BattleCommandResult.Failure(
+                    $"Unit {UnitId} cannot equip inventory slot {EquipWeaponSlotIndex.Value}.");
+            }
+
             if (unit.CurGrid != Destination)
             {
-                GridCoord? movedPosition = context.Units.MoveUnit(
-                    unit,
-                    Destination,
-                    context.Map);
-
-                if (!movedPosition.HasValue)
+                if (!MovementPathResolver.TryMoveAlongPathWithTraps(
+                        context,
+                        unit,
+                        range,
+                        Destination,
+                        out _,
+                        out MovementTrapTriggerResult? trapTrigger))
                 {
                     return BattleCommandResult.Failure(
                         $"Unit {UnitId} failed to move to {Destination}.");
                 }
+
+                if (trapTrigger.HasValue)
+                {
+                    unit.MarkActed();
+                    return BattleCommandResult.Success(trapTrigger.Value);
+                }
+            }
+
+            if (EquipWeaponSlotIndex.HasValue)
+            {
+                unit.TryEquipWeaponAt(EquipWeaponSlotIndex.Value);
             }
 
             unit.MarkActed();

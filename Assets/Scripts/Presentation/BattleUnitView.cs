@@ -31,9 +31,7 @@ namespace FE.Presentation
         private BattleUnitHealthBarView overlayHealthBar;
 
         public Vector3 HealthBarAnchorWorldPosition =>
-            worldHudView != null
-                ? worldHudView.transform.position
-                : transform.position + new Vector3(0f, -0.46f, -0.34f);
+            new Vector3(transform.position.x, transform.position.y - 0.58f, transform.position.z);
 
         public void BindOverlayHealthBar(BattleUnitHealthBarView bar)
         {
@@ -147,7 +145,8 @@ namespace FE.Presentation
         }
 
         public IEnumerator MoveToPositionByPathRoutine(
-            IReadOnlyList<GridCoord> path)
+            IReadOnlyList<GridCoord> path,
+            float stepDuration = 0.06f)
         {
             previewTween?.Kill();
             previewTween = null;
@@ -164,6 +163,7 @@ namespace FE.Presentation
                 yield break;
             }
 
+            float safeStepDuration = Mathf.Max(0.02f, stepDuration);
             Sequence sequence = DOTween.Sequence();
             previewTween = sequence;
 
@@ -175,7 +175,7 @@ namespace FE.Presentation
                         () => transform.position,
                         value => transform.position = value,
                         GetUnitWorldPosition(destination),
-                        0.06f));
+                        safeStepDuration));
             }
 
             yield return sequence

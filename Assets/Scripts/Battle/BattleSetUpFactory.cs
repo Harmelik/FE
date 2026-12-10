@@ -1,5 +1,6 @@
 using FE.Core;
 using System;
+using System.Collections.Generic;
 
 namespace FE.Battle
 {
@@ -164,6 +165,20 @@ namespace FE.Battle
                     $"{weapon.DisplayName} in class {unitClass.DisplayName}.");
             }
 
+            List<InventoryItemEntry> initialInventory =
+                definition.CreateInitialInventory(weapon);
+            for (int i = 0; i < initialInventory.Count; i++)
+            {
+                InventoryItemEntry item = initialInventory[i];
+                if (item.Kind == BattleItemKind.Weapon &&
+                    !unitClass.CanEquip(item.Weapon.Category))
+                {
+                    throw new InvalidOperationException(
+                        $"Unit {definition.name} cannot equip " +
+                        $"{item.Weapon.DisplayName} in class {unitClass.DisplayName}.");
+                }
+            }
+
             return new BattleUnit(
                 id,
                 faction,
@@ -173,7 +188,8 @@ namespace FE.Battle
                 weapon,
                 definition.CreateStats(),
                 deployment.ToGridCoord(),
-                deployment.IsBoss);
+                deployment.IsBoss,
+                initialInventory);
         }
     }
 }

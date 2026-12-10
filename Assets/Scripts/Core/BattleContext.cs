@@ -15,6 +15,7 @@ namespace FE.Core
         public IBattleObjective Objective { get; }
         public BattleEnergyState Energy { get; }
         public BattleCardController Cards { get; }
+        public BattleRulePipeline Rules { get; }
 
         public BattleContext(
             BattleMap map,
@@ -23,7 +24,8 @@ namespace FE.Core
             BattleTurnController turns,
             IBattleObjective objective = null,
             BattleEnergyState energy = null,
-            BattleCardController cards = null)
+            BattleCardController cards = null,
+            BattleRulePipeline rules = null)
         {
             Map = map ?? throw new ArgumentNullException(nameof(map));
             Units = units ?? throw new ArgumentNullException(nameof(units));
@@ -33,10 +35,11 @@ namespace FE.Core
             Objective = objective ?? new RoutBattleObjective();
             Energy = energy ?? new BattleEnergyState();
             Cards = cards ?? new BattleCardController();
+            Rules = rules ?? new BattleRulePipeline();
 
             if (Cards.HasDeck && !Cards.IsInitialized)
             {
-                Cards.InitializeForBattle(BattleRandom);
+                Cards.InitializeForBattle(BattleRandom, this);
             }
         }
     }

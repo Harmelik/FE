@@ -33,15 +33,31 @@ namespace FE.Core
 
             var strikes = new List<CombatStrikeResult>(4);
 
-            // 1. Attacker initial strike
+            // 1. Attacker initial strike (applies NextStrike modifiers)
             CombatStrikeResult firstStrike = ExecuteSingleStrike(
                 context.BattleRandom,
                 attacker,
                 defender,
                 forecast.AttackerForecast,
                 isCounterattack: false,
-                isFollowUp: false);
+                isFollowUp: false,
+                useFirstStrikeModifiers: true);
             strikes.Add(firstStrike);
+
+            if (firstStrike.Hit &&
+                !defender.IsDead &&
+                attacker.HasApplyPoisonOnHit(out int poisonDamage))
+            {
+                defender.AddStatus(new UnitStatusInstance(
+                    UnitStatusType.Poisoned,
+                    poisonDamage,
+                    remainingTurns: 2,
+                    scope: StatusScope.MultiTurn,
+                    stackMode: StatusStackMode.RefreshDuration,
+                    sourceId: "poison_on_hit"));
+            }
+
+            attacker.ConsumeNextStrikeStatuses();
 
             int attackerRoll = firstStrike.HitRoll;
             bool attackerHit = firstStrike.Hit;
@@ -145,8 +161,16 @@ namespace FE.Core
             BattleUnit target,
             CombatSideForecast sideForecast,
             bool isCounterattack,
-            bool isFollowUp)
+            bool isFollowUp,
+            bool useFirstStrikeModifiers = false)
         {
+            int strikeDamage = useFirstStrikeModifiers
+                ? sideForecast.FirstStrikeDamage
+                : sideForecast.Damage;
+            int strikeCritChance = useFirstStrikeModifiers
+                ? sideForecast.FirstStrikeCritChance
+                : sideForecast.CritChance;
+
             int hitRoll = battleRandom.RollPercent();
             bool hit = hitRoll < sideForecast.HitChance;
 
@@ -157,15 +181,15 @@ namespace FE.Core
 
             if (hit)
             {
-                if (sideForecast.CritChance > 0)
+                if (strikeCritChance > 0)
                 {
                     critRoll = battleRandom.RollPercent();
-                    isCrit = critRoll < sideForecast.CritChance;
+                    isCrit = critRoll < strikeCritChance;
                 }
 
                 int rawDamage = isCrit
-                    ? sideForecast.Damage * CombatForecastQuery.CritDamageMultiplier
-                    : sideForecast.Damage;
+                    ? strikeDamage * CombatForecastQuery.CritDamageMultiplier
+                    : strikeDamage;
                 target.ApplyDamageDetailed(
                     rawDamage,
                     out hpDamage,
@@ -180,7 +204,7 @@ namespace FE.Core
                 sideForecast.HitChance,
                 hitRoll,
                 hit,
-                sideForecast.CritChance,
+                strikeCritChance,
                 critRoll,
                 isCrit,
                 hpDamage,

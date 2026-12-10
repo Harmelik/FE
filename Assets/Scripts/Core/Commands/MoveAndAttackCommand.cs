@@ -7,15 +7,18 @@ namespace FE.Core
         public UnitId AttackerId { get; }
         public UnitId DefenderId { get; }
         public GridCoord Destination { get; }
+        public int? EquipWeaponSlotIndex { get; }
 
         public MoveAndAttackCommand(
             UnitId attackerId,
             UnitId defenderId,
-            GridCoord destination)
+            GridCoord destination,
+            int? equipWeaponSlotIndex = null)
         {
             AttackerId = attackerId;
             DefenderId = defenderId;
             Destination = destination;
+            EquipWeaponSlotIndex = equipWeaponSlotIndex;
         }
 
         public BattleCommandHistoryDescriptor GetHistoryDescriptor()
@@ -85,6 +88,23 @@ namespace FE.Core
                     $"Unit {AttackerId} cannot stop at {Destination}.");
             }
 
+            int previousWeaponSlot = attacker.EquippedWeaponIndex;
+            bool switchedWeapon = false;
+            if (EquipWeaponSlotIndex.HasValue)
+            {
+                if (!attacker.CanEquipInventorySlot(EquipWeaponSlotIndex.Value))
+                {
+                    return BattleCommandResult.Failure(
+                        $"Unit {AttackerId} cannot equip inventory slot {EquipWeaponSlotIndex.Value}.");
+                }
+
+                if (EquipWeaponSlotIndex.Value != previousWeaponSlot)
+                {
+                    attacker.TryEquipWeaponAt(EquipWeaponSlotIndex.Value);
+                    switchedWeapon = true;
+                }
+            }
+
             if (!CombatForecastQuery.TryCalculate(
                     context,
                     attacker,
@@ -92,6 +112,11 @@ namespace FE.Core
                     Destination,
                     out CombatForecastResult forecast))
             {
+                if (switchedWeapon)
+                {
+                    attacker.TryEquipWeaponAt(previousWeaponSlot);
+                }
+
                 return BattleCommandResult.Failure(
                     $"Unit {AttackerId} cannot attack {DefenderId} " +
                     $"from {Destination}.");
@@ -99,15 +124,32 @@ namespace FE.Core
 
             if (attacker.CurGrid != Destination)
             {
-                GridCoord? movedPosition = context.Units.MoveUnit(
-                    attacker,
-                    Destination,
-                    context.Map);
-
-                if (!movedPosition.HasValue)
+                if (!MovementPathResolver.TryMoveAlongPathWithTraps(
+                        context,
+                        attacker,
+                        range,
+                        Destination,
+                        out _,
+                        out MovementTrapTriggerResult? trapTrigger))
                 {
+                    if (switchedWeapon)
+                    {
+                        attacker.TryEquipWeaponAt(previousWeaponSlot);
+                    }
+
                     return BattleCommandResult.Failure(
                         $"Unit {AttackerId} failed to move to {Destination}.");
+                }
+
+                if (trapTrigger.HasValue)
+                {
+                    if (switchedWeapon)
+                    {
+                        attacker.TryEquipWeaponAt(previousWeaponSlot);
+                    }
+
+                    attacker.MarkActed();
+                    return BattleCommandResult.Success(trapTrigger.Value);
                 }
             }
 
@@ -122,6 +164,7 @@ namespace FE.Core
                 defender.Fac == Faction.Player)
             {
                 context.Energy.Gain(context.Energy.Rules.CombatGain);
+                context.Cards.NotifyMoraleEarned();
 
                 if ((attacker.Fac == Faction.Player &&
                      attackResult.DefenderDefeated) ||

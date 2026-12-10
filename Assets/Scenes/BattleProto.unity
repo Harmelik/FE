@@ -226,14 +226,18 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   playerUnitName: {fileID: 915533206}
+  playerWeaponName: {fileID: 0}
   playerLeftHP: {fileID: 936265275}
   playerAtk: {fileID: 1325703050}
   playerHit: {fileID: 1308117785}
+  playerCrit: {fileID: 0}
   playerHPSlider: {fileID: 1809516505}
   enemyUnitName: {fileID: 629948415}
+  enemyWeaponName: {fileID: 0}
   enemyLeftHP: {fileID: 1597422616}
   enemyAtk: {fileID: 296900426}
   enemyHit: {fileID: 47327646}
+  enemyCrit: {fileID: 0}
   enemyHPSlider: {fileID: 122070488}
   canvasGroup: {fileID: 4185523}
 --- !u!1 &47327644
@@ -2400,6 +2404,18 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   lineRenderer: {fileID: 496620181}
+  heightOffset: 0.055
+  shaftHalfWidth: 0.115
+  outlineThickness: 0.042
+  cornerRadius: 0.34
+  cornerSubdivisions: 6
+  startInset: 0.14
+  arrowHeadLength: 0.44
+  arrowHeadHalfWidth: 0.27
+  arrowHeadNotch: 0.1
+  coreStartColor: {r: 0.18, g: 0.72, b: 0.96, a: 0.94}
+  coreTipColor: {r: 0.42, g: 0.94, b: 1, a: 0.98}
+  outlineColor: {r: 0.05, g: 0.1, b: 0.18, a: 0.92}
 --- !u!1 &520151608
 GameObject:
   m_ObjectHideFlags: 0
@@ -4223,7 +4239,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 963194225}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.40673664, y: 0, z: 0, w: 0.91354546}
+  m_LocalRotation: {x: 0.40673664, y: 0, z: 0, w: 0.9135455}
   m_LocalPosition: {x: 5, y: 9.29, z: -3.36}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -4911,6 +4927,7 @@ MonoBehaviour:
   floatingTextPrefab: {fileID: 7171605427128132146, guid: 21fd5d466778c9743aef1a36d9739f65, type: 3}
   normalDamageColor: {r: 1, g: 0.92, b: 0.35, a: 1}
   counterDamageColor: {r: 1, g: 0.45, b: 0.25, a: 1}
+  critDamageColor: {r: 1, g: 0.36, b: 0.14, a: 1}
   missColor: {r: 0.9, g: 0.9, b: 0.9, a: 1}
   horizontalJitter: 14
 --- !u!1 &1306106915
@@ -7863,6 +7880,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   canvasGroup: {fileID: 2092694506}
   attackButton: {fileID: 1492342958}
+  skillButton: {fileID: 0}
+  itemButton: {fileID: 0}
   waitButton: {fileID: 733338534}
   cancelButton: {fileID: 329821026}
 --- !u!114 &2092694508

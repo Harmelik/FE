@@ -181,8 +181,8 @@ namespace FE.Presentation
         public static Color GetFactionColor(Faction faction)
         {
             return faction == Faction.Player
-                ? new Color(0.16f, 0.62f, 1f, 1f)
-                : new Color(1f, 0.18f, 0.12f, 1f);
+                ? new Color(0.20f, 0.66f, 1.0f, 1f)
+                : new Color(0.95f, 0.24f, 0.20f, 1f);
         }
 
         private void StartSegmentFlash(

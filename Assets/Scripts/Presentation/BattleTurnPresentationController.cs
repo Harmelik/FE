@@ -17,6 +17,7 @@ namespace FE.Presentation
         private BattleInputRouter inputRouter;
         private BattleUnitsViewController unitsViewController;
         private GridMapView gridMapView;
+        private BattleCameraController cameraController;
         private Coroutine enemyPhaseRoutine;
         private bool isTransitioning;
         private bool isExternalInputSuspended;
@@ -31,6 +32,11 @@ namespace FE.Presentation
             context.Turns.CurrentPhase == BattlePhase.PlayerPhase &&
             selectionController != null &&
             selectionController.CanOpenBattleMenu;
+
+        public void BindCameraController(BattleCameraController controller)
+        {
+            cameraController = controller;
+        }
 
         public void Init(
             BattleContext context,
@@ -141,6 +147,12 @@ namespace FE.Presentation
             isTransitioning = false;
             selectionController.CompletePhaseTransition();
             inputRouter?.SetWorldInputEnabled(true);
+            if (cameraController != null && context != null)
+            {
+                GridCoord returnGrid = BattleCameraMapQuery.FindInitialGrid(context, null);
+                cameraController.FocusOn(returnGrid, force: true);
+            }
+
             UpdateView();
         }
 
@@ -184,6 +196,7 @@ namespace FE.Presentation
             }
 
             isTransitioning = false;
+            cameraController?.ClearTrackedTarget();
             unitsViewController?.RefreshActionStates(context);
             UpdateView();
         }

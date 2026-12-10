@@ -46,6 +46,9 @@ namespace FE.Presentation
                 case BattleHistoryActionType.Equip:
                     return $"{actorName}更换装备";
 
+                case BattleHistoryActionType.UseItem:
+                    return FormatUseItem(entry, context, actorName);
+
                 default:
                     return $"{actorName}完成行动";
             }
@@ -98,6 +101,37 @@ namespace FE.Presentation
             }
 
             return result;
+        }
+
+        private static string FormatUseItem(
+            BattleHistoryEntry entry,
+            BattleContext context,
+            string actorName)
+        {
+            if (!entry.ItemUseResult.HasValue)
+            {
+                return $"{actorName}使用道具";
+            }
+
+            UseConsumableResult item = entry.ItemUseResult.Value;
+            string movePrefix = string.Empty;
+            if (entry.ActorUnitId.HasValue)
+            {
+                foreach (BattleUnitState unitState in entry.BeforeState.UnitStates)
+                {
+                    if (unitState.UnitId == entry.ActorUnitId.Value)
+                    {
+                        if (unitState.Grid != item.Destination)
+                        {
+                            movePrefix = $"移动到({item.Destination.x},{item.Destination.y})后";
+                        }
+
+                        break;
+                    }
+                }
+            }
+
+            return $"{actorName}{movePrefix}使用【{item.ItemName}】，回复{item.HealAmount}点生命";
         }
 
         private static string FormatWait(

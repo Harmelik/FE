@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using FE.Core;
@@ -28,6 +29,18 @@ namespace FE.Presentation
         [SerializeField] private Slider enemyHPSlider;
         [SerializeField] private CanvasGroup canvasGroup;
 
+        private Button prevWeaponButton;
+        private Button nextWeaponButton;
+        private TMP_Text weaponSwitchHint;
+        private Action onPreviousWeaponCallback;
+        private Action onNextWeaponCallback;
+
+        public bool CanSwitchWeaponVisible =>
+            prevWeaponButton != null &&
+            prevWeaponButton.gameObject.activeSelf &&
+            nextWeaponButton != null &&
+            nextWeaponButton.gameObject.activeSelf;
+
         private void Awake()
         {
             ResolveOptionalFields();
@@ -36,6 +49,9 @@ namespace FE.Presentation
 
         public void Hide()
         {
+            onPreviousWeaponCallback = null;
+            onNextWeaponCallback = null;
+            SetWeaponSwitchVisible(false);
             SetVisible(false);
         }
 
@@ -44,7 +60,10 @@ namespace FE.Presentation
             BattleUnit player,
             BattleUnit enemy,
             string attackerWeaponOverride = null,
-            int additionalAffectedEnemyCount = 0)
+            int additionalAffectedEnemyCount = 0,
+            bool canSwitchWeapon = false,
+            Action onPreviousWeapon = null,
+            Action onNextWeapon = null)
         {
             if (player == null || enemy == null)
             {
@@ -54,6 +73,17 @@ namespace FE.Presentation
 
             ResolveOptionalFields();
             SetVisible(true);
+
+            onPreviousWeaponCallback = onPreviousWeapon;
+            onNextWeaponCallback = onNextWeapon;
+            if (canSwitchWeapon)
+            {
+                EnsureWeaponSwitchControls();
+            }
+
+            SetWeaponSwitchVisible(
+                canSwitchWeapon &&
+                string.IsNullOrEmpty(attackerWeaponOverride));
 
             if (playerUnitName != null)
             {
@@ -224,6 +254,190 @@ namespace FE.Presentation
             }
 
             return null;
+        }
+
+        public void SimulatePreviousWeaponClick()
+        {
+            onPreviousWeaponCallback?.Invoke();
+        }
+
+        public void SimulateNextWeaponClick()
+        {
+            onNextWeaponCallback?.Invoke();
+        }
+
+        private void OnPreviousWeaponClicked()
+        {
+            onPreviousWeaponCallback?.Invoke();
+        }
+
+        private void OnNextWeaponClicked()
+        {
+            onNextWeaponCallback?.Invoke();
+        }
+
+        private void EnsureWeaponSwitchControls()
+        {
+            if (playerWeaponName == null || playerWeaponName.transform.parent == null)
+            {
+                return;
+            }
+
+            if (prevWeaponButton == null)
+            {
+                prevWeaponButton = CreateArrowButton(
+                    "PrevWeaponButton",
+                    playerWeaponName.transform.parent,
+                    "<",
+                    OnPreviousWeaponClicked);
+            }
+
+            if (nextWeaponButton == null)
+            {
+                nextWeaponButton = CreateArrowButton(
+                    "NextWeaponButton",
+                    playerWeaponName.transform.parent,
+                    ">",
+                    OnNextWeaponClicked);
+            }
+
+            if (weaponSwitchHint == null)
+            {
+                var hintGo = new GameObject(
+                    "WeaponSwitchHint",
+                    typeof(RectTransform),
+                    typeof(CanvasRenderer),
+                    typeof(TextMeshProUGUI));
+                hintGo.transform.SetParent(playerWeaponName.transform.parent, false);
+                weaponSwitchHint = hintGo.GetComponent<TextMeshProUGUI>();
+                weaponSwitchHint.text = "↑↓ 切换武器";
+                weaponSwitchHint.fontSize = 15f;
+                weaponSwitchHint.alignment = TextAlignmentOptions.Center;
+                weaponSwitchHint.color = new Color(0.95f, 0.84f, 0.45f, 0.95f);
+                weaponSwitchHint.raycastTarget = false;
+                if (playerWeaponName.font != null)
+                {
+                    weaponSwitchHint.font = playerWeaponName.font;
+                }
+            }
+
+            PositionWeaponSwitchControls();
+        }
+
+        private void PositionWeaponSwitchControls()
+        {
+            RectTransform weaponRect = playerWeaponName.rectTransform;
+            Vector2 center = weaponRect.anchoredPosition;
+            float halfSpan = Mathf.Max(64f, weaponRect.sizeDelta.x * 0.5f + 16f);
+
+            if (prevWeaponButton != null)
+            {
+                RectTransform prevRect = prevWeaponButton.GetComponent<RectTransform>();
+                prevRect.anchorMin = weaponRect.anchorMin;
+                prevRect.anchorMax = weaponRect.anchorMax;
+                prevRect.pivot = new Vector2(0.5f, 0.5f);
+                prevRect.anchoredPosition = new Vector2(center.x - halfSpan, center.y);
+            }
+
+            if (nextWeaponButton != null)
+            {
+                RectTransform nextRect = nextWeaponButton.GetComponent<RectTransform>();
+                nextRect.anchorMin = weaponRect.anchorMin;
+                nextRect.anchorMax = weaponRect.anchorMax;
+                nextRect.pivot = new Vector2(0.5f, 0.5f);
+                nextRect.anchoredPosition = new Vector2(center.x + halfSpan, center.y);
+            }
+
+            if (weaponSwitchHint != null)
+            {
+                RectTransform hintRect = weaponSwitchHint.rectTransform;
+                hintRect.anchorMin = weaponRect.anchorMin;
+                hintRect.anchorMax = weaponRect.anchorMax;
+                hintRect.pivot = new Vector2(0.5f, 0.5f);
+                hintRect.sizeDelta = new Vector2(160f, 22f);
+                hintRect.anchoredPosition = new Vector2(center.x, center.y + 22f);
+            }
+        }
+
+        private Button CreateArrowButton(
+            string name,
+            Transform parent,
+            string glyph,
+            UnityEngine.Events.UnityAction onClick)
+        {
+            var go = new GameObject(
+                name,
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(Image),
+                typeof(Button));
+            go.transform.SetParent(parent, false);
+            var rect = go.GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(28f, 28f);
+
+            var bg = go.GetComponent<Image>();
+            bg.color = new Color(0.14f, 0.11f, 0.09f, 0.92f);
+
+            var btn = go.GetComponent<Button>();
+            btn.targetGraphic = bg;
+            btn.onClick.AddListener(onClick);
+
+            var labelGo = new GameObject(
+                "Label",
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(TextMeshProUGUI));
+            labelGo.transform.SetParent(go.transform, false);
+            var labelRect = labelGo.GetComponent<RectTransform>();
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+
+            var tmp = labelGo.GetComponent<TextMeshProUGUI>();
+            tmp.text = glyph;
+            tmp.fontSize = 20f;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = new Color(0.97f, 0.86f, 0.48f, 1f);
+            tmp.raycastTarget = false;
+            if (playerWeaponName != null && playerWeaponName.font != null)
+            {
+                tmp.font = playerWeaponName.font;
+            }
+
+            return btn;
+        }
+
+        private void SetWeaponSwitchVisible(bool visible)
+        {
+            if (prevWeaponButton != null)
+            {
+                prevWeaponButton.gameObject.SetActive(visible);
+            }
+
+            if (nextWeaponButton != null)
+            {
+                nextWeaponButton.gameObject.SetActive(visible);
+            }
+
+            if (weaponSwitchHint != null)
+            {
+                weaponSwitchHint.gameObject.SetActive(visible);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (prevWeaponButton != null)
+            {
+                prevWeaponButton.onClick.RemoveListener(OnPreviousWeaponClicked);
+            }
+
+            if (nextWeaponButton != null)
+            {
+                nextWeaponButton.onClick.RemoveListener(OnNextWeaponClicked);
+            }
         }
 
         private void SetVisible(bool visible)

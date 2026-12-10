@@ -1,6 +1,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 
 namespace FE.Core
 {
@@ -40,6 +41,8 @@ namespace FE.Core
     /// </summary>
     public class BattleUnit
     {
+        public const int MaxInventoryCapacity = 5;
+
         public UnitId Id { get; }
         public Faction Fac { get; }
         public string DisplayName { get; }
@@ -47,7 +50,7 @@ namespace FE.Core
         public UnitClassProfile UnitClass { get; }
         public WeaponProfile EquippedWeapon { get; private set; }
         public UnitStats BaseStats { get; }
-        public int Movement => UnitClass.Movement + TurnMovementBonus;
+        public int Movement => IsRooted ? 0 : Math.Max(0, UnitClass.Movement + TurnMovementBonus);
         public MovementType MovementType => UnitClass.MovementType;
         public int AttackPower =>
             (EquippedWeapon.DamageType == DamageType.Magical
@@ -63,9 +66,9 @@ namespace FE.Core
         }
 
         /// <summary>
-        /// v1 follow-up factor equals the unit's Speed.
+        /// v1 follow-up factor equals the unit's Speed plus active attack-speed bonuses.
         /// </summary>
-        public int AttackSpeed => BaseStats.Speed;
+        public int AttackSpeed => Math.Max(0, BaseStats.Speed + GetStatusSum(UnitStatusType.AttackSpeedBonus));
 
         public int GetPanelHit()
         {
@@ -84,7 +87,7 @@ namespace FE.Core
             DamageType incomingDamageType,
             TerrainProfile terrain = null)
         {
-            int terrainAvoid = terrain?.AvoidBonus ?? 0;
+            int terrainAvoid = terrain?.GetAvoidBonus(incomingDamageType) ?? 0;
             if (!BaseStats.UsesAttributeCombatFormulas)
             {
                 return BaseStats.Avoid + EquippedWeapon.Avoid + terrainAvoid;
@@ -111,15 +114,18 @@ namespace FE.Core
             return BaseStats.UsesAttributeCombatFormulas ? BaseStats.Luck : 0;
         }
 
-        private int permanentShield;
-        private readonly List<TimedValue> temporaryShields = new();
-        private int permanentMovementBonus;
-        private readonly List<TimedValue> temporaryMovementBonuses = new();
+        private readonly List<UnitStatusInstance> statuses = new();
+        private readonly ReadOnlyCollection<UnitStatusInstance> statusesView;
+        private readonly List<InventoryItemEntry> inventory = new();
+        private readonly ReadOnlyCollection<InventoryItemEntry> inventoryView;
 
+        public IReadOnlyList<UnitStatusInstance> Statuses => statusesView;
+        public IReadOnlyList<InventoryItemEntry> Inventory => inventoryView;
+        public int EquippedWeaponIndex { get; private set; }
         public int CurHP { get; private set; }
-        public int Shield => CalculateTotal(permanentShield, temporaryShields);
-        public int TurnMovementBonus =>
-            CalculateTotal(permanentMovementBonus, temporaryMovementBonuses);
+        public bool IsRooted => HasStatus(UnitStatusType.Rooted);
+        public int Shield => GetStatusSum(UnitStatusType.Shield);
+        public int TurnMovementBonus => GetStatusSum(UnitStatusType.MovementDelta);
         public GridCoord CurGrid { get; private set; }
         public bool HasActed { get; private set; }
         public bool IsBoss { get; }
@@ -135,7 +141,8 @@ namespace FE.Core
             WeaponProfile equippedWeapon,
             UnitStats stats,
             GridCoord curGrid,
-            bool isBoss = false)
+            bool isBoss = false,
+            IReadOnlyList<InventoryItemEntry> initialInventory = null)
         {
             if (string.IsNullOrWhiteSpace(displayName))
             {
@@ -180,6 +187,10 @@ namespace FE.Core
             CurGrid = curGrid;
             HasActed = false;
             IsBoss = isBoss;
+
+            statusesView = new ReadOnlyCollection<UnitStatusInstance>(statuses);
+            inventoryView = new ReadOnlyCollection<InventoryItemEntry>(inventory);
+            InitializeInventory(equippedWeapon, initialInventory);
         }
 
         /// <summary>
@@ -223,6 +234,124 @@ namespace FE.Core
             return hpDamage;
         }
 
+        public int Heal(int amount)
+        {
+            if (IsDead || amount <= 0)
+            {
+                return 0;
+            }
+
+            int oldHp = CurHP;
+            CurHP = Math.Min(BaseStats.MaxHP, CurHP + amount);
+            return CurHP - oldHp;
+        }
+
+        public bool CanEquipInventorySlot(int slotIndex)
+        {
+            return !IsDead &&
+                   slotIndex >= 0 &&
+                   slotIndex < inventory.Count &&
+                   inventory[slotIndex].Kind == BattleItemKind.Weapon &&
+                   inventory[slotIndex].Weapon != null &&
+                   UnitClass.CanEquip(inventory[slotIndex].Weapon.Category);
+        }
+
+        public bool CanUseConsumableSlot(int slotIndex)
+        {
+            if (IsDead || slotIndex < 0 || slotIndex >= inventory.Count)
+            {
+                return false;
+            }
+
+            InventoryItemEntry entry = inventory[slotIndex];
+            if (entry.Kind != BattleItemKind.Consumable ||
+                entry.Consumable == null ||
+                entry.RemainingUses <= 0)
+            {
+                return false;
+            }
+
+            return entry.Consumable.EffectKind != ConsumableEffectKind.HealSelf ||
+                   CurHP < BaseStats.MaxHP;
+        }
+
+        public bool TryEquipWeaponAt(int slotIndex)
+        {
+            if (!CanEquipInventorySlot(slotIndex))
+            {
+                return false;
+            }
+
+            EquippedWeaponIndex = slotIndex;
+            EquippedWeapon = inventory[slotIndex].Weapon;
+            return true;
+        }
+
+        public List<int> GetEquippableWeaponSlotsForDistance(int distance)
+        {
+            var result = new List<int>();
+            if (distance < 0 || IsDead)
+            {
+                return result;
+            }
+
+            for (int i = 0; i < inventory.Count; i++)
+            {
+                if (CanEquipInventorySlot(i) &&
+                    inventory[i].Weapon.CanAttackAtDistance(distance))
+                {
+                    result.Add(i);
+                }
+            }
+
+            return result;
+        }
+
+        internal bool TryConsumeItemAt(
+            int slotIndex,
+            out string itemName,
+            out int actualHeal,
+            out int remainingUses)
+        {
+            itemName = string.Empty;
+            actualHeal = 0;
+            remainingUses = 0;
+
+            if (!CanUseConsumableSlot(slotIndex))
+            {
+                return false;
+            }
+
+            InventoryItemEntry entry = inventory[slotIndex];
+            itemName = entry.Consumable.DisplayName;
+            actualHeal = entry.Consumable.EffectKind == ConsumableEffectKind.HealSelf
+                ? Heal(entry.Consumable.Power)
+                : 0;
+            remainingUses = entry.RemainingUses - 1;
+
+            if (remainingUses > 0)
+            {
+                inventory[slotIndex] = entry.WithRemainingUses(remainingUses);
+            }
+            else
+            {
+                inventory.RemoveAt(slotIndex);
+                if (slotIndex < EquippedWeaponIndex)
+                {
+                    EquippedWeaponIndex--;
+                }
+            }
+
+            return true;
+        }
+
+        internal InventoryItemEntry[] CaptureInventory()
+        {
+            return inventory.Count == 0
+                ? Array.Empty<InventoryItemEntry>()
+                : inventory.ToArray();
+        }
+
         public void ApplyDamageDetailed(
             int amount,
             out int hpDamage,
@@ -237,43 +366,227 @@ namespace FE.Core
             }
 
             int remaining = amount;
-            if (temporaryShields.Count > 0)
-            {
-                // Consume shortest-lived temporary shields first.
-                temporaryShields.Sort((a, b) => a.RemainingTurns.CompareTo(b.RemainingTurns));
-                for (int i = 0; i < temporaryShields.Count && remaining > 0; i++)
-                {
-                    TimedValue entry = temporaryShields[i];
-                    int take = Math.Min(entry.Amount, remaining);
-                    shieldAbsorbed += take;
-                    remaining -= take;
 
-                    int left = entry.Amount - take;
-                    if (left > 0)
+            // Consume shortest-lived temporary shields first, then permanent shields.
+            while (remaining > 0)
+            {
+                int bestIndex = -1;
+                int bestTurns = int.MaxValue;
+
+                for (int i = 0; i < statuses.Count; i++)
+                {
+                    UnitStatusInstance entry = statuses[i];
+                    if (entry.Type != UnitStatusType.Shield || entry.Value <= 0)
                     {
-                        temporaryShields[i] = new TimedValue(left, entry.RemainingTurns);
+                        continue;
                     }
-                    else
+
+                    int priorityTurns = entry.IsPermanent ? int.MaxValue - 1 : entry.RemainingTurns;
+                    if (priorityTurns < bestTurns)
                     {
-                        temporaryShields.RemoveAt(i);
-                        i--;
+                        bestTurns = priorityTurns;
+                        bestIndex = i;
                     }
                 }
-            }
 
-            if (remaining > 0 && permanentShield > 0)
-            {
-                int take = Math.Min(permanentShield, remaining);
-                permanentShield -= take;
+                if (bestIndex < 0)
+                {
+                    break;
+                }
+
+                UnitStatusInstance shieldEntry = statuses[bestIndex];
+                int take = Math.Min(shieldEntry.Value, remaining);
                 shieldAbsorbed += take;
                 remaining -= take;
+
+                int left = shieldEntry.Value - take;
+                if (left > 0)
+                {
+                    statuses[bestIndex] = shieldEntry.WithValue(left);
+                }
+                else
+                {
+                    statuses.RemoveAt(bestIndex);
+                }
             }
 
             if (remaining > 0)
             {
-                int oldHP = CurHP;
                 CurHP = Math.Max(0, CurHP - remaining);
-                hpDamage = oldHP - CurHP;
+                hpDamage = remaining;
+            }
+        }
+
+        public bool HasStatus(UnitStatusType type)
+        {
+            for (int i = 0; i < statuses.Count; i++)
+            {
+                if (statuses[i].Type == type)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public int GetStatusSum(UnitStatusType type)
+        {
+            int sum = 0;
+            for (int i = 0; i < statuses.Count; i++)
+            {
+                if (statuses[i].Type == type)
+                {
+                    sum += statuses[i].Value;
+                }
+            }
+
+            return sum;
+        }
+
+        public int GetNextStrikeDamageBonus()
+        {
+            int bonus = 0;
+            for (int i = 0; i < statuses.Count; i++)
+            {
+                if (statuses[i].Type == UnitStatusType.NextStrikeDamageBonus &&
+                    statuses[i].Scope == StatusScope.NextStrike)
+                {
+                    bonus += statuses[i].Value;
+                }
+            }
+
+            return bonus;
+        }
+
+        public int GetNextStrikeCritBonus()
+        {
+            int bonus = 0;
+            for (int i = 0; i < statuses.Count; i++)
+            {
+                if (statuses[i].Type == UnitStatusType.NextStrikeCritBonus &&
+                    statuses[i].Scope == StatusScope.NextStrike)
+                {
+                    bonus += statuses[i].Value;
+                }
+            }
+
+            return bonus;
+        }
+
+        public bool HasApplyPoisonOnHit(out int poisonDamagePerTurn)
+        {
+            poisonDamagePerTurn = 0;
+            bool hasPoison = false;
+            for (int i = 0; i < statuses.Count; i++)
+            {
+                if (statuses[i].Type == UnitStatusType.ApplyPoisonOnHit)
+                {
+                    hasPoison = true;
+                    poisonDamagePerTurn = Math.Max(poisonDamagePerTurn, Math.Max(1, statuses[i].Value));
+                }
+            }
+
+            return hasPoison;
+        }
+
+        public void AddStatus(UnitStatusInstance status)
+        {
+            if (IsDead)
+            {
+                return;
+            }
+
+            if (status.StackMode == StatusStackMode.Unique)
+            {
+                for (int i = 0; i < statuses.Count; i++)
+                {
+                    if (statuses[i].Type == status.Type &&
+                        (string.IsNullOrEmpty(status.SourceId) ||
+                         string.Equals(statuses[i].SourceId, status.SourceId, StringComparison.Ordinal)))
+                    {
+                        return;
+                    }
+                }
+            }
+            else if (status.StackMode == StatusStackMode.RefreshDuration)
+            {
+                for (int i = 0; i < statuses.Count; i++)
+                {
+                    if (statuses[i].Type == status.Type)
+                    {
+                        int mergedTurns = status.IsPermanent || statuses[i].IsPermanent
+                            ? 0
+                            : Math.Max(statuses[i].RemainingTurns, status.RemainingTurns);
+                        statuses[i] = new UnitStatusInstance(
+                            status.Type,
+                            status.Value,
+                            mergedTurns,
+                            status.IsPermanent ? StatusScope.Permanent : status.Scope,
+                            status.StackMode,
+                            status.SourceId,
+                            status.CanKill);
+                        return;
+                    }
+                }
+            }
+
+            statuses.Add(status);
+        }
+
+        internal void ConsumeNextStrikeStatuses()
+        {
+            for (int i = statuses.Count - 1; i >= 0; i--)
+            {
+                if (statuses[i].Scope == StatusScope.NextStrike)
+                {
+                    statuses.RemoveAt(i);
+                }
+            }
+        }
+
+        internal void ApplyTurnStartStatusEffects(List<TurnStartStatusEvent> events)
+        {
+            if (IsDead || statuses.Count == 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < statuses.Count && !IsDead; i++)
+            {
+                UnitStatusInstance entry = statuses[i];
+                int rawDamage = 0;
+                if (entry.Type == UnitStatusType.PercentMaxHpDot)
+                {
+                    rawDamage = Math.Max(1, BaseStats.MaxHP * Math.Max(0, entry.Value) / 100);
+                }
+                else if (entry.Type == UnitStatusType.Poisoned)
+                {
+                    rawDamage = Math.Max(1, entry.Value);
+                }
+                else
+                {
+                    continue;
+                }
+
+                if (!entry.CanKill)
+                {
+                    int maxLethalBudget = Shield + Math.Max(0, CurHP - 1);
+                    rawDamage = Math.Min(rawDamage, maxLethalBudget);
+                    if (rawDamage <= 0)
+                    {
+                        continue;
+                    }
+                }
+
+                ApplyDamageDetailed(rawDamage, out int hpDamage, out int shieldAbsorbed);
+                events?.Add(new TurnStartStatusEvent(
+                    Id,
+                    CurGrid,
+                    entry.Type,
+                    hpDamage,
+                    shieldAbsorbed,
+                    IsDead));
             }
         }
 
@@ -284,14 +597,14 @@ namespace FE.Core
                 return;
             }
 
-            if (durationTurns <= 0)
-            {
-                permanentShield += amount;
-            }
-            else
-            {
-                temporaryShields.Add(new TimedValue(amount, durationTurns));
-            }
+            AddStatus(new UnitStatusInstance(
+                UnitStatusType.Shield,
+                amount,
+                durationTurns,
+                durationTurns <= 0
+                    ? StatusScope.Permanent
+                    : (durationTurns == 1 ? StatusScope.FullTurn : StatusScope.MultiTurn),
+                StatusStackMode.Additive));
         }
 
         internal void AddTurnMovementBonus(int amount, int durationTurns = 1)
@@ -301,14 +614,24 @@ namespace FE.Core
                 return;
             }
 
-            if (durationTurns <= 0)
+            AddMovementDelta(amount, durationTurns);
+        }
+
+        internal void AddMovementDelta(int delta, int durationTurns = 1)
+        {
+            if (delta == 0 || IsDead)
             {
-                permanentMovementBonus += amount;
+                return;
             }
-            else
-            {
-                temporaryMovementBonuses.Add(new TimedValue(amount, durationTurns));
-            }
+
+            AddStatus(new UnitStatusInstance(
+                UnitStatusType.MovementDelta,
+                delta,
+                durationTurns,
+                durationTurns <= 0
+                    ? StatusScope.Permanent
+                    : (durationTurns == 1 ? StatusScope.FullTurn : StatusScope.MultiTurn),
+                StatusStackMode.Additive));
         }
 
         internal void MoveTo(GridCoord destination)
@@ -327,20 +650,92 @@ namespace FE.Core
         {
             if (IsDead) return;
             HasActed = false;
-            TickTimedList(temporaryShields);
-            TickTimedList(temporaryMovementBonuses);
+            for (int i = statuses.Count - 1; i >= 0; i--)
+            {
+                UnitStatusInstance entry = statuses[i];
+                if (entry.IsPermanent)
+                {
+                    continue;
+                }
+
+                int nextTurns = entry.RemainingTurns - 1;
+                if (nextTurns <= 0)
+                {
+                    statuses.RemoveAt(i);
+                }
+                else
+                {
+                    statuses[i] = entry.WithRemainingTurns(nextTurns);
+                }
+            }
         }
 
-        internal int PermanentShield => permanentShield;
-        internal int PermanentMovementBonus => permanentMovementBonus;
+        internal int PermanentShield
+        {
+            get
+            {
+                int sum = 0;
+                for (int i = 0; i < statuses.Count; i++)
+                {
+                    if (statuses[i].Type == UnitStatusType.Shield && statuses[i].IsPermanent)
+                    {
+                        sum += statuses[i].Value;
+                    }
+                }
+                return sum;
+            }
+        }
 
-        internal TimedValue[] CaptureTemporaryShields() =>
-            temporaryShields.Count == 0 ? Array.Empty<TimedValue>() : temporaryShields.ToArray();
+        internal int PermanentMovementBonus
+        {
+            get
+            {
+                int sum = 0;
+                for (int i = 0; i < statuses.Count; i++)
+                {
+                    if (statuses[i].Type == UnitStatusType.MovementDelta && statuses[i].IsPermanent)
+                    {
+                        sum += statuses[i].Value;
+                    }
+                }
+                return sum;
+            }
+        }
 
-        internal TimedValue[] CaptureTemporaryMovementBonuses() =>
-            temporaryMovementBonuses.Count == 0
-                ? Array.Empty<TimedValue>()
-                : temporaryMovementBonuses.ToArray();
+        internal TimedValue[] CaptureTemporaryShields()
+        {
+            var list = new List<TimedValue>();
+            for (int i = 0; i < statuses.Count; i++)
+            {
+                if (statuses[i].Type == UnitStatusType.Shield &&
+                    !statuses[i].IsPermanent &&
+                    statuses[i].Value > 0 &&
+                    statuses[i].RemainingTurns > 0)
+                {
+                    list.Add(new TimedValue(statuses[i].Value, statuses[i].RemainingTurns));
+                }
+            }
+            return list.Count == 0 ? Array.Empty<TimedValue>() : list.ToArray();
+        }
+
+        internal TimedValue[] CaptureTemporaryMovementBonuses()
+        {
+            var list = new List<TimedValue>();
+            for (int i = 0; i < statuses.Count; i++)
+            {
+                if (statuses[i].Type == UnitStatusType.MovementDelta &&
+                    !statuses[i].IsPermanent &&
+                    statuses[i].Value > 0 &&
+                    statuses[i].RemainingTurns > 0)
+                {
+                    list.Add(new TimedValue(statuses[i].Value, statuses[i].RemainingTurns));
+                }
+            }
+            return list.Count == 0 ? Array.Empty<TimedValue>() : list.ToArray();
+        }
+
+        internal UnitStatusInstance[] CaptureStatuses() =>
+            statuses.Count == 0 ? Array.Empty<UnitStatusInstance>() : statuses.ToArray();
 
         internal void RestoreState(
             int curHP,
@@ -376,7 +771,10 @@ namespace FE.Core
             int permanentShieldValue,
             TimedValue[] temporaryShieldEntries,
             int permanentMovementValue,
-            TimedValue[] temporaryMovementEntries)
+            TimedValue[] temporaryMovementEntries,
+            InventoryItemEntry[] restoredInventory = null,
+            int restoredEquippedWeaponIndex = -1,
+            UnitStatusInstance[] restoredStatuses = null)
         {
             if (curHP < 0 || curHP > BaseStats.MaxHP)
             {
@@ -415,61 +813,225 @@ namespace FE.Core
             HasActed = hasActed;
             EquippedWeapon = equippedWeapon;
 
-            permanentShield = permanentShieldValue;
-            temporaryShields.Clear();
-            if (temporaryShieldEntries != null)
+            if (restoredInventory != null && restoredInventory.Length > 0)
             {
-                for (int i = 0; i < temporaryShieldEntries.Length; i++)
+                if (restoredInventory.Length > MaxInventoryCapacity)
                 {
-                    if (temporaryShieldEntries[i].Amount > 0 &&
-                        temporaryShieldEntries[i].RemainingTurns > 0)
-                    {
-                        temporaryShields.Add(temporaryShieldEntries[i]);
-                    }
+                    throw new ArgumentException(
+                        $"Restored inventory exceeds maximum capacity of {MaxInventoryCapacity}.",
+                        nameof(restoredInventory));
                 }
-            }
 
-            permanentMovementBonus = permanentMovementValue;
-            temporaryMovementBonuses.Clear();
-            if (temporaryMovementEntries != null)
-            {
-                for (int i = 0; i < temporaryMovementEntries.Length; i++)
+                inventory.Clear();
+                for (int i = 0; i < restoredInventory.Length; i++)
                 {
-                    if (temporaryMovementEntries[i].Amount > 0 &&
-                        temporaryMovementEntries[i].RemainingTurns > 0)
-                    {
-                        temporaryMovementBonuses.Add(temporaryMovementEntries[i]);
-                    }
+                    inventory.Add(restoredInventory[i]);
                 }
-            }
-        }
 
-        private static int CalculateTotal(int permanentValue, List<TimedValue> timedEntries)
-        {
-            int total = permanentValue;
-            for (int i = 0; i < timedEntries.Count; i++)
-            {
-                total += timedEntries[i].Amount;
-            }
-
-            return total;
-        }
-
-        private static void TickTimedList(List<TimedValue> entries)
-        {
-            for (int i = entries.Count - 1; i >= 0; i--)
-            {
-                TimedValue entry = entries[i];
-                int nextTurns = entry.RemainingTurns - 1;
-                if (nextTurns <= 0)
+                int resolvedIndex = -1;
+                if (restoredEquippedWeaponIndex >= 0 &&
+                    restoredEquippedWeaponIndex < inventory.Count &&
+                    inventory[restoredEquippedWeaponIndex].Kind == BattleItemKind.Weapon &&
+                    inventory[restoredEquippedWeaponIndex].Weapon != null &&
+                    UnitClass.CanEquip(inventory[restoredEquippedWeaponIndex].Weapon.Category))
                 {
-                    entries.RemoveAt(i);
+                    resolvedIndex = restoredEquippedWeaponIndex;
                 }
                 else
                 {
-                    entries[i] = new TimedValue(entry.Amount, nextTurns);
+                    resolvedIndex = FindMatchingWeaponIndex(inventory, equippedWeapon);
+                }
+
+                if (resolvedIndex < 0)
+                {
+                    if (inventory.Count >= MaxInventoryCapacity)
+                    {
+                        throw new ArgumentException(
+                            "Restored inventory has no room for the restored equipped weapon.",
+                            nameof(restoredInventory));
+                    }
+
+                    inventory.Insert(0, InventoryItemEntry.FromWeapon(equippedWeapon));
+                    resolvedIndex = 0;
+                }
+
+                EquippedWeaponIndex = resolvedIndex;
+                EquippedWeapon = inventory[resolvedIndex].Weapon;
+            }
+            else
+            {
+                int matchedIndex = FindMatchingWeaponIndex(inventory, equippedWeapon);
+                if (matchedIndex >= 0)
+                {
+                    EquippedWeaponIndex = matchedIndex;
+                    EquippedWeapon = inventory[matchedIndex].Weapon;
+                }
+                else
+                {
+                    if (inventory.Count == 0)
+                    {
+                        inventory.Add(InventoryItemEntry.FromWeapon(equippedWeapon));
+                    }
+                    else
+                    {
+                        inventory[0] = InventoryItemEntry.FromWeapon(equippedWeapon);
+                    }
+
+                    EquippedWeaponIndex = 0;
                 }
             }
+
+            statuses.Clear();
+            if (restoredStatuses != null && restoredStatuses.Length > 0)
+            {
+                for (int i = 0; i < restoredStatuses.Length; i++)
+                {
+                    UnitStatusInstance entry = restoredStatuses[i];
+                    if (entry.IsPermanent || entry.RemainingTurns > 0)
+                    {
+                        statuses.Add(entry);
+                    }
+                }
+            }
+            else
+            {
+                if (permanentShieldValue > 0)
+                {
+                    AddShield(permanentShieldValue, 0);
+                }
+
+                if (temporaryShieldEntries != null)
+                {
+                    for (int i = 0; i < temporaryShieldEntries.Length; i++)
+                    {
+                        if (temporaryShieldEntries[i].Amount > 0 &&
+                            temporaryShieldEntries[i].RemainingTurns > 0)
+                        {
+                            AddShield(temporaryShieldEntries[i].Amount, temporaryShieldEntries[i].RemainingTurns);
+                        }
+                    }
+                }
+
+                if (permanentMovementValue > 0)
+                {
+                    AddTurnMovementBonus(permanentMovementValue, 0);
+                }
+
+                if (temporaryMovementEntries != null)
+                {
+                    for (int i = 0; i < temporaryMovementEntries.Length; i++)
+                    {
+                        if (temporaryMovementEntries[i].Amount > 0 &&
+                            temporaryMovementEntries[i].RemainingTurns > 0)
+                        {
+                            AddTurnMovementBonus(temporaryMovementEntries[i].Amount, temporaryMovementEntries[i].RemainingTurns);
+                        }
+                    }
+                }
+            }
+        }
+
+        private void InitializeInventory(
+            WeaponProfile equippedWeapon,
+            IReadOnlyList<InventoryItemEntry> initialInventory)
+        {
+            inventory.Clear();
+
+            if (initialInventory == null || initialInventory.Count == 0)
+            {
+                inventory.Add(InventoryItemEntry.FromWeapon(equippedWeapon));
+                EquippedWeaponIndex = 0;
+                return;
+            }
+
+            if (initialInventory.Count > MaxInventoryCapacity)
+            {
+                throw new ArgumentException(
+                    $"Initial inventory cannot exceed {MaxInventoryCapacity} items.",
+                    nameof(initialInventory));
+            }
+
+            int matchedIndex = FindMatchingWeaponIndex(initialInventory, equippedWeapon);
+            if (matchedIndex < 0)
+            {
+                if (initialInventory.Count + 1 > MaxInventoryCapacity)
+                {
+                    throw new ArgumentException(
+                        $"Initial inventory exceeds {MaxInventoryCapacity} slots after adding equipped weapon.",
+                        nameof(initialInventory));
+                }
+
+                inventory.Add(InventoryItemEntry.FromWeapon(equippedWeapon));
+                for (int i = 0; i < initialInventory.Count; i++)
+                {
+                    inventory.Add(initialInventory[i]);
+                }
+
+                EquippedWeaponIndex = 0;
+            }
+            else
+            {
+                for (int i = 0; i < initialInventory.Count; i++)
+                {
+                    inventory.Add(initialInventory[i]);
+                }
+
+                EquippedWeaponIndex = matchedIndex;
+                EquippedWeapon = inventory[matchedIndex].Weapon;
+            }
+        }
+
+        private static int FindMatchingWeaponIndex(
+            IReadOnlyList<InventoryItemEntry> entries,
+            WeaponProfile weapon)
+        {
+            if (entries == null || weapon == null)
+            {
+                return -1;
+            }
+
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (entries[i].Kind == BattleItemKind.Weapon &&
+                    ReferenceEquals(entries[i].Weapon, weapon))
+                {
+                    return i;
+                }
+            }
+
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (entries[i].Kind == BattleItemKind.Weapon &&
+                    WeaponsMatch(entries[i].Weapon, weapon))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private static bool WeaponsMatch(WeaponProfile a, WeaponProfile b)
+        {
+            if (ReferenceEquals(a, b))
+            {
+                return true;
+            }
+
+            if (a == null || b == null)
+            {
+                return false;
+            }
+
+            return string.Equals(a.DisplayName, b.DisplayName, StringComparison.Ordinal) &&
+                   a.Category == b.Category &&
+                   a.DamageType == b.DamageType &&
+                   a.Might == b.Might &&
+                   a.Hit == b.Hit &&
+                   a.Crit == b.Crit &&
+                   a.MinRange == b.MinRange &&
+                   a.MaxRange == b.MaxRange &&
+                   a.Avoid == b.Avoid;
         }
     }
 }

@@ -15,14 +15,17 @@ namespace FE.Presentation
         [SerializeField] private CanvasGroup canvasGroup;
         [SerializeField] private Button attackButton;
         [SerializeField] private Button skillButton;
+        [SerializeField] private Button itemButton;
         [SerializeField] private Button waitButton;
         [SerializeField] private Button cancelButton;
 
         private Action onAttack;
         private Action onSkill;
+        private Action onItem;
         private Action onWait;
         private Action onCancel;
         private TMP_Text skillButtonLabel;
+        private TMP_Text itemButtonLabel;
         private RectTransform panelRect;
         private float basePanelHeight = -1f;
         private bool isReady;
@@ -76,6 +79,13 @@ namespace FE.Presentation
                 skillButtonLabel = skillButton.GetComponentInChildren<TMP_Text>(true);
             }
 
+            if (itemButton != null)
+            {
+                itemButton.onClick.RemoveListener(OnItemClicked);
+                itemButton.onClick.AddListener(OnItemClicked);
+                itemButtonLabel = itemButton.GetComponentInChildren<TMP_Text>(true);
+            }
+
             isReady = true;
         }
 
@@ -89,6 +99,13 @@ namespace FE.Presentation
         private void OnSkillClicked()
         {
             Action callback = onSkill;
+            Hide();
+            callback?.Invoke();
+        }
+
+        private void OnItemClicked()
+        {
+            Action callback = onItem;
             Hide();
             callback?.Invoke();
         }
@@ -135,6 +152,31 @@ namespace FE.Presentation
             bool canUseSkill,
             Action skillCallback)
         {
+            Show(
+                unit,
+                canAttack,
+                attackCallback,
+                waitCallback,
+                cancelCallback,
+                skillLabel,
+                canUseSkill,
+                skillCallback,
+                canOpenItems: false,
+                itemCallback: null);
+        }
+
+        public void Show(
+            BattleUnit unit,
+            bool canAttack,
+            Action attackCallback,
+            Action waitCallback,
+            Action cancelCallback,
+            string skillLabel,
+            bool canUseSkill,
+            Action skillCallback,
+            bool canOpenItems,
+            Action itemCallback)
+        {
             EnsureInitialized();
             if (!isReady || unit == null)
             {
@@ -143,6 +185,7 @@ namespace FE.Presentation
 
             onAttack = attackCallback;
             onSkill = skillCallback;
+            onItem = itemCallback;
             onWait = waitCallback;
             onCancel = cancelCallback;
 
@@ -170,7 +213,29 @@ namespace FE.Presentation
                 skillButton.gameObject.SetActive(false);
             }
 
-            RefreshPanelHeight(hasSkillOption && skillButton != null);
+            bool hasItemOption = itemCallback != null || canOpenItems;
+            if (hasItemOption)
+            {
+                EnsureItemButton();
+                if (itemButton != null)
+                {
+                    itemButton.gameObject.SetActive(true);
+                    itemButton.interactable = canOpenItems && itemCallback != null;
+                    if (itemButtonLabel != null)
+                    {
+                        itemButtonLabel.text = "物品";
+                    }
+                }
+            }
+            else if (itemButton != null)
+            {
+                itemButton.gameObject.SetActive(false);
+            }
+
+            int extraButtons =
+                (hasSkillOption && skillButton != null ? 1 : 0) +
+                (hasItemOption && itemButton != null ? 1 : 0);
+            RefreshPanelHeight(extraButtons);
             SetVisible(true);
             SelectDefaultButton();
         }
@@ -179,6 +244,7 @@ namespace FE.Presentation
         {
             onAttack = null;
             onSkill = null;
+            onItem = null;
             onWait = null;
             onCancel = null;
 
@@ -187,7 +253,12 @@ namespace FE.Presentation
                 skillButton.gameObject.SetActive(false);
             }
 
-            RefreshPanelHeight(false);
+            if (itemButton != null)
+            {
+                itemButton.gameObject.SetActive(false);
+            }
+
+            RefreshPanelHeight(0);
 
             if (EventSystem.current != null &&
                 EventSystem.current.currentSelectedGameObject != null &&
@@ -259,7 +330,50 @@ namespace FE.Presentation
             }
         }
 
-        private void RefreshPanelHeight(bool showSkill)
+        private void EnsureItemButton()
+        {
+            if (itemButton != null)
+            {
+                if (itemButtonLabel == null)
+                {
+                    itemButtonLabel =
+                        itemButton.GetComponentInChildren<TMP_Text>(true);
+                }
+
+                return;
+            }
+
+            Button template = attackButton != null ? attackButton : waitButton;
+            if (template == null)
+            {
+                return;
+            }
+
+            itemButton = Instantiate(
+                template,
+                template.transform.parent,
+                false);
+            itemButton.name = "ItemButton";
+            if (waitButton != null &&
+                waitButton.transform.parent == template.transform.parent)
+            {
+                itemButton.transform.SetSiblingIndex(
+                    waitButton.transform.GetSiblingIndex());
+            }
+
+            itemButton.onClick = new Button.ButtonClickedEvent();
+            itemButton.onClick.AddListener(OnItemClicked);
+
+            itemButtonLabel =
+                itemButton.GetComponentInChildren<TMP_Text>(true);
+            if (itemButtonLabel != null)
+            {
+                itemButtonLabel.color = new Color(0.95f, 0.91f, 0.78f, 1f);
+                itemButtonLabel.text = "物品";
+            }
+        }
+
+        private void RefreshPanelHeight(int extraButtonsCount)
         {
             if (panelRect == null)
             {
@@ -277,7 +391,7 @@ namespace FE.Presentation
             }
 
             Vector2 size = panelRect.sizeDelta;
-            size.y = showSkill ? basePanelHeight + 90f : basePanelHeight;
+            size.y = basePanelHeight + Mathf.Max(0, extraButtonsCount) * 90f;
             panelRect.sizeDelta = size;
             LayoutRebuilder.ForceRebuildLayoutImmediate(panelRect);
         }
@@ -304,6 +418,11 @@ namespace FE.Presentation
             if (skillButton != null)
             {
                 skillButton.onClick.RemoveListener(OnSkillClicked);
+            }
+
+            if (itemButton != null)
+            {
+                itemButton.onClick.RemoveListener(OnItemClicked);
             }
 
             if (waitButton != null)

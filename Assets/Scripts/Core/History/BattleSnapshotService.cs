@@ -29,7 +29,10 @@ namespace FE.Core
                     unit.PermanentShield,
                     unit.CaptureTemporaryShields(),
                     unit.PermanentMovementBonus,
-                    unit.CaptureTemporaryMovementBonuses());
+                    unit.CaptureTemporaryMovementBonuses(),
+                    unit.CaptureInventory(),
+                    unit.EquippedWeaponIndex,
+                    unit.CaptureStatuses());
             }
 
             return new BattleSnapshot(
@@ -43,7 +46,8 @@ namespace FE.Core
                 context.Map.CaptureTerrainTypes(),
                 context.Energy.CaptureState(),
                 context.Cards.CaptureState(),
-                context.Map.CaptureTemporaryTerrains());
+                context.Map.CaptureTemporaryTerrains(),
+                context.Map.CaptureOverlays());
         }
 
         public static void Restore(
@@ -64,7 +68,8 @@ namespace FE.Core
 
             context.Map.RestoreTerrainTypes(
                 snapshot.CaptureTerrainTypes(),
-                snapshot.CaptureTemporaryTerrains());
+                snapshot.CaptureTemporaryTerrains(),
+                snapshot.CaptureTileOverlays());
 
             foreach (BattleUnitState unitState in snapshot.UnitStates)
             {
@@ -78,7 +83,10 @@ namespace FE.Core
                     unitState.PermanentShield,
                     unitState.TemporaryShields,
                     unitState.PermanentMovementBonus,
-                    unitState.TemporaryMovementBonuses);
+                    unitState.TemporaryMovementBonuses,
+                    unitState.InventoryItems,
+                    unitState.EquippedWeaponIndex,
+                    unitState.Statuses);
             }
 
             context.Units.RebuildIndexes();
@@ -144,6 +152,29 @@ namespace FE.Core
                     throw new InvalidOperationException(
                         $"Snapshot weapon for {unitState.UnitId} " +
                         "is invalid for its class.");
+                }
+
+                if (unitState.InventoryItems != null &&
+                    unitState.InventoryItems.Length > 0)
+                {
+                    if (unitState.InventoryItems.Length > BattleUnit.MaxInventoryCapacity)
+                    {
+                        throw new InvalidOperationException(
+                            $"Snapshot inventory for {unitState.UnitId} exceeds capacity.");
+                    }
+
+                    if (unitState.EquippedWeaponIndex >= 0)
+                    {
+                        if (unitState.EquippedWeaponIndex >= unitState.InventoryItems.Length ||
+                            unitState.InventoryItems[unitState.EquippedWeaponIndex].Kind != BattleItemKind.Weapon ||
+                            unitState.InventoryItems[unitState.EquippedWeaponIndex].Weapon == null ||
+                            !unit.UnitClass.CanEquip(
+                                unitState.InventoryItems[unitState.EquippedWeaponIndex].Weapon.Category))
+                        {
+                            throw new InvalidOperationException(
+                                $"Snapshot equipped weapon slot for {unitState.UnitId} is invalid.");
+                        }
+                    }
                 }
 
                 if (!context.Map.IsInside(unitState.Grid))

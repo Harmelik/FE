@@ -1,9 +1,10 @@
 using System;
+using System.Collections.Generic;
 
 namespace FE.Core
 {
     /// <summary>
-    /// Applies an already-validated card play to the battle context.
+    /// Applies an already-validated card play (legacy or composable) to the battle context.
     /// </summary>
     public static class CardEffectResolver
     {
@@ -24,11 +25,11 @@ namespace FE.Core
             BattleUnit caster = target.CasterUnitId.HasValue
                 ? context.Units.GetUnitById(target.CasterUnitId.Value)
                 : null;
-            BattleUnit targetUnit = target.TargetUnitId.HasValue
+            BattleUnit explicitTargetUnit = target.TargetUnitId.HasValue
                 ? context.Units.GetUnitById(target.TargetUnitId.Value)
                 : null;
-            GridCoord? targetGrid = target.TargetGrid ?? targetUnit?.CurGrid;
 
+            GridCoord? targetGrid = target.TargetGrid ?? explicitTargetUnit?.CurGrid;
             TerrainType? previousTerrain = null;
             TerrainType? newTerrain = null;
             int appliedAmount = 0;
@@ -36,63 +37,182 @@ namespace FE.Core
             bool targetDefeated = false;
             int energyGained = 0;
 
-            switch (profile.EffectKind)
+            var unitHits = new List<CardUnitHitResult>();
+            List<GridCoord> affectedGrids = ResolveAffectedGrids(
+                context,
+                profile,
+                caster,
+                explicitTargetUnit,
+                target);
+
+            GridCoord? castOrigin = target.CasterDestination ?? caster?.CurGrid;
+
+            for (int atomIndex = 0; atomIndex < profile.Effects.Count; atomIndex++)
             {
-                case CardEffectKind.SetTerrain:
+                CardEffectAtom atom = profile.Effects[atomIndex];
+                switch (atom.Kind)
                 {
-                    GridCoord grid = target.TargetGrid.Value;
-                    previousTerrain = context.Map.GetTerrainType(grid);
-                    newTerrain = profile.TargetTerrain;
-                    context.Map.SetTerrain(
-                        grid,
-                        profile.TargetTerrain,
-                        profile.DurationTurns);
-                    break;
-                }
-
-                case CardEffectKind.GrantShield:
-                {
-                    targetUnit.AddShield(profile.Power, profile.DurationTurns);
-                    appliedAmount = profile.Power;
-                    break;
-                }
-
-                case CardEffectKind.GrantTurnMovement:
-                {
-                    targetUnit.AddTurnMovementBonus(
-                        profile.Power,
-                        profile.DurationTurns);
-                    appliedAmount = profile.Power;
-                    break;
-                }
-
-                case CardEffectKind.MagicDamageNoCounter:
-                {
-                    int rawDamage = CardTargetQuery.PreviewMagicSkillDamage(
-                        context,
-                        profile,
-                        caster,
-                        targetUnit,
-                        target.CasterDestination);
-                    targetUnit.ApplyDamageDetailed(
-                        rawDamage,
-                        out appliedAmount,
-                        out shieldAbsorbed);
-                    targetDefeated = targetUnit.IsDead;
-
-                    if (targetDefeated)
+                    case CardEffectAtomKind.PlaceOverlay:
                     {
-                        context.Units.RemoveFromBoard(targetUnit);
-                        energyGained = context.Energy.Gain(
-                            context.Energy.Rules.KillBonusGain);
+                        GridCoord grid = target.TargetGrid.Value;
+                        previousTerrain ??= context.Map.GetTerrainType(grid);
+                        context.Map.SetOverlay(
+                            grid,
+                            atom.OverlayType,
+                            Faction.Player,
+                            atom.DurationTurns,
+                            atom.Power,
+                            atom.SecondaryPower);
+                        newTerrain = context.Map.GetTerrainType(grid);
+                        break;
                     }
 
-                    break;
-                }
+                    case CardEffectAtomKind.ReplaceBaseTerrain:
+                    {
+                        GridCoord grid = target.TargetGrid.Value;
+                        previousTerrain ??= context.Map.GetTerrainType(grid);
+                        context.Map.SetTerrain(
+                            grid,
+                            atom.TerrainType,
+                            atom.DurationTurns);
+                        newTerrain = context.Map.GetTerrainType(grid);
+                        break;
+                    }
 
-                default:
-                    throw new InvalidOperationException(
-                        $"Unsupported card effect kind {profile.EffectKind}.");
+                    case CardEffectAtomKind.DealPhysicalDamage:
+                    case CardEffectAtomKind.DealMagicalDamage:
+                    {
+                        List<BattleUnit> targets = ResolveTargetUnits(
+                            context,
+                            profile,
+                            atom,
+                            explicitTargetUnit,
+                            affectedGrids,
+                            Faction.Enemy);
+
+                        for (int i = 0; i < targets.Count; i++)
+                        {
+                            BattleUnit victim = targets[i];
+                            int rawDamage = profile.EffectKind == CardEffectKind.MagicDamageNoCounter
+                                ? CardTargetQuery.PreviewMagicSkillDamage(
+                                    context,
+                                    profile,
+                                    caster,
+                                    victim,
+                                    castOrigin)
+                                : CardTargetQuery.PreviewSkillDamage(
+                                    context,
+                                    atom,
+                                    caster,
+                                    victim,
+                                    castOrigin);
+
+                            victim.ApplyDamageDetailed(
+                                rawDamage,
+                                out int hpDamage,
+                                out int absorbed);
+                            bool defeated = victim.IsDead;
+
+                            if (defeated)
+                            {
+                                context.Units.RemoveFromBoard(victim);
+                                energyGained += context.Energy.Gain(
+                                    context.Energy.Rules.KillBonusGain);
+                                targetDefeated = true;
+                            }
+
+                            appliedAmount += hpDamage;
+                            shieldAbsorbed += absorbed;
+                            unitHits.Add(new CardUnitHitResult(
+                                victim.Id,
+                                victim.CurGrid,
+                                damageDealt: hpDamage,
+                                shieldAbsorbed: absorbed,
+                                defeated: defeated));
+                        }
+
+                        if (targets.Count > 0)
+                        {
+                            context.Cards.NotifyMoraleEarned();
+                        }
+
+                        break;
+                    }
+
+                    case CardEffectAtomKind.Heal:
+                    {
+                        List<BattleUnit> targets = ResolveTargetUnits(
+                            context,
+                            profile,
+                            atom,
+                            explicitTargetUnit,
+                            affectedGrids,
+                            Faction.Player);
+
+                        for (int i = 0; i < targets.Count; i++)
+                        {
+                            BattleUnit ally = targets[i];
+                            int healed = ally.Heal(atom.Power);
+                            appliedAmount += healed;
+                            unitHits.Add(new CardUnitHitResult(
+                                ally.Id,
+                                ally.CurGrid,
+                                healApplied: healed));
+                        }
+
+                        break;
+                    }
+
+                    case CardEffectAtomKind.ApplyStatus:
+                    {
+                        Faction defaultFaction =
+                            profile.TargetKind == CardTargetKind.AllyUnit || atom.TargetAllAllies
+                                ? Faction.Player
+                                : (profile.TargetKind == CardTargetKind.Self && profile.CastMode == CardCastMode.UnitSkill
+                                    ? Faction.Enemy
+                                    : Faction.Enemy);
+
+                        List<BattleUnit> targets = ResolveTargetUnits(
+                            context,
+                            profile,
+                            atom,
+                            explicitTargetUnit,
+                            affectedGrids,
+                            defaultFaction,
+                            caster);
+
+                        for (int i = 0; i < targets.Count; i++)
+                        {
+                            BattleUnit recipient = targets[i];
+                            recipient.AddStatus(new UnitStatusInstance(
+                                atom.StatusType,
+                                atom.Power,
+                                atom.DurationTurns,
+                                atom.StatusScope,
+                                atom.StatusStackMode,
+                                atom.StatusSourceId));
+
+                            if (atomIndex == 0)
+                            {
+                                appliedAmount += atom.Power;
+                            }
+
+                            unitHits.Add(new CardUnitHitResult(
+                                recipient.Id,
+                                recipient.CurGrid,
+                                appliedStatus: atom.StatusType));
+                        }
+
+                        break;
+                    }
+
+                    case CardEffectAtomKind.ClearSelf:
+                        break;
+
+                    default:
+                        throw new InvalidOperationException(
+                            $"Unsupported card effect atom kind {atom.Kind}.");
+                }
             }
 
             if (profile.CastMode == CardCastMode.UnitSkill && caster != null)
@@ -116,7 +236,100 @@ namespace FE.Core
                 appliedAmount,
                 shieldAbsorbed,
                 targetDefeated,
-                target.CasterDestination);
+                target.CasterDestination,
+                unitHits,
+                affectedGrids);
+        }
+
+        private static List<GridCoord> ResolveAffectedGrids(
+            BattleContext context,
+            CardProfile profile,
+            BattleUnit caster,
+            BattleUnit explicitTargetUnit,
+            CardPlayTarget target)
+        {
+            GridCoord? castOrigin = target.CasterDestination ?? caster?.CurGrid;
+            if (profile.AreaShape.Kind == CardAreaShapeKind.DirectionalPattern ||
+                profile.AreaShape.Kind == CardAreaShapeKind.SelfCenteredDiamond)
+            {
+                GridCoord origin = castOrigin ?? target.TargetGrid ?? default;
+                return context.Map.IsInside(origin) || target.AnchorOverride.HasValue
+                    ? profile.AreaShape.ResolveAffectedGrids(
+                        context.Map,
+                        origin,
+                        target.Direction,
+                        target.AnchorOverride,
+                        profile.AoeRadius)
+                    : new List<GridCoord>();
+            }
+
+            GridCoord? focus = target.TargetGrid ?? explicitTargetUnit?.CurGrid;
+            if (focus.HasValue && context.Map.IsInside(focus.Value))
+            {
+                return profile.AreaShape.ResolveAffectedGrids(
+                    context.Map,
+                    focus.Value,
+                    target.Direction,
+                    target.AnchorOverride,
+                    profile.AoeRadius);
+            }
+
+            return new List<GridCoord>();
+        }
+
+        private static List<BattleUnit> ResolveTargetUnits(
+            BattleContext context,
+            CardProfile profile,
+            CardEffectAtom atom,
+            BattleUnit explicitTargetUnit,
+            List<GridCoord> affectedGrids,
+            Faction targetFaction,
+            BattleUnit caster = null)
+        {
+            var targets = new List<BattleUnit>();
+            if (atom.TargetAllAllies)
+            {
+                foreach (BattleUnit unit in context.Units.AllUnits)
+                {
+                    if (!unit.IsDead && unit.Fac == Faction.Player)
+                    {
+                        targets.Add(unit);
+                    }
+                }
+
+                return targets;
+            }
+
+            if (profile.TargetKind == CardTargetKind.Self &&
+                profile.AreaShape.Kind == CardAreaShapeKind.SingleTarget &&
+                caster != null &&
+                !caster.IsDead)
+            {
+                targets.Add(caster);
+                return targets;
+            }
+
+            if (profile.AreaShape.Kind == CardAreaShapeKind.SingleTarget &&
+                profile.AoeRadius <= 0)
+            {
+                if (explicitTargetUnit != null && !explicitTargetUnit.IsDead)
+                {
+                    targets.Add(explicitTargetUnit);
+                }
+
+                return targets;
+            }
+
+            for (int i = 0; i < affectedGrids.Count; i++)
+            {
+                BattleUnit unit = context.Units.GetUnitByGrid(affectedGrids[i]);
+                if (unit != null && !unit.IsDead && unit.Fac == targetFaction)
+                {
+                    targets.Add(unit);
+                }
+            }
+
+            return targets;
         }
     }
 }

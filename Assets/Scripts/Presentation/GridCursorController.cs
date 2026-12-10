@@ -12,6 +12,7 @@ namespace FE.Presentation
         private BattleInputRouter inputRouter;
         private GridCoord? currentGrid;
         private GridCoord? lastGrid;
+        private Func<float> cameraYawProvider;
         private bool isInitialized;
         private bool navigationEnabled = true;
 
@@ -19,6 +20,11 @@ namespace FE.Presentation
         public bool HasCursor => currentGrid.HasValue;
 
         public event Action<GridCoord?> CursorChanged;
+
+        public void BindCameraYawProvider(Func<float> yawProvider)
+        {
+            cameraYawProvider = yawProvider;
+        }
 
         public void Init(
             BattleMap battleMap,
@@ -89,8 +95,11 @@ namespace FE.Presentation
                 return false;
             }
 
+            GridDirection mappedDirection = cameraYawProvider != null
+                ? BattleCameraMapQuery.RemapDirectionForYaw(direction, cameraYawProvider())
+                : direction;
             GridCoord destination =
-                origin.Value.Offset(direction);
+                origin.Value.Offset(mappedDirection);
             if (SetCursor(destination))
             {
                 return true;

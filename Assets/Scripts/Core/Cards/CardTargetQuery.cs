@@ -129,6 +129,7 @@ namespace FE.Core
             {
                 if (!TryValidateCaster(
                         context,
+                        card,
                         casterUnitId,
                         out caster,
                         out _))
@@ -178,7 +179,7 @@ namespace FE.Core
                         }
 
                         if (castOrigin.HasValue &&
-                            !IsInSkillRange(card, castOrigin.Value, unit.CurGrid))
+                            !IsInSkillRange(context, card, castOrigin.Value, unit.CurGrid))
                         {
                             continue;
                         }
@@ -188,9 +189,100 @@ namespace FE.Core
 
                     break;
                 }
+
+                case CardTargetKind.Direction:
+                {
+                    if (caster != null && castOrigin.HasValue)
+                    {
+                        List<CardinalDirection> validDirs =
+                            GetValidDirections(context, card, caster.Id, castOrigin.Value);
+                        var seen = new HashSet<GridCoord>();
+                        for (int i = 0; i < validDirs.Count; i++)
+                        {
+                            List<GridCoord> dirGrids = card.AreaShape.ResolveAffectedGrids(
+                                context.Map,
+                                castOrigin.Value,
+                                validDirs[i]);
+                            for (int j = 0; j < dirGrids.Count; j++)
+                            {
+                                if (seen.Add(dirGrids[j]))
+                                {
+                                    grids.Add(dirGrids[j]);
+                                }
+                            }
+                        }
+                    }
+
+                    break;
+                }
+
+                case CardTargetKind.Self:
+                {
+                    if (card.CastMode == CardCastMode.CommanderTactic)
+                    {
+                        grids.Add(default);
+                    }
+                    else if (caster != null &&
+                             castOrigin.HasValue &&
+                             GetAffectedEnemyTargetsInShape(context, card, caster, castOrigin.Value).Count > 0)
+                    {
+                        grids.Add(castOrigin.Value);
+                    }
+
+                    break;
+                }
             }
 
             return grids;
+        }
+
+        public static List<CardinalDirection> GetValidDirections(
+            BattleContext context,
+            CardProfile card,
+            UnitId casterUnitId,
+            GridCoord? casterOriginOverride = null)
+        {
+            var directions = new List<CardinalDirection>();
+            if (context == null ||
+                card == null ||
+                card.AreaShape.Kind != CardAreaShapeKind.DirectionalPattern ||
+                !TryValidateCaster(context, card, casterUnitId, out BattleUnit caster, out _))
+            {
+                return directions;
+            }
+
+            GridCoord origin = casterOriginOverride ?? caster.CurGrid;
+            if (!context.Map.IsInside(origin))
+            {
+                return directions;
+            }
+
+            CardinalDirection[] allDirs =
+            {
+                CardinalDirection.North,
+                CardinalDirection.East,
+                CardinalDirection.South,
+                CardinalDirection.West
+            };
+
+            for (int i = 0; i < allDirs.Length; i++)
+            {
+                List<GridCoord> affected = card.AreaShape.ResolveAffectedGrids(
+                    context.Map,
+                    origin,
+                    allDirs[i]);
+                for (int j = 0; j < affected.Count; j++)
+                {
+                    BattleUnit occupant = context.Units.GetUnitByGrid(affected[j]);
+                    if (occupant != null && !occupant.IsDead && occupant.Fac == Faction.Enemy)
+                    {
+                        directions.Add(allDirs[i]);
+                        break;
+                    }
+                }
+            }
+
+            return directions;
         }
 
         public static bool IsValidTarget(
@@ -227,6 +319,7 @@ namespace FE.Core
             {
                 if (!TryValidateCaster(
                         context,
+                        card,
                         target.CasterUnitId,
                         out caster,
                         out error))
@@ -314,9 +407,72 @@ namespace FE.Core
                     }
 
                     if (castOrigin.HasValue &&
-                        !IsInSkillRange(card, castOrigin.Value, targetUnit.CurGrid))
+                        !IsInSkillRange(context, card, castOrigin.Value, targetUnit.CurGrid))
                     {
                         error = "Target unit is outside skill range.";
+                        return false;
+                    }
+
+                    return true;
+                }
+
+                case CardTargetKind.Direction:
+                {
+                    if (!target.Direction.HasValue)
+                    {
+                        error = "Directional card requires a cardinal direction.";
+                        return false;
+                    }
+
+                    if (caster == null || !castOrigin.HasValue)
+                    {
+                        error = "Directional skill requires a valid caster.";
+                        return false;
+                    }
+
+                    List<GridCoord> affected = card.AreaShape.ResolveAffectedGrids(
+                        context.Map,
+                        castOrigin.Value,
+                        target.Direction.Value,
+                        target.AnchorOverride);
+
+                    bool hitsEnemy = false;
+                    for (int i = 0; i < affected.Count; i++)
+                    {
+                        BattleUnit occupant = context.Units.GetUnitByGrid(affected[i]);
+                        if (occupant != null && !occupant.IsDead && occupant.Fac == Faction.Enemy)
+                        {
+                            hitsEnemy = true;
+                            break;
+                        }
+                    }
+
+                    if (!hitsEnemy)
+                    {
+                        error = "No valid enemy target inside directional area.";
+                        return false;
+                    }
+
+                    return true;
+                }
+
+                case CardTargetKind.Self:
+                {
+                    if (card.CastMode == CardCastMode.CommanderTactic)
+                    {
+                        return true;
+                    }
+
+                    if (caster == null || !castOrigin.HasValue)
+                    {
+                        error = "Self-centered skill requires a valid caster.";
+                        return false;
+                    }
+
+                    if (card.AreaShape.Kind == CardAreaShapeKind.SelfCenteredDiamond &&
+                        GetAffectedEnemyTargetsInShape(context, card, caster, castOrigin.Value).Count == 0)
+                    {
+                        error = "No enemy targets inside self-centered area.";
                         return false;
                     }
 
@@ -341,32 +497,102 @@ namespace FE.Core
                 return 0;
             }
 
-            GridCoord castOrigin = casterOriginOverride ?? caster.CurGrid;
-            int weaponMagicMight =
-                caster.EquippedWeapon != null &&
-                caster.EquippedWeapon.DamageType == DamageType.Magical
-                    ? caster.EquippedWeapon.Might
-                    : 0;
-            int terrainMagicBonus =
-                context.Map.IsInside(castOrigin)
-                    ? context.Map.GetTerrain(castOrigin).GetAttackBonus(DamageType.Magical)
-                    : 0;
+            CardEffectAtom magicAtom = null;
+            for (int i = 0; i < card.Effects.Count; i++)
+            {
+                if (card.Effects[i].Kind == CardEffectAtomKind.DealMagicalDamage)
+                {
+                    magicAtom = card.Effects[i];
+                    break;
+                }
+            }
 
-            TerrainProfile targetTerrain =
-                context.Map.GetTerrain(target.CurGrid);
-            int rawAttack =
-                caster.BaseStats.MAtk +
-                weaponMagicMight +
-                terrainMagicBonus +
-                card.Power;
-            int magicDefense =
-                target.BaseStats.MagicDef +
-                targetTerrain.GetDefenseBonus(DamageType.Magical);
-            return Math.Max(1, rawAttack - magicDefense);
+            int damage = magicAtom != null
+                ? PreviewSkillDamage(context, magicAtom, caster, target, casterOriginOverride)
+                : PreviewSkillDamage(
+                    context,
+                    CardEffectAtom.MagicalDamage(card.Power),
+                    caster,
+                    target,
+                    casterOriginOverride);
+
+            return card.EffectKind == CardEffectKind.MagicDamageNoCounter
+                ? Math.Max(1, damage)
+                : damage;
+        }
+
+        public static int PreviewSkillDamage(
+            BattleContext context,
+            CardEffectAtom atom,
+            BattleUnit caster,
+            BattleUnit target,
+            GridCoord? casterOriginOverride = null)
+        {
+            if (context == null || atom == null || caster == null || target == null)
+            {
+                return 0;
+            }
+
+            if (atom.Kind != CardEffectAtomKind.DealPhysicalDamage &&
+                atom.Kind != CardEffectAtomKind.DealMagicalDamage)
+            {
+                return 0;
+            }
+
+            bool isMagical = atom.Kind == CardEffectAtomKind.DealMagicalDamage;
+            DamageType damageType = isMagical ? DamageType.Magical : DamageType.Physical;
+            GridCoord castOrigin = casterOriginOverride ?? caster.CurGrid;
+
+            int terrainAttackBonus = context.Map.IsInside(castOrigin)
+                ? context.Map.GetTerrain(castOrigin).GetAttackBonus(damageType)
+                : 0;
+            TerrainProfile targetTerrain = context.Map.GetTerrain(target.CurGrid);
+
+            int baseStat = isMagical ? caster.BaseStats.MAtk : caster.BaseStats.PAtk;
+            int rawAttack = baseStat + terrainAttackBonus + atom.Power;
+
+            if (atom.EffectiveAgainstMovement.HasValue &&
+                target.MovementType == atom.EffectiveAgainstMovement.Value &&
+                atom.EffectivenessMultiplier > 1)
+            {
+                rawAttack *= atom.EffectivenessMultiplier;
+            }
+
+            int baseDef = isMagical ? target.BaseStats.MagicDef : target.BaseStats.PhyDef;
+            int defense = baseDef + targetTerrain.GetDefenseBonus(damageType);
+            return Math.Max(0, rawAttack - defense);
+        }
+
+        public static bool DoesCasterMeetWeaponRequirement(
+            BattleUnit caster,
+            CasterWeaponRequirement requirement)
+        {
+            if (caster == null)
+            {
+                return false;
+            }
+
+            WeaponProfile weapon = caster.EquippedWeapon;
+            return requirement switch
+            {
+                CasterWeaponRequirement.Any => true,
+                CasterWeaponRequirement.Bow => weapon.Category == WeaponCategory.Bow,
+                CasterWeaponRequirement.Tome => weapon.Category == WeaponCategory.Tome,
+                CasterWeaponRequirement.Sword => weapon.Category == WeaponCategory.Sword,
+                CasterWeaponRequirement.Lance => weapon.Category == WeaponCategory.Lance,
+                CasterWeaponRequirement.Axe => weapon.Category == WeaponCategory.Axe,
+                CasterWeaponRequirement.Fist => weapon.Category == WeaponCategory.Fist,
+                CasterWeaponRequirement.Physical => weapon.DamageType == DamageType.Physical,
+                CasterWeaponRequirement.Melee =>
+                    weapon.DamageType == DamageType.Physical && weapon.MaxRange <= 1,
+                CasterWeaponRequirement.Shielded => caster.Shield > 0,
+                _ => true
+            };
         }
 
         private static bool TryValidateCaster(
             BattleContext context,
+            CardProfile card,
             UnitId? casterUnitId,
             out BattleUnit caster,
             out string error)
@@ -405,6 +631,12 @@ namespace FE.Core
                 return false;
             }
 
+            if (!DoesCasterMeetWeaponRequirement(caster, card.CasterRequirement))
+            {
+                error = $"{caster.DisplayName} does not meet weapon/state requirement ({card.CasterRequirement}) for {card.DisplayName}.";
+                return false;
+            }
+
             return true;
         }
 
@@ -419,13 +651,89 @@ namespace FE.Core
                 return false;
             }
 
-            if (castOrigin.HasValue &&
-                !IsInSkillRange(card, castOrigin.Value, grid))
+            if (castOrigin.HasValue)
+            {
+                if (!IsInSkillRange(context, card, castOrigin.Value, grid))
+                {
+                    return false;
+                }
+            }
+            else if (card.CastMode == CardCastMode.CommanderTactic &&
+                     GetEffectiveMaxRange(context, card) > 0)
+            {
+                bool inRangeOfAnyAlly = false;
+                foreach (BattleUnit unit in context.Units.AllUnits)
+                {
+                    if (!unit.IsDead &&
+                        unit.Fac == Faction.Player &&
+                        IsInSkillRange(context, card, unit.CurGrid, grid))
+                    {
+                        inRangeOfAnyAlly = true;
+                        break;
+                    }
+                }
+
+                if (!inRangeOfAnyAlly)
+                {
+                    return false;
+                }
+            }
+
+            if (card.AreaShape.Kind == CardAreaShapeKind.UnoccupiedTile &&
+                (!context.Map.GetTerrain(grid).WalkableByFoot ||
+                 context.Units.GetUnitByGrid(grid) != null))
             {
                 return false;
             }
 
-            if (card.EffectKind != CardEffectKind.SetTerrain)
+            bool hasTileAtom = false;
+            for (int i = 0; i < card.Effects.Count; i++)
+            {
+                CardEffectAtom atom = card.Effects[i];
+                if (atom.Kind == CardEffectAtomKind.PlaceOverlay)
+                {
+                    hasTileAtom = true;
+                    if (!context.Map.GetTerrain(grid).WalkableByFoot)
+                    {
+                        return false;
+                    }
+
+                    if (atom.OverlayType == TileOverlayType.Trap &&
+                        context.Units.GetUnitByGrid(grid) != null)
+                    {
+                        return false;
+                    }
+
+                    if (context.Map.TryGetOverlay(grid, out TileOverlayInstance existingOverlay) &&
+                        existingOverlay.Type == atom.OverlayType)
+                    {
+                        return false;
+                    }
+                }
+                else if (atom.Kind == CardEffectAtomKind.ReplaceBaseTerrain)
+                {
+                    hasTileAtom = true;
+                    TerrainType currentBase = context.Map.GetBaseTerrainType(grid);
+                    if (currentBase == atom.TerrainType)
+                    {
+                        return false;
+                    }
+
+                    if (!context.Map.GetTerrain(grid).WalkableByFoot)
+                    {
+                        return false;
+                    }
+
+                    TerrainProfile nextTerrain = TerrainCatalog.Get(atom.TerrainType);
+                    if (!nextTerrain.WalkableByFoot &&
+                        context.Units.GetUnitByGrid(grid) != null)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            if (hasTileAtom || card.EffectKind != CardEffectKind.SetTerrain)
             {
                 return true;
             }
@@ -441,9 +749,8 @@ namespace FE.Core
                 return false;
             }
 
-            TerrainProfile nextTerrain =
-                TerrainCatalog.Get(card.TargetTerrain);
-            if (!nextTerrain.WalkableByFoot &&
+            TerrainProfile legacyNext = TerrainCatalog.Get(card.TargetTerrain);
+            if (!legacyNext.WalkableByFoot &&
                 context.Units.GetUnitByGrid(grid) != null)
             {
                 return false;
@@ -470,7 +777,13 @@ namespace FE.Core
 
             GridCoord castOrigin = casterOriginOverride ?? caster.CurGrid;
 
-            if (card.AoeRadius <= 0)
+            if (card.AreaShape.Kind == CardAreaShapeKind.SelfCenteredDiamond)
+            {
+                return GetAffectedEnemyTargetsInShape(context, card, caster, castOrigin);
+            }
+
+            int radius = Math.Max(card.AoeRadius, card.AreaShape.Radius);
+            if (radius <= 0)
             {
                 BattleUnit unitAtFocus = context.Units.GetUnitByGrid(focusGrid);
                 if (unitAtFocus != null &&
@@ -490,13 +803,57 @@ namespace FE.Core
                     continue;
                 }
 
-                if (ManhattanDistance(focusGrid, unit.CurGrid) <= card.AoeRadius)
+                if (ManhattanDistance(focusGrid, unit.CurGrid) <= radius)
                 {
                     result.Add(unit);
                 }
             }
 
-            result.Sort((left, right) =>
+            SortAffectedEnemies(result, focusGrid, castOrigin);
+            return result;
+        }
+
+        public static List<BattleUnit> GetAffectedEnemyTargetsInShape(
+            BattleContext context,
+            CardProfile card,
+            BattleUnit caster,
+            GridCoord castOrigin,
+            CardinalDirection? direction = null,
+            GridCoord? anchorOverride = null)
+        {
+            var result = new List<BattleUnit>();
+            if (context == null || card == null)
+            {
+                return result;
+            }
+
+            List<GridCoord> grids = card.AreaShape.ResolveAffectedGrids(
+                context.Map,
+                castOrigin,
+                direction,
+                anchorOverride,
+                card.AoeRadius);
+
+            for (int i = 0; i < grids.Count; i++)
+            {
+                BattleUnit unit = context.Units.GetUnitByGrid(grids[i]);
+                if (unit != null && !unit.IsDead && unit.Fac == Faction.Enemy)
+                {
+                    result.Add(unit);
+                }
+            }
+
+            GridCoord sortAnchor = anchorOverride ?? castOrigin;
+            SortAffectedEnemies(result, sortAnchor, castOrigin);
+            return result;
+        }
+
+        private static void SortAffectedEnemies(
+            List<BattleUnit> units,
+            GridCoord focusGrid,
+            GridCoord castOrigin)
+        {
+            units.Sort((left, right) =>
             {
                 int focusCompare =
                     ManhattanDistance(focusGrid, left.CurGrid)
@@ -516,8 +873,6 @@ namespace FE.Core
 
                 return left.Id.Value.CompareTo(right.Id.Value);
             });
-
-            return result;
         }
 
         public static BattleUnit SelectForecastPrimaryEnemy(
@@ -580,6 +935,31 @@ namespace FE.Core
             out BattleUnit primaryTarget,
             out List<BattleUnit> affectedEnemies)
         {
+            return TryCalculateSkillCombatForecast(
+                context,
+                card,
+                caster,
+                focusGrid,
+                casterOriginOverride,
+                direction: null,
+                anchorOverride: null,
+                out forecast,
+                out primaryTarget,
+                out affectedEnemies);
+        }
+
+        public static bool TryCalculateSkillCombatForecast(
+            BattleContext context,
+            CardProfile card,
+            BattleUnit caster,
+            GridCoord focusGrid,
+            GridCoord? casterOriginOverride,
+            CardinalDirection? direction,
+            GridCoord? anchorOverride,
+            out CombatForecastResult forecast,
+            out BattleUnit primaryTarget,
+            out List<BattleUnit> affectedEnemies)
+        {
             forecast = default;
             primaryTarget = null;
             affectedEnemies = new List<BattleUnit>();
@@ -587,9 +967,14 @@ namespace FE.Core
             if (context == null ||
                 card == null ||
                 caster == null ||
-                caster.IsDead ||
-                card.EffectKind != CardEffectKind.MagicDamageNoCounter ||
-                !context.Map.IsInside(focusGrid))
+                caster.IsDead)
+            {
+                return false;
+            }
+
+            CardEffectAtom primaryDamageAtom = FindPrimaryDamageAtom(card);
+            if (primaryDamageAtom == null &&
+                card.EffectKind != CardEffectKind.MagicDamageNoCounter)
             {
                 return false;
             }
@@ -600,27 +985,46 @@ namespace FE.Core
                 return false;
             }
 
-            affectedEnemies = GetAffectedEnemyTargets(
-                context,
-                card,
-                caster,
-                focusGrid,
-                castOrigin);
+            if (card.AreaShape.Kind == CardAreaShapeKind.DirectionalPattern ||
+                card.AreaShape.Kind == CardAreaShapeKind.SelfCenteredDiamond)
+            {
+                affectedEnemies = GetAffectedEnemyTargetsInShape(
+                    context,
+                    card,
+                    caster,
+                    castOrigin,
+                    direction,
+                    anchorOverride);
+            }
+            else
+            {
+                if (!context.Map.IsInside(focusGrid))
+                {
+                    return false;
+                }
+
+                affectedEnemies = GetAffectedEnemyTargets(
+                    context,
+                    card,
+                    caster,
+                    focusGrid,
+                    castOrigin);
+            }
+
+            GridCoord sortFocus = anchorOverride ?? (context.Map.IsInside(focusGrid) ? focusGrid : castOrigin);
             primaryTarget = SelectForecastPrimaryEnemy(
                 affectedEnemies,
-                focusGrid,
+                sortFocus,
                 castOrigin);
             if (primaryTarget == null || primaryTarget.Id == caster.Id)
             {
                 return false;
             }
 
-            int rawDamage = PreviewMagicSkillDamage(
-                context,
-                card,
-                caster,
-                primaryTarget,
-                castOrigin);
+            int rawDamage = primaryDamageAtom != null &&
+                            primaryDamageAtom.Kind == CardEffectAtomKind.DealPhysicalDamage
+                ? PreviewSkillDamage(context, primaryDamageAtom, caster, primaryTarget, castOrigin)
+                : PreviewMagicSkillDamage(context, card, caster, primaryTarget, castOrigin);
             int defenderHpDamage = Math.Max(0, rawDamage - primaryTarget.Shield);
             int defenderProjectedHp = Math.Max(0, primaryTarget.CurHP - defenderHpDamage);
             int distance = ManhattanDistance(castOrigin, primaryTarget.CurGrid);
@@ -651,13 +1055,47 @@ namespace FE.Core
             return true;
         }
 
+        private static CardEffectAtom FindPrimaryDamageAtom(CardProfile card)
+        {
+            if (card?.Effects == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < card.Effects.Count; i++)
+            {
+                CardEffectAtomKind kind = card.Effects[i].Kind;
+                if (kind == CardEffectAtomKind.DealPhysicalDamage ||
+                    kind == CardEffectAtomKind.DealMagicalDamage)
+                {
+                    return card.Effects[i];
+                }
+            }
+
+            return null;
+        }
+
+        private static int GetEffectiveMaxRange(BattleContext context, CardProfile card)
+        {
+            if (card == null)
+            {
+                return 0;
+            }
+
+            return context?.Rules != null
+                ? context.Rules.GetEffectiveMaxRange(context, card)
+                : card.MaxRange;
+        }
+
         private static bool IsInSkillRange(
+            BattleContext context,
             CardProfile card,
             GridCoord origin,
             GridCoord target)
         {
             int distance = ManhattanDistance(origin, target);
-            return distance >= card.MinRange && distance <= card.MaxRange;
+            int effectiveMax = GetEffectiveMaxRange(context, card);
+            return distance >= card.MinRange && distance <= effectiveMax;
         }
 
         private static int ManhattanDistance(GridCoord from, GridCoord to)

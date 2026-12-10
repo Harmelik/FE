@@ -6,21 +6,43 @@ namespace FE.Presentation
 {
     /// <summary>
     /// Projects unit health bars & StS-style shield badges into Screen-Space Overlay
-    /// so terrain height never hides or blurs unit HP/shield readability.
+    /// so terrain height never hides or blurs unit HP/shield readability,
+    /// while scaling cleanly with camera zoom and remaining centered under feet on any camera yaw.
     /// </summary>
     public sealed class BattleUnitHudOverlayController : MonoBehaviour
     {
         [SerializeField] private BattleUnitHealthBarView healthBarPrefab;
         [SerializeField] private RectTransform barsContainer;
 
+        [Header("Distance Scaling & Proportions")]
+        [SerializeField, Min(1f)] private float referenceDistance = 12.5f;
+        [SerializeField, Min(0.1f)] private float minBarScale = 0.42f;
+        [SerializeField, Min(0.2f)] private float maxBarScale = 1.05f;
+        [SerializeField, Min(0f)] private float screenFootOffsetY = 14f;
+        [SerializeField] private Vector2 barSize = new Vector2(84f, 11f);
+        [SerializeField, Min(0.1f)] private float referenceOrthoSize = 3.2f;
+
         private Camera battleCamera;
         private readonly List<TrackedEntry> entries = new();
+        private readonly List<int> depthSortOrder = new();
 
         private struct TrackedEntry
         {
             public BattleUnitView UnitView;
             public BattleUnitHealthBarView BarView;
             public RectTransform BarRect;
+            public float ScreenDepth;
+            public bool IsVisible;
+        }
+
+        public static float CalculateScaleForDistance(
+            float distanceToCamera,
+            float refDistance,
+            float minScale,
+            float maxScale)
+        {
+            float ratio = Mathf.Max(1f, refDistance) / Mathf.Max(1f, distanceToCamera);
+            return Mathf.Clamp(ratio, minScale, maxScale);
         }
 
         public void Init(Camera targetCamera)
@@ -48,16 +70,23 @@ namespace FE.Presentation
             bar.name = $"HealthBar_{unit.Id}_{unit.DisplayName}";
             bar.Init(unit.Fac);
 
+            RectTransform barRect = bar.transform as RectTransform;
+            if (barRect != null && barSize.x > 0f && barSize.y > 0f)
+            {
+                barRect.sizeDelta = barSize;
+            }
+
             var entry = new TrackedEntry
             {
                 UnitView = unitView,
                 BarView = bar,
-                BarRect = bar.transform as RectTransform
+                BarRect = barRect
             };
             entries.Add(entry);
+            depthSortOrder.Add(entries.Count - 1);
 
             unitView.BindOverlayHealthBar(bar);
-            UpdateEntryPosition(entry);
+            UpdateEntryPosition(entries.Count - 1);
             return bar;
         }
 
@@ -74,12 +103,15 @@ namespace FE.Presentation
 
             for (int i = 0; i < entries.Count; i++)
             {
-                UpdateEntryPosition(entries[i]);
+                UpdateEntryPosition(i);
             }
+
+            SortDepthOrder();
         }
 
-        private void UpdateEntryPosition(TrackedEntry entry)
+        private void UpdateEntryPosition(int index)
         {
+            TrackedEntry entry = entries[index];
             if (entry.BarView == null)
             {
                 return;
@@ -93,11 +125,13 @@ namespace FE.Presentation
                     entry.BarView.gameObject.SetActive(false);
                 }
 
+                entry.IsVisible = false;
+                entries[index] = entry;
                 return;
             }
 
-            Vector3 screenPos = battleCamera.WorldToScreenPoint(
-                entry.UnitView.HealthBarAnchorWorldPosition);
+            Vector3 anchorWorld = entry.UnitView.HealthBarAnchorWorldPosition;
+            Vector3 screenPos = battleCamera.WorldToScreenPoint(anchorWorld);
             bool visible = screenPos.z > 0f;
 
             if (entry.BarView.gameObject.activeSelf != visible)
@@ -105,10 +139,32 @@ namespace FE.Presentation
                 entry.BarView.gameObject.SetActive(visible);
             }
 
+            entry.IsVisible = visible;
+            entry.ScreenDepth = screenPos.z;
+            entries[index] = entry;
+
             if (!visible || entry.BarRect == null)
             {
                 return;
             }
+
+            float scale;
+            if (battleCamera.orthographic)
+            {
+                float ratio = Mathf.Max(0.2f, referenceOrthoSize) / Mathf.Max(0.2f, battleCamera.orthographicSize);
+                scale = Mathf.Clamp(ratio, minBarScale, maxBarScale);
+            }
+            else
+            {
+                float distance = Vector3.Distance(battleCamera.transform.position, anchorWorld);
+                scale = CalculateScaleForDistance(
+                    distance,
+                    referenceDistance,
+                    minBarScale,
+                    maxBarScale);
+            }
+
+            entry.BarRect.localScale = new Vector3(scale, scale, 1f);
 
             if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
                     barsContainer,
@@ -116,7 +172,29 @@ namespace FE.Presentation
                     null,
                     out Vector2 localPos))
             {
+                localPos.y -= screenFootOffsetY * scale;
                 entry.BarRect.anchoredPosition = localPos;
+            }
+        }
+
+        private void SortDepthOrder()
+        {
+            if (depthSortOrder.Count <= 1)
+            {
+                return;
+            }
+
+            depthSortOrder.Sort((leftIdx, rightIdx) =>
+                entries[rightIdx].ScreenDepth.CompareTo(entries[leftIdx].ScreenDepth));
+
+            for (int siblingIndex = 0; siblingIndex < depthSortOrder.Count; siblingIndex++)
+            {
+                int entryIndex = depthSortOrder[siblingIndex];
+                TrackedEntry entry = entries[entryIndex];
+                if (entry.IsVisible && entry.BarRect != null)
+                {
+                    entry.BarRect.SetSiblingIndex(siblingIndex);
+                }
             }
         }
     }

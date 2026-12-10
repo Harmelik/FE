@@ -25,6 +25,24 @@ namespace FE.Core
                     "The battle has already ended.");
             }
 
+            Faction upcomingFaction =
+                context.Turns.CurrentPhase == BattlePhase.PlayerPhase
+                    ? Faction.Enemy
+                    : Faction.Player;
+
+            var statusEvents = new List<TurnStartStatusEvent>();
+            foreach (BattleUnit unit in context.Units.AllUnits)
+            {
+                if (unit.Fac == upcomingFaction && !unit.IsDead)
+                {
+                    unit.ApplyTurnStartStatusEffects(statusEvents);
+                    if (unit.IsDead)
+                    {
+                        context.Units.RemoveFromBoard(unit);
+                    }
+                }
+            }
+
             BattlePhaseTransitionResult transition =
                 context.Turns.AdvancePhase();
 
@@ -33,24 +51,26 @@ namespace FE.Core
                 context.Cards.OnPlayerPhaseEnded();
             }
 
+            List<GridCoord> revertedGrids = null;
             if (transition.NewPhase == BattlePhase.PlayerPhase)
             {
-                List<GridCoord> revertedGrids =
-                    context.Map.TickTemporaryTerrains();
-                transition = new BattlePhaseTransitionResult(
-                    transition.PreviousPhase,
-                    transition.NewPhase,
-                    transition.PreviousTurnNumber,
-                    transition.NewTurnNumber,
-                    revertedGrids);
+                revertedGrids = context.Map.TickTemporaryTerrains();
 
                 if (context.Energy.Rules.TurnStartEnergy > 0)
                 {
                     context.Energy.Gain(context.Energy.Rules.TurnStartEnergy);
                 }
 
-                context.Cards.OnPlayerPhaseStarted(context.BattleRandom);
+                context.Cards.OnPlayerPhaseStarted(context.BattleRandom, context);
             }
+
+            transition = new BattlePhaseTransitionResult(
+                transition.PreviousPhase,
+                transition.NewPhase,
+                transition.PreviousTurnNumber,
+                transition.NewTurnNumber,
+                revertedGrids,
+                statusEvents);
 
             return BattleCommandResult.Success(transition);
         }

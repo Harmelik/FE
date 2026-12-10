@@ -266,7 +266,8 @@ namespace FE.Core
                 descriptor.ActionType,
                 descriptor.TargetUnitId,
                 descriptor.Destination,
-                result.AttackResult);
+                result.AttackResult,
+                result.ItemUseResult);
         }
 
         private sealed class UnitActionTransaction

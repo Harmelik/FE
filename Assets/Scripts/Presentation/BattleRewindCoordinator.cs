@@ -12,6 +12,7 @@ namespace FE.Presentation
         private readonly BattleSelectionController selectionController;
         private readonly BattleCardInteractionController cardInteractionController;
         private BattleTurnPresentationController turnController;
+        private BattleCameraController cameraController;
 
         public BattleHistoryService History =>
             commandProcessor.History;
@@ -47,9 +48,18 @@ namespace FE.Presentation
             turnController = controller;
         }
 
+        public void BindCameraController(
+            BattleCameraController controller)
+        {
+            cameraController = controller;
+        }
+
         public bool TryRewindToBefore(int historyIndex)
         {
             int safeIndex = ResolveSafePlayerPhaseIndex(historyIndex);
+            GridCoord? focusGrid = safeIndex >= 0
+                ? ResolveRewindFocusGrid(commandProcessor.History.Entries[safeIndex])
+                : null;
             if (safeIndex < 0 ||
                 !commandProcessor.TryRewindToBefore(safeIndex))
             {
@@ -61,7 +71,39 @@ namespace FE.Presentation
             selectionController.RefreshAfterRewind(context);
             cardInteractionController?.RefreshAfterRewind();
             turnController?.RefreshAfterRewind();
+            if (focusGrid.HasValue)
+            {
+                cameraController?.FocusOn(focusGrid.Value, force: true);
+            }
+
             return true;
+        }
+
+        private GridCoord? ResolveRewindFocusGrid(BattleHistoryEntry entry)
+        {
+            if (entry?.BeforeState == null)
+            {
+                return null;
+            }
+
+            if (entry.ActorUnitId.HasValue)
+            {
+                foreach (BattleUnitState unitState in entry.BeforeState.UnitStates)
+                {
+                    if (unitState.UnitId == entry.ActorUnitId.Value &&
+                        context.Map.IsInside(unitState.Grid))
+                    {
+                        return unitState.Grid;
+                    }
+                }
+            }
+
+            if (entry.Destination.HasValue && context.Map.IsInside(entry.Destination.Value))
+            {
+                return entry.Destination.Value;
+            }
+
+            return BattleCameraMapQuery.FindInitialGrid(context, null);
         }
 
         private int ResolveSafePlayerPhaseIndex(int requestedIndex)

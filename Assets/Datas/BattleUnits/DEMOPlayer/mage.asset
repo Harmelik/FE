@@ -16,6 +16,10 @@ MonoBehaviour:
   level: 1
   unitClass: {fileID: 11400000, guid: 5ef78455bd7f4ef680fabea51cc11e4b, type: 2}
   equippedWeapon: {fileID: 11400000, guid: 676f7fe060f74695a39504664497412f, type: 2}
+  additionalWeapons:
+  - {fileID: 11400000, guid: 74a6a8d69205453ba9da2343072e098b, type: 2}
+  startingConsumables:
+  - {fileID: 11400000, guid: dbd67e87a5794073bb80eb2198d3b9be, type: 2}
   maxHP: 20
   pAtk: 4
   phyDef: 3

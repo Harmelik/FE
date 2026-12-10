@@ -17,6 +17,150 @@ namespace FE.Core
         Wall
     }
 
+    public enum TileOverlayType
+    {
+        None,
+        EmpowermentArray,
+        Mist,
+        Trap,
+        Burning
+    }
+
+    /// <summary>
+    /// Immutable tactical overlay rules layered on top of base terrain.
+    /// </summary>
+    public sealed class TileOverlayProfile
+    {
+        public TileOverlayType Type { get; }
+        public string DisplayName { get; }
+        public int PAtkBonus { get; }
+        public int MAtkBonus { get; }
+        public int PhyDefBonus { get; }
+        public int MagicDefBonus { get; }
+        public int PhysicalAvoidBonus { get; }
+        public int MagicalAvoidBonus { get; }
+        public bool IsHiddenToOpponents { get; }
+
+        public TileOverlayProfile(
+            TileOverlayType type,
+            string displayName,
+            int pAtkBonus = 0,
+            int mAtkBonus = 0,
+            int phyDefBonus = 0,
+            int magicDefBonus = 0,
+            int physicalAvoidBonus = 0,
+            int magicalAvoidBonus = 0,
+            bool isHiddenToOpponents = false)
+        {
+            if (string.IsNullOrWhiteSpace(displayName))
+            {
+                throw new ArgumentException(
+                    "Tile overlay display name cannot be empty.",
+                    nameof(displayName));
+            }
+
+            Type = type;
+            DisplayName = displayName;
+            PAtkBonus = pAtkBonus;
+            MAtkBonus = mAtkBonus;
+            PhyDefBonus = phyDefBonus;
+            MagicDefBonus = magicDefBonus;
+            PhysicalAvoidBonus = physicalAvoidBonus;
+            MagicalAvoidBonus = magicalAvoidBonus;
+            IsHiddenToOpponents = isHiddenToOpponents;
+        }
+    }
+
+    public readonly struct TileOverlayInstance
+    {
+        public GridCoord Grid { get; }
+        public TileOverlayType Type { get; }
+        public Faction OwnerFaction { get; }
+        /// <summary>
+        /// Duration in player turns; values &lt;= 0 indicate permanent overlays.
+        /// </summary>
+        public int RemainingTurns { get; }
+        public int Power { get; }
+        public int SecondaryPower { get; }
+        public bool IsPermanent => RemainingTurns <= 0;
+
+        public TileOverlayInstance(
+            GridCoord grid,
+            TileOverlayType type,
+            Faction ownerFaction = Faction.Player,
+            int remainingTurns = 1,
+            int power = 0,
+            int secondaryPower = 0)
+        {
+            Grid = grid;
+            Type = type;
+            OwnerFaction = ownerFaction;
+            RemainingTurns = remainingTurns;
+            Power = power;
+            SecondaryPower = secondaryPower;
+        }
+
+        public TileOverlayInstance WithRemainingTurns(int nextRemainingTurns)
+        {
+            return new TileOverlayInstance(
+                Grid,
+                Type,
+                OwnerFaction,
+                nextRemainingTurns,
+                Power,
+                SecondaryPower);
+        }
+    }
+
+    public static class TileOverlayCatalog
+    {
+        private static readonly TileOverlayProfile None =
+            new TileOverlayProfile(TileOverlayType.None, "无");
+
+        private static readonly TileOverlayProfile EmpowermentArray =
+            new TileOverlayProfile(
+                TileOverlayType.EmpowermentArray,
+                "强化阵",
+                pAtkBonus: 3,
+                mAtkBonus: 3,
+                physicalAvoidBonus: 20,
+                magicalAvoidBonus: 20);
+
+        private static readonly TileOverlayProfile Mist =
+            new TileOverlayProfile(
+                TileOverlayType.Mist,
+                "迷雾",
+                physicalAvoidBonus: 30,
+                magicalAvoidBonus: 0);
+
+        private static readonly TileOverlayProfile Trap =
+            new TileOverlayProfile(
+                TileOverlayType.Trap,
+                "陷阱",
+                isHiddenToOpponents: true);
+
+        private static readonly TileOverlayProfile Burning =
+            new TileOverlayProfile(
+                TileOverlayType.Burning,
+                "燃烧");
+
+        public static TileOverlayProfile Get(TileOverlayType type)
+        {
+            return type switch
+            {
+                TileOverlayType.None => None,
+                TileOverlayType.EmpowermentArray => EmpowermentArray,
+                TileOverlayType.Mist => Mist,
+                TileOverlayType.Trap => Trap,
+                TileOverlayType.Burning => Burning,
+                _ => throw new ArgumentOutOfRangeException(
+                    nameof(type),
+                    type,
+                    "Unknown tile overlay type.")
+            };
+        }
+    }
+
     /// <summary>
     /// Immutable terrain rules used by movement and combat queries.
     /// </summary>
@@ -31,7 +175,9 @@ namespace FE.Core
         public int MAtkBonus { get; }
         public int PhyDefBonus { get; }
         public int MagicDefBonus { get; }
-        public int AvoidBonus { get; }
+        public int PhysicalAvoidBonus { get; }
+        public int MagicalAvoidBonus { get; }
+        public int AvoidBonus => PhysicalAvoidBonus;
 
         public TerrainProfile(
             TerrainType type,
@@ -43,7 +189,8 @@ namespace FE.Core
             int mAtkBonus = 0,
             int phyDefBonus = 0,
             int magicDefBonus = 0,
-            int avoidBonus = 0)
+            int avoidBonus = 0,
+            int? magicalAvoidBonus = null)
         {
             if (string.IsNullOrWhiteSpace(displayName))
             {
@@ -60,11 +207,13 @@ namespace FE.Core
                     "Terrain movement cost must be greater than zero.");
             }
 
+            int resolvedMagicAvoid = magicalAvoidBonus ?? avoidBonus;
             if (pAtkBonus < 0 ||
                 mAtkBonus < 0 ||
                 phyDefBonus < 0 ||
                 magicDefBonus < 0 ||
-                avoidBonus < 0)
+                avoidBonus < 0 ||
+                resolvedMagicAvoid < 0)
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(pAtkBonus),
@@ -80,7 +229,8 @@ namespace FE.Core
             MAtkBonus = mAtkBonus;
             PhyDefBonus = phyDefBonus;
             MagicDefBonus = magicDefBonus;
-            AvoidBonus = avoidBonus;
+            PhysicalAvoidBonus = avoidBonus;
+            MagicalAvoidBonus = resolvedMagicAvoid;
         }
 
         public bool CanEnter(MovementType movementType)
@@ -102,6 +252,60 @@ namespace FE.Core
             return damageType == DamageType.Magical
                 ? MagicDefBonus
                 : PhyDefBonus;
+        }
+
+        public int GetAvoidBonus(DamageType damageType)
+        {
+            return damageType == DamageType.Magical
+                ? MagicalAvoidBonus
+                : PhysicalAvoidBonus;
+        }
+
+        public static TerrainProfile CombineWithOverlay(
+            TerrainProfile baseTerrain,
+            TileOverlayProfile overlay)
+        {
+            if (baseTerrain == null)
+            {
+                throw new ArgumentNullException(nameof(baseTerrain));
+            }
+
+            if (overlay == null || overlay.Type == TileOverlayType.None)
+            {
+                return baseTerrain;
+            }
+
+            TerrainType effectiveType =
+                overlay.Type == TileOverlayType.EmpowermentArray
+                    ? TerrainType.EmpowermentArray
+                    : baseTerrain.Type;
+
+            string combinedName;
+            if (overlay.IsHiddenToOpponents)
+            {
+                combinedName = baseTerrain.DisplayName;
+            }
+            else if (baseTerrain.Type == TerrainType.Plain)
+            {
+                combinedName = overlay.DisplayName;
+            }
+            else
+            {
+                combinedName = $"{baseTerrain.DisplayName} · {overlay.DisplayName}";
+            }
+
+            return new TerrainProfile(
+                effectiveType,
+                combinedName,
+                baseTerrain.MovementCost,
+                baseTerrain.WalkableByFoot,
+                baseTerrain.WalkableByFlying,
+                baseTerrain.PAtkBonus + overlay.PAtkBonus,
+                baseTerrain.MAtkBonus + overlay.MAtkBonus,
+                baseTerrain.PhyDefBonus + overlay.PhyDefBonus,
+                baseTerrain.MagicDefBonus + overlay.MagicDefBonus,
+                baseTerrain.PhysicalAvoidBonus + overlay.PhysicalAvoidBonus,
+                baseTerrain.MagicalAvoidBonus + overlay.MagicalAvoidBonus);
         }
     }
 

@@ -10,17 +10,20 @@ namespace FE.Core
         public UnitId? TargetUnitId { get; }
         public GridCoord? Destination { get; }
         public CombatAttackResult? AttackResult { get; }
+        public UseConsumableResult? ItemUseResult { get; }
 
         public BattleHistoryStep(
             BattleHistoryActionType actionType,
             UnitId? targetUnitId,
             GridCoord? destination,
-            CombatAttackResult? attackResult)
+            CombatAttackResult? attackResult,
+            UseConsumableResult? itemUseResult = null)
         {
             ActionType = actionType;
             TargetUnitId = targetUnitId;
             Destination = destination;
             AttackResult = attackResult;
+            ItemUseResult = itemUseResult;
         }
     }
 
@@ -59,6 +62,10 @@ namespace FE.Core
         public CombatAttackResult? AttackResult =>
             steps.Length > 0
                 ? steps[steps.Length - 1].AttackResult
+                : null;
+        public UseConsumableResult? ItemUseResult =>
+            steps.Length > 0
+                ? steps[steps.Length - 1].ItemUseResult
                 : null;
 
         internal BattleHistoryEntry(
