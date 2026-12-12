@@ -124,6 +124,8 @@ namespace FE.Presentation
                     "Both sides defeated",
                 BattleOutcomeReason.BossDefeated =>
                     "Enemy commander defeated",
+                BattleOutcomeReason.CommanderDefeated =>
+                    "我方指挥官阵亡",
                 _ => string.Empty
             };
         }

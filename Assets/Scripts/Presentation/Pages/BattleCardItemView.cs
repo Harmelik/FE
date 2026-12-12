@@ -53,6 +53,8 @@ namespace FE.Presentation
         private bool isHovered;
         private bool isSelected;
         private bool isDragging;
+        private bool isHiddenForFlight;
+        private bool isFlightProxy;
         private Vector2 basePosition;
         private float baseRotationZ;
         private int baseSiblingIndex;
@@ -62,6 +64,8 @@ namespace FE.Presentation
 
         public CardInstance BoundCard => boundCard;
         public bool IsPlayable => isPlayable;
+        public Vector2 BaseAnchoredPosition => basePosition;
+        public float BaseRotationZ => baseRotationZ;
 
         public event Action<BattleCardItemView> HoverEntered;
         public event Action<BattleCardItemView> HoverExited;
@@ -76,7 +80,11 @@ namespace FE.Presentation
             canvasGroup ??= GetComponent<CanvasGroup>();
         }
 
-        public void Bind(CardInstance card, Sprite icon, bool playable)
+        public void Bind(
+            CardInstance card,
+            Sprite icon,
+            bool playable,
+            int? effectiveCost = null)
         {
             boundCard = card;
             isPlayable = playable;
@@ -88,11 +96,15 @@ namespace FE.Presentation
 
             CardProfile profile = card.Profile;
             bool isUnitSkill = profile.CastMode == CardCastMode.UnitSkill;
-            Color accent = isUnitSkill ? unitSkillAccentColor : tacticAccentColor;
+            Color accent = ResolveCardAccent(profile, tacticAccentColor, unitSkillAccentColor);
+            int displayCost = effectiveCost ?? profile.EnergyCost;
 
             if (costText != null)
             {
-                costText.text = profile.EnergyCost.ToString();
+                costText.text = displayCost.ToString();
+                costText.color = displayCost < profile.EnergyCost
+                    ? new Color(0.42f, 1f, 0.56f, 1f)
+                    : Color.white;
             }
 
             if (titleText != null)
@@ -102,7 +114,7 @@ namespace FE.Presentation
 
             if (typeTagText != null)
             {
-                typeTagText.text = isUnitSkill ? "单位技" : "战术";
+                typeTagText.text = ResolveTypeTag(profile);
                 typeTagText.color = accent;
             }
 
@@ -127,9 +139,7 @@ namespace FE.Presentation
 
             if (costBadgeImage != null)
             {
-                costBadgeImage.color = isUnitSkill
-                    ? new Color(1f, 0.9f, 0.68f, 1f)
-                    : Color.white;
+                costBadgeImage.color = Color.Lerp(Color.white, accent, 0.35f);
             }
 
             if (iconImage != null)
@@ -138,12 +148,107 @@ namespace FE.Presentation
                 iconImage.enabled = icon != null;
             }
 
-            if (canvasGroup != null)
+            ApplyCanvasVisibility();
+            RefreshFrameColor();
+        }
+
+        public void SetFlightHidden(bool hidden)
+        {
+            isHiddenForFlight = hidden;
+            ApplyCanvasVisibility();
+        }
+
+        public void ConfigureAsFlightProxy()
+        {
+            isFlightProxy = true;
+            isHiddenForFlight = false;
+            rootRect ??= transform as RectTransform;
+            canvasGroup ??= GetComponent<CanvasGroup>();
+            if (canvasGroup == null)
             {
-                canvasGroup.alpha = playable ? 1f : 0.48f;
+                canvasGroup = gameObject.AddComponent<CanvasGroup>();
             }
 
-            RefreshFrameColor();
+            canvasGroup.interactable = false;
+            canvasGroup.blocksRaycasts = false;
+            canvasGroup.alpha = 1f;
+
+            Graphic[] graphics = GetComponentsInChildren<Graphic>(true);
+            for (int i = 0; i < graphics.Length; i++)
+            {
+                graphics[i].raycastTarget = false;
+            }
+        }
+
+        public void ResetProxyVisual()
+        {
+            KillPoseTweens();
+            isHovered = false;
+            isSelected = false;
+            isDragging = false;
+            isHiddenForFlight = false;
+            if (canvasGroup != null)
+            {
+                canvasGroup.alpha = 1f;
+                canvasGroup.blocksRaycasts = false;
+            }
+        }
+
+        public CanvasGroup ProxyCanvasGroup => canvasGroup;
+
+        private void ApplyCanvasVisibility()
+        {
+            if (canvasGroup == null)
+            {
+                return;
+            }
+
+            if (isHiddenForFlight)
+            {
+                canvasGroup.alpha = 0f;
+                canvasGroup.blocksRaycasts = false;
+                return;
+            }
+
+            canvasGroup.alpha = isPlayable ? 1f : 0.48f;
+            canvasGroup.blocksRaycasts = !isFlightProxy;
+        }
+
+        private static string ResolveTypeTag(CardProfile profile)
+        {
+            if (profile.Role == CardRole.Weakness)
+            {
+                return "弱点";
+            }
+
+            string baseTag = profile.CastMode == CardCastMode.UnitSkill ? "单位技" : "战术";
+            return profile.Role == CardRole.Signature ? $"专属·{baseTag}" : baseTag;
+        }
+
+        private static Color ResolveCardAccent(
+            CardProfile profile,
+            Color defaultTactic,
+            Color defaultUnitSkill)
+        {
+            if (profile == null)
+            {
+                return defaultTactic;
+            }
+
+            if (profile.Role == CardRole.Weakness)
+            {
+                return new Color(0.85f, 0.29f, 0.42f, 1f);
+            }
+
+            return profile.Color switch
+            {
+                CardColor.Red => new Color(0.90f, 0.33f, 0.28f, 1f),
+                CardColor.Blue => new Color(0.30f, 0.62f, 0.92f, 1f),
+                CardColor.Green => new Color(0.28f, 0.80f, 0.48f, 1f),
+                CardColor.Purple => new Color(0.69f, 0.42f, 0.96f, 1f),
+                CardColor.Yellow => new Color(0.95f, 0.75f, 0.26f, 1f),
+                _ => profile.CastMode == CardCastMode.UnitSkill ? defaultUnitSkill : defaultTactic
+            };
         }
 
         public void SetFanPose(
@@ -228,10 +333,10 @@ namespace FE.Presentation
 
         public Color GetAccentColor()
         {
-            return boundCard != null &&
-                   boundCard.Profile.CastMode == CardCastMode.UnitSkill
-                ? unitSkillAccentColor
-                : tacticAccentColor;
+            return ResolveCardAccent(
+                boundCard?.Profile,
+                tacticAccentColor,
+                unitSkillAccentColor);
         }
 
         public void OnPointerEnter(PointerEventData eventData)
@@ -313,7 +418,12 @@ namespace FE.Presentation
         {
             if (frameImage != null)
             {
-                frameImage.color = isSelected ? selectedFrameColor : normalFrameColor;
+                Color accent = ResolveCardAccent(
+                    boundCard?.Profile,
+                    tacticAccentColor,
+                    unitSkillAccentColor);
+                Color tintedNormal = Color.Lerp(normalFrameColor, accent, 0.24f);
+                frameImage.color = isSelected ? selectedFrameColor : tintedNormal;
             }
         }
 

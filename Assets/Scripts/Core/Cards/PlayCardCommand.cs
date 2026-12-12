@@ -147,6 +147,8 @@ namespace FE.Core
                 Target,
                 effectiveCost);
 
+            context.Cards.RecordCardPlayed(card.Profile);
+
             return BattleCommandResult.Success(playResult);
         }
     }

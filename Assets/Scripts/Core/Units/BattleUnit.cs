@@ -129,6 +129,7 @@ namespace FE.Core
         public GridCoord CurGrid { get; private set; }
         public bool HasActed { get; private set; }
         public bool IsBoss { get; }
+        public bool IsCommander { get; }
         public bool CanAct => !HasActed && CurHP > 0;
         public bool IsDead => CurHP <= 0;
 
@@ -142,7 +143,8 @@ namespace FE.Core
             UnitStats stats,
             GridCoord curGrid,
             bool isBoss = false,
-            IReadOnlyList<InventoryItemEntry> initialInventory = null)
+            IReadOnlyList<InventoryItemEntry> initialInventory = null,
+            bool isCommander = false)
         {
             if (string.IsNullOrWhiteSpace(displayName))
             {
@@ -187,6 +189,7 @@ namespace FE.Core
             CurGrid = curGrid;
             HasActed = false;
             IsBoss = isBoss;
+            IsCommander = isCommander && fac == Faction.Player;
 
             statusesView = new ReadOnlyCollection<UnitStatusInstance>(statuses);
             inventoryView = new ReadOnlyCollection<InventoryItemEntry>(inventory);
@@ -203,7 +206,8 @@ namespace FE.Core
             string displayName,
             UnitStats stats,
             GridCoord curGrid,
-            bool isBoss = false)
+            bool isBoss = false,
+            bool isCommander = false)
             : this(
                 id,
                 fac,
@@ -224,7 +228,9 @@ namespace FE.Core
                     stats.MaxAttackRange),
                 stats,
                 curGrid,
-                isBoss)
+                isBoss,
+                null,
+                isCommander)
         {
         }
 

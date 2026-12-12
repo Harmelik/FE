@@ -11,6 +11,7 @@ namespace FE.Core
         public int NewTurnNumber { get; }
         public IReadOnlyList<GridCoord> RevertedTerrainGrids { get; }
         public IReadOnlyList<TurnStartStatusEvent> TurnStartStatusEvents { get; }
+        public IReadOnlyList<CardDrawTriggerEvent> DrawTriggerEvents { get; }
 
         public BattlePhaseTransitionResult(
             BattlePhase previousPhase,
@@ -18,7 +19,8 @@ namespace FE.Core
             int previousTurnNumber,
             int newTurnNumber,
             IReadOnlyList<GridCoord> revertedTerrainGrids = null,
-            IReadOnlyList<TurnStartStatusEvent> turnStartStatusEvents = null)
+            IReadOnlyList<TurnStartStatusEvent> turnStartStatusEvents = null,
+            IReadOnlyList<CardDrawTriggerEvent> drawTriggerEvents = null)
         {
             if (previousPhase == BattlePhase.BattleEnded)
             {
@@ -39,6 +41,7 @@ namespace FE.Core
             NewTurnNumber = newTurnNumber;
             RevertedTerrainGrids = revertedTerrainGrids ?? Array.Empty<GridCoord>();
             TurnStartStatusEvents = turnStartStatusEvents ?? Array.Empty<TurnStartStatusEvent>();
+            DrawTriggerEvents = drawTriggerEvents ?? Array.Empty<CardDrawTriggerEvent>();
         }
     }
 }

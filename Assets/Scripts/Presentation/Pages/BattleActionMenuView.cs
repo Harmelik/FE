@@ -326,7 +326,7 @@ namespace FE.Presentation
                 skillButton.GetComponentInChildren<TMP_Text>(true);
             if (skillButtonLabel != null)
             {
-                skillButtonLabel.color = new Color(1f, 0.84f, 0.34f, 1f);
+                skillButtonLabel.color = new Color(0.66f, 0.36f, 0.04f, 1f);
             }
         }
 
@@ -368,7 +368,7 @@ namespace FE.Presentation
                 itemButton.GetComponentInChildren<TMP_Text>(true);
             if (itemButtonLabel != null)
             {
-                itemButtonLabel.color = new Color(0.95f, 0.91f, 0.78f, 1f);
+                itemButtonLabel.color = new Color(0.14f, 0.42f, 0.30f, 1f);
                 itemButtonLabel.text = "物品";
             }
         }

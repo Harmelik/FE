@@ -15,11 +15,17 @@ namespace FE.Core
 
             int playersAlive = 0;
             int enemiesAlive = 0;
+            bool commanderDefeated = false;
 
             foreach (BattleUnit unit in context.Units.AllUnits)
             {
                 if (unit.IsDead)
                 {
+                    if (unit.Fac == Faction.Player && unit.IsCommander)
+                    {
+                        commanderDefeated = true;
+                    }
+
                     continue;
                 }
 
@@ -31,6 +37,14 @@ namespace FE.Core
                 {
                     enemiesAlive++;
                 }
+            }
+
+            if (commanderDefeated)
+            {
+                result = new BattleOutcomeResult(
+                    BattleOutcomeType.PlayerDefeat,
+                    BattleOutcomeReason.CommanderDefeated);
+                return true;
             }
 
             if (playersAlive == 0 && enemiesAlive == 0)

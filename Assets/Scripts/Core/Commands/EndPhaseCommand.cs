@@ -52,6 +52,7 @@ namespace FE.Core
             }
 
             List<GridCoord> revertedGrids = null;
+            var drawEvents = new List<CardDrawTriggerEvent>();
             if (transition.NewPhase == BattlePhase.PlayerPhase)
             {
                 revertedGrids = context.Map.TickTemporaryTerrains();
@@ -61,7 +62,7 @@ namespace FE.Core
                     context.Energy.Gain(context.Energy.Rules.TurnStartEnergy);
                 }
 
-                context.Cards.OnPlayerPhaseStarted(context.BattleRandom, context);
+                context.Cards.OnPlayerPhaseStarted(context.BattleRandom, context, drawEvents);
             }
 
             transition = new BattlePhaseTransitionResult(
@@ -70,7 +71,8 @@ namespace FE.Core
                 transition.PreviousTurnNumber,
                 transition.NewTurnNumber,
                 revertedGrids,
-                statusEvents);
+                statusEvents,
+                drawEvents);
 
             return BattleCommandResult.Success(transition);
         }

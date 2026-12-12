@@ -88,6 +88,7 @@ namespace FE.Core
         public int NextInstanceId { get; }
         public bool IsInitialized { get; }
         public bool MoraleEarnedThisTurn { get; }
+        public int PurpleUnitSkillsPlayedThisTurn { get; }
 
         internal BattleCardSnapshot(
             CardInstance[] drawPile,
@@ -96,7 +97,8 @@ namespace FE.Core
             int nextInstanceId,
             bool isInitialized,
             CardInstance[] exhaustPile = null,
-            bool moraleEarnedThisTurn = false)
+            bool moraleEarnedThisTurn = false,
+            int purpleUnitSkillsPlayedThisTurn = 0)
         {
             this.drawPile = drawPile ??
                 throw new ArgumentNullException(nameof(drawPile));
@@ -108,11 +110,56 @@ namespace FE.Core
             NextInstanceId = nextInstanceId;
             IsInitialized = isInitialized;
             MoraleEarnedThisTurn = moraleEarnedThisTurn;
+            PurpleUnitSkillsPlayedThisTurn = purpleUnitSkillsPlayedThisTurn;
             DrawPile = Array.AsReadOnly(this.drawPile);
             Hand = Array.AsReadOnly(this.hand);
             DiscardPile = Array.AsReadOnly(this.discardPile);
             ExhaustPile = Array.AsReadOnly(this.exhaustPile);
         }
+    }
+
+    public enum CardFlowEventKind
+    {
+        Shuffled,
+        DrawnToHand,
+        RevealedOnDraw,
+        PlayedToDiscard,
+        PlayedToExhaust
+    }
+
+    public readonly struct CardFlowEvent
+    {
+        public CardFlowEventKind Kind { get; }
+        public CardInstance Card { get; }
+        public int Count { get; }
+        public bool Exhausted { get; }
+
+        private CardFlowEvent(
+            CardFlowEventKind kind,
+            CardInstance card,
+            int count,
+            bool exhausted)
+        {
+            Kind = kind;
+            Card = card;
+            Count = count;
+            Exhausted = exhausted;
+        }
+
+        public static CardFlowEvent Shuffled(int count) =>
+            new CardFlowEvent(CardFlowEventKind.Shuffled, null, count, false);
+
+        public static CardFlowEvent DrawnToHand(CardInstance card) =>
+            new CardFlowEvent(CardFlowEventKind.DrawnToHand, card, 1, false);
+
+        public static CardFlowEvent RevealedOnDraw(CardInstance card, bool exhausted) =>
+            new CardFlowEvent(CardFlowEventKind.RevealedOnDraw, card, 1, exhausted);
+
+        public static CardFlowEvent PlayedToDiscard(CardInstance card) =>
+            new CardFlowEvent(CardFlowEventKind.PlayedToDiscard, card, 1, false);
+
+        public static CardFlowEvent PlayedToExhaust(CardInstance card) =>
+            new CardFlowEvent(CardFlowEventKind.PlayedToExhaust, card, 1, true);
     }
 
     /// <summary>
@@ -124,10 +171,14 @@ namespace FE.Core
         private readonly List<CardInstance> hand = new();
         private readonly List<CardInstance> discardPile = new();
         private readonly List<CardInstance> exhaustPile = new();
+        private readonly List<CardDrawTriggerEvent> openingDrawTriggerEvents = new();
+        private readonly List<CardFlowEvent> pendingFlowEvents = new();
         private readonly ReadOnlyCollection<CardInstance> drawPileView;
         private readonly ReadOnlyCollection<CardInstance> handView;
         private readonly ReadOnlyCollection<CardInstance> discardPileView;
         private readonly ReadOnlyCollection<CardInstance> exhaustPileView;
+        private readonly ReadOnlyCollection<CardDrawTriggerEvent> openingDrawTriggerEventsView;
+        private readonly ReadOnlyCollection<CardFlowEvent> pendingFlowEventsView;
         private int nextInstanceId = 1;
 
         public BattleCardRules Rules { get; }
@@ -135,8 +186,11 @@ namespace FE.Core
         public IReadOnlyList<CardInstance> Hand => handView;
         public IReadOnlyList<CardInstance> DiscardPile => discardPileView;
         public IReadOnlyList<CardInstance> ExhaustPile => exhaustPileView;
+        public IReadOnlyList<CardDrawTriggerEvent> OpeningDrawTriggerEvents => openingDrawTriggerEventsView;
+        public IReadOnlyList<CardFlowEvent> PendingFlowEvents => pendingFlowEventsView;
         public bool IsInitialized { get; private set; }
         public bool MoraleEarnedThisTurn { get; private set; }
+        public int PurpleUnitSkillsPlayedThisTurn { get; private set; }
         public bool HasDeck =>
             drawPile.Count > 0 || hand.Count > 0 || discardPile.Count > 0 || exhaustPile.Count > 0;
 
@@ -149,6 +203,8 @@ namespace FE.Core
             handView = new ReadOnlyCollection<CardInstance>(hand);
             discardPileView = new ReadOnlyCollection<CardInstance>(discardPile);
             exhaustPileView = new ReadOnlyCollection<CardInstance>(exhaustPile);
+            openingDrawTriggerEventsView = new ReadOnlyCollection<CardDrawTriggerEvent>(openingDrawTriggerEvents);
+            pendingFlowEventsView = new ReadOnlyCollection<CardFlowEvent>(pendingFlowEvents);
 
             if (initialDeck == null)
             {
@@ -197,12 +253,31 @@ namespace FE.Core
             }
 
             Shuffle(drawPile, random);
-            Draw(Rules.OpeningHandSize, random, context, triggerEvents);
+            openingDrawTriggerEvents.Clear();
+            IList<CardDrawTriggerEvent> targetEvents = triggerEvents ?? openingDrawTriggerEvents;
+            Draw(Rules.OpeningHandSize, random, context, targetEvents);
+        }
+
+        public List<CardFlowEvent> DrainFlowEvents()
+        {
+            var drained = new List<CardFlowEvent>(pendingFlowEvents);
+            pendingFlowEvents.Clear();
+            return drained;
         }
 
         public void NotifyMoraleEarned()
         {
             MoraleEarnedThisTurn = true;
+        }
+
+        internal void RecordCardPlayed(CardProfile profile)
+        {
+            if (profile != null &&
+                profile.Color == CardColor.Purple &&
+                profile.CastMode == CardCastMode.UnitSkill)
+            {
+                PurpleUnitSkillsPlayedThisTurn++;
+            }
         }
 
         public int Draw(int count, IBattleRandom random)
@@ -249,6 +324,7 @@ namespace FE.Core
                     drawPile.AddRange(discardPile);
                     discardPile.Clear();
                     Shuffle(drawPile, random);
+                    pendingFlowEvents.Add(CardFlowEvent.Shuffled(drawPile.Count));
                 }
 
                 CardInstance nextCard = drawPile[0];
@@ -256,9 +332,21 @@ namespace FE.Core
                 hand.Add(nextCard);
                 drawn++;
 
-                if (context?.Rules != null)
+                if (nextCard.Profile.TriggerOnDraw && context?.Rules != null)
                 {
                     context.Rules.ProcessDrawnCard(context, nextCard, triggerEvents);
+                    pendingFlowEvents.Add(
+                        CardFlowEvent.RevealedOnDraw(
+                            nextCard,
+                            nextCard.Profile.ExhaustsOnPlay));
+                }
+                else
+                {
+                    pendingFlowEvents.Add(CardFlowEvent.DrawnToHand(nextCard));
+                    if (context?.Rules != null)
+                    {
+                        context.Rules.ProcessDrawnCard(context, nextCard, triggerEvents);
+                    }
                 }
             }
 
@@ -298,7 +386,8 @@ namespace FE.Core
 
         internal bool MoveFromHandToDiscard(
             CardInstanceId instanceId,
-            out CardInstance card)
+            out CardInstance card,
+            bool recordFlowEvent = true)
         {
             for (int i = 0; i < hand.Count; i++)
             {
@@ -307,6 +396,11 @@ namespace FE.Core
                     card = hand[i];
                     hand.RemoveAt(i);
                     discardPile.Add(card);
+                    if (recordFlowEvent)
+                    {
+                        pendingFlowEvents.Add(CardFlowEvent.PlayedToDiscard(card));
+                    }
+
                     return true;
                 }
             }
@@ -317,7 +411,8 @@ namespace FE.Core
 
         internal bool MoveFromHandToExhaust(
             CardInstanceId instanceId,
-            out CardInstance card)
+            out CardInstance card,
+            bool recordFlowEvent = true)
         {
             for (int i = 0; i < hand.Count; i++)
             {
@@ -326,6 +421,11 @@ namespace FE.Core
                     card = hand[i];
                     hand.RemoveAt(i);
                     exhaustPile.Add(card);
+                    if (recordFlowEvent)
+                    {
+                        pendingFlowEvents.Add(CardFlowEvent.PlayedToExhaust(card));
+                    }
+
                     return true;
                 }
             }
@@ -342,12 +442,14 @@ namespace FE.Core
             if (!HasDeck)
             {
                 MoraleEarnedThisTurn = false;
+                PurpleUnitSkillsPlayedThisTurn = 0;
                 return 0;
             }
 
             int totalDraw = Rules.TurnStartDrawCount +
                             (MoraleEarnedThisTurn ? Rules.MoraleBonusDrawCount : 0);
             MoraleEarnedThisTurn = false;
+            PurpleUnitSkillsPlayedThisTurn = 0;
             return Draw(totalDraw, random, context, triggerEvents);
         }
 
@@ -371,7 +473,8 @@ namespace FE.Core
                 nextInstanceId,
                 IsInitialized,
                 exhaustPile.ToArray(),
-                MoraleEarnedThisTurn);
+                MoraleEarnedThisTurn,
+                PurpleUnitSkillsPlayedThisTurn);
         }
 
         internal void RestoreState(BattleCardSnapshot snapshot)
@@ -392,6 +495,9 @@ namespace FE.Core
             nextInstanceId = snapshot.NextInstanceId;
             IsInitialized = snapshot.IsInitialized;
             MoraleEarnedThisTurn = snapshot.MoraleEarnedThisTurn;
+            PurpleUnitSkillsPlayedThisTurn = snapshot.PurpleUnitSkillsPlayedThisTurn;
+            pendingFlowEvents.Clear();
+            openingDrawTriggerEvents.Clear();
         }
 
         private static void Shuffle(List<CardInstance> cards, IBattleRandom random)

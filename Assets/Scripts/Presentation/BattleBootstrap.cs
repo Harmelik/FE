@@ -12,6 +12,8 @@ namespace FE.Presentation
     public class BattleBootstrap : MonoBehaviour
     {
         [SerializeField] private BattleEncounterConfig encounterConfig;
+        [Header("Stage F Commander Test Preset")]
+        [SerializeField] private BattleCommanderPreset commanderPreset = BattleCommanderPreset.DefaultEncounterDeck;
         [SerializeField] private GridMapView gridMap;
         [SerializeField, Min(0.1f)] private float cellSize = 1f;
         [SerializeField] private GridPointerController gridPointerController;
@@ -55,7 +57,8 @@ namespace FE.Presentation
             battleSelectionController = new BattleSelectionController();
             BattleContext context = factory.CreateContext(
                 encounterConfig,
-                battleRandomSeed);
+                battleRandomSeed,
+                commanderPreset);
             BattleCommandProcessor commandProcessor =
                 new BattleCommandProcessor(context);
             BindObjectiveHud(context, commandProcessor);
@@ -225,6 +228,9 @@ namespace FE.Presentation
                 battleInputRouter,
                 cardId => cardIcons.TryGetValue(cardId, out Sprite icon) ? icon : null);
             battleSelectionController.BindCardInteractionController(
+                battleCardInteractionController);
+            battleTurnPresentationController.BindPresentationHooks(
+                battleCombatPresentationController,
                 battleCardInteractionController);
             battleHistoryPanelController ??=
                 FindObjectOfType<BattleHistoryPanelController>();

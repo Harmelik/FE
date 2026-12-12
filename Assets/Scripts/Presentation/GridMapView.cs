@@ -31,6 +31,11 @@ namespace FE.Presentation
         private Dictionary<GridCoord, HashSet<UnitId>> inHoverMovementGrids = new();
         private Dictionary<GridCoord, HashSet<UnitId>> inHoverAttackGrids = new();
         private readonly Dictionary<GridCoord, Color> cardHighlightGrids = new();
+        private readonly Dictionary<GridCoord, GameObject> overlayVisuals = new();
+        private Material mistOverlayMaterial;
+        private Material trapOverlayMaterial;
+        private Material empowerOverlayMaterial;
+        private Material burnOverlayMaterial;
 
         public event Action<BattleMap> MapVisualsRefreshed;
 
@@ -54,8 +59,7 @@ namespace FE.Presentation
                 for (var j = 0; j < map.Height; j++)
                 {
                     GridCoord grid = new GridCoord(i, j);
-                    TerrainType terrainType =
-                        map.GetTerrainType(grid);
+                    TerrainType terrainType = ResolveTilePrefabType(map, grid);
                     GridTileView tilePrefab =
                         terrainTileCatalog.GetPrefab(terrainType);
                     GridTileView tile =
@@ -65,6 +69,7 @@ namespace FE.Presentation
                     tile.transform.position =
                         gg.GetCellCenter(grid);
                     tileObjects[i, j] = tile;
+                    RefreshOverlayVisual(map, grid);
                 }
             }
 
@@ -109,15 +114,204 @@ namespace FE.Presentation
                 Destroy(existingTile.gameObject);
             }
 
-            TerrainType terrainType = map.GetTerrainType(grid);
+            TerrainType terrainType = ResolveTilePrefabType(map, grid);
             GridTileView tilePrefab = terrainTileCatalog.GetPrefab(terrainType);
             GridTileView tile = Instantiate(tilePrefab, transform);
             tile.name = $"{grid.x}_{grid.y}_{terrainType}";
             tile.transform.position = geometry.GetCellCenter(grid);
             tileObjects[grid.x, grid.y] = tile;
+            RefreshOverlayVisual(map, grid);
 
             RefreshRangeTiles();
             MapVisualsRefreshed?.Invoke(map);
+        }
+
+        public void RefreshOverlay(BattleMap map, GridCoord grid)
+        {
+            if (map == null || geometry == null || !map.IsInside(grid))
+            {
+                return;
+            }
+
+            TerrainType expectedType = ResolveTilePrefabType(map, grid);
+            bool tileMismatch =
+                !TryGetTile(grid, out GridTileView existing) ||
+                existing == null ||
+                !existing.name.EndsWith($"_{expectedType}", StringComparison.Ordinal);
+
+            if (tileMismatch)
+            {
+                RefreshTile(map, grid);
+                return;
+            }
+
+            RefreshOverlayVisual(map, grid);
+        }
+
+        private static TerrainType ResolveTilePrefabType(BattleMap map, GridCoord grid)
+        {
+            TerrainType baseType = map.GetBaseTerrainType(grid);
+            if (baseType == TerrainType.Plain &&
+                map.TryGetOverlay(grid, out TileOverlayInstance overlay) &&
+                overlay.Type == TileOverlayType.EmpowermentArray)
+            {
+                return TerrainType.EmpowermentArray;
+            }
+
+            return baseType;
+        }
+
+        private void RefreshOverlayVisual(BattleMap map, GridCoord grid)
+        {
+            if (overlayVisuals.TryGetValue(grid, out GameObject existingOverlay))
+            {
+                if (existingOverlay != null)
+                {
+                    DestroyVisualObject(existingOverlay);
+                }
+
+                overlayVisuals.Remove(grid);
+            }
+
+            if (map == null || geometry == null || !map.TryGetOverlay(grid, out TileOverlayInstance overlay))
+            {
+                return;
+            }
+
+            if (overlay.Type == TileOverlayType.None)
+            {
+                return;
+            }
+
+            // Plain + EmpowermentArray already swaps the full golden tile prefab.
+            if (overlay.Type == TileOverlayType.EmpowermentArray &&
+                map.GetBaseTerrainType(grid) == TerrainType.Plain)
+            {
+                return;
+            }
+
+            // Hidden opponent traps stay invisible to the opposing faction.
+            if (overlay.Type == TileOverlayType.Trap &&
+                overlay.OwnerFaction != Faction.Player)
+            {
+                return;
+            }
+
+            GameObject overlayRoot = CreateOverlayVisualObject(grid, overlay.Type);
+            if (overlayRoot != null)
+            {
+                overlayVisuals[grid] = overlayRoot;
+            }
+        }
+
+        private GameObject CreateOverlayVisualObject(GridCoord grid, TileOverlayType overlayType)
+        {
+            var root = new GameObject($"Overlay_{grid.x}_{grid.y}_{overlayType}");
+            root.transform.SetParent(transform, false);
+            root.transform.position = GetWorldPosition(grid);
+
+            switch (overlayType)
+            {
+                case TileOverlayType.Mist:
+                {
+                    Material mat = GetOrCreateOverlayMaterial(
+                        ref mistOverlayMaterial,
+                        new Color(0.84f, 0.92f, 0.98f, 0.42f));
+                    CreateFlatQuad(root.transform, "MistLayerLow", new Vector3(0f, 0.08f, 0f), 0.92f, 0.92f, 0f, mat);
+                    CreateFlatQuad(root.transform, "MistLayerHigh", new Vector3(0f, 0.22f, 0f), 0.72f, 0.72f, 22f, mat);
+                    break;
+                }
+
+                case TileOverlayType.Trap:
+                {
+                    Material mat = GetOrCreateOverlayMaterial(
+                        ref trapOverlayMaterial,
+                        new Color(0.96f, 0.70f, 0.16f, 0.88f));
+                    CreateFlatQuad(root.transform, "TrapArmA", new Vector3(0f, 0.045f, 0f), 0.76f, 0.14f, 45f, mat);
+                    CreateFlatQuad(root.transform, "TrapArmB", new Vector3(0f, 0.046f, 0f), 0.76f, 0.14f, -45f, mat);
+                    break;
+                }
+
+                case TileOverlayType.EmpowermentArray:
+                {
+                    Material mat = GetOrCreateOverlayMaterial(
+                        ref empowerOverlayMaterial,
+                        new Color(1f, 0.82f, 0.26f, 0.52f));
+                    CreateFlatQuad(root.transform, "EmpowerDiamond", new Vector3(0f, 0.05f, 0f), 0.72f, 0.72f, 45f, mat);
+                    break;
+                }
+
+                case TileOverlayType.Burning:
+                {
+                    Material mat = GetOrCreateOverlayMaterial(
+                        ref burnOverlayMaterial,
+                        new Color(0.96f, 0.34f, 0.14f, 0.54f));
+                    CreateFlatQuad(root.transform, "BurnQuad", new Vector3(0f, 0.05f, 0f), 0.84f, 0.84f, 0f, mat);
+                    break;
+                }
+            }
+
+            return root;
+        }
+
+        private static void CreateFlatQuad(
+            Transform parent,
+            string name,
+            Vector3 localOffset,
+            float scaleX,
+            float scaleZ,
+            float yawDegrees,
+            Material material)
+        {
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = name;
+            Collider collider = quad.GetComponent<Collider>();
+            if (collider != null)
+            {
+                DestroyVisualObject(collider);
+            }
+
+            quad.transform.SetParent(parent, false);
+            quad.transform.localPosition = localOffset;
+            quad.transform.localRotation = Quaternion.Euler(90f, yawDegrees, 0f);
+            quad.transform.localScale = new Vector3(scaleX, scaleZ, 1f);
+
+            MeshRenderer renderer = quad.GetComponent<MeshRenderer>();
+            if (renderer != null && material != null)
+            {
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
+        }
+
+        private static Material GetOrCreateOverlayMaterial(ref Material cached, Color color)
+        {
+            if (cached != null)
+            {
+                return cached;
+            }
+
+            Shader shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
+            cached = new Material(shader) { color = color };
+            return cached;
+        }
+
+        private static void DestroyVisualObject(UnityEngine.Object obj)
+        {
+            if (obj == null)
+            {
+                return;
+            }
+
+            if (Application.isPlaying)
+            {
+                Destroy(obj);
+            }
+            else
+            {
+                DestroyImmediate(obj);
+            }
         }
 
         private void ClearTiles()
@@ -133,6 +327,15 @@ namespace FE.Presentation
                 }
             }
 
+            foreach (GameObject overlayGo in overlayVisuals.Values)
+            {
+                if (overlayGo != null)
+                {
+                    DestroyVisualObject(overlayGo);
+                }
+            }
+
+            overlayVisuals.Clear();
             tileObjects = null;
             geometry = null;
             hasHoveredGrid = false;

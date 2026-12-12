@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using DG.Tweening;
 using FE.Battle;
 using FE.Core;
 using Unity.Profiling;
@@ -143,8 +144,13 @@ namespace FE.Presentation
                     out targetView);
             }
 
+            IReadOnlyList<GridCoord> visualPath = TruncatePathAtEnemyTrap(
+                context,
+                enemy,
+                path,
+                out GridCoord visualDestination);
             Vector3 destinationPosition =
-                gridGeometry.GetCellCenter(plan.Destination);
+                gridGeometry.GetCellCenter(visualDestination);
 
             if (targetView != null)
             {
@@ -170,7 +176,7 @@ namespace FE.Presentation
                 $"CanKill={plan.CanKill} " +
                 $"CounterDamage={plan.ExpectedCounterDamage}");
 
-            gridMapView.SetSelected(plan.Destination);
+            gridMapView.SetSelected(visualDestination);
             if (cameraController != null)
             {
                 bool originVisible = cameraController.IsWorldPointComfortablyVisible(
@@ -200,7 +206,7 @@ namespace FE.Presentation
                 }
             }
 
-            yield return enemyView.MoveToPositionByPathRoutine(path, enemyMoveStepDuration);
+            yield return enemyView.MoveToPositionByPathRoutine(visualPath, enemyMoveStepDuration);
 
             BattleCommandResult result;
 
@@ -279,8 +285,53 @@ namespace FE.Presentation
                 yield break;
             }
 
+            if (result.TrapTrigger.HasValue)
+            {
+                MovementTrapTriggerResult trap = result.TrapTrigger.Value;
+                gridMapView.RefreshOverlay(context.Map, trap.TrapGrid);
+                combatPresentation?.ShowCardFeedback(
+                    enemyView.transform.position,
+                    $"中陷阱！禁足{trap.RootTurns}回合",
+                    new Color(1f, 0.72f, 0.24f, 1f));
+                yield return enemyView.PlayHitReaction().WaitForCompletion();
+            }
+
             cameraController?.ClearTrackedTarget();
             unitsViewController.RefreshAfterCommand(context);
+        }
+
+        private static IReadOnlyList<GridCoord> TruncatePathAtEnemyTrap(
+            BattleContext context,
+            BattleUnit mover,
+            IReadOnlyList<GridCoord> path,
+            out GridCoord stopGrid)
+        {
+            stopGrid = path[path.Count - 1];
+            if (context == null || mover == null || path == null || path.Count <= 1)
+            {
+                return path;
+            }
+
+            for (int i = 1; i < path.Count; i++)
+            {
+                GridCoord step = path[i];
+                if (context.Map.TryGetOverlay(step, out TileOverlayInstance overlay) &&
+                    overlay.Type == TileOverlayType.Trap &&
+                    overlay.OwnerFaction != mover.Fac &&
+                    !context.Units.IsOccupied(step))
+                {
+                    var truncated = new List<GridCoord>(i + 1);
+                    for (int k = 0; k <= i; k++)
+                    {
+                        truncated.Add(path[k]);
+                    }
+
+                    stopGrid = step;
+                    return truncated;
+                }
+            }
+
+            return path;
         }
 
         private IEnumerator ExecuteWaitFallback(BattleUnit enemy)

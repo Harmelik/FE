@@ -43,6 +43,11 @@ namespace FE.Presentation
         private int visibleCardCount;
         private int lastDisplayedEnergy = -1;
         private Tween energyPunchTween;
+        private Tween revelationTween;
+        private CanvasGroup revelationBannerGroup;
+        private TMP_Text revelationTitleText;
+        private TMP_Text revelationBodyText;
+        private BattleCardAnimator cardAnimator;
         private bool isDeckHudVisible = true;
         private bool hasVisibleStagedCard;
 
@@ -80,6 +85,78 @@ namespace FE.Presentation
                 iconLookup,
                 stagedCardId);
             ApplyDeckHudVisibility();
+            EnsureAnimator();
+        }
+
+        public BattleCardAnimator EnsureAnimator()
+        {
+            if (cardAnimator == null)
+            {
+                cardAnimator = GetComponent<BattleCardAnimator>();
+                if (cardAnimator == null)
+                {
+                    cardAnimator = gameObject.AddComponent<BattleCardAnimator>();
+                }
+            }
+
+            cardAnimator.Configure(
+                transform as RectTransform,
+                cardItemPrefab,
+                drawPileCountText != null ? drawPileCountText.transform.parent : null,
+                discardPileCountText != null ? discardPileCountText.transform.parent : null,
+                stagedCardContainer != null ? stagedCardContainer : (stagedSlotRoot != null ? stagedSlotRoot.transform : null),
+                handContainer);
+            return cardAnimator;
+        }
+
+        public void PlayFlowEvents(
+            IReadOnlyList<CardFlowEvent> events,
+            BattleContext context,
+            Func<string, Sprite> iconLookup,
+            Action<CardInstance> onRevelationImpact = null,
+            float initialDelay = 0f)
+        {
+            if (events == null || events.Count == 0)
+            {
+                return;
+            }
+
+            EnsureAnimator().PlayFlowBatch(
+                events,
+                context,
+                iconLookup,
+                id => TryGetCardView(id, out BattleCardItemView view) ? view : null,
+                onRevelationImpact,
+                initialDelay);
+        }
+
+        public void PlayCardCastAnimation(
+            CardInstance card,
+            Sprite icon,
+            int effectiveCost,
+            Vector2 startScreenPos,
+            bool exhaust)
+        {
+            EnsureAnimator().PlayCardCast(card, icon, effectiveCost, startScreenPos, exhaust);
+        }
+
+        public void PlayStageCardAnimation(
+            CardInstance card,
+            Sprite icon,
+            int effectiveCost,
+            Vector2 startScreenPos)
+        {
+            EnsureAnimator().PlayStageToSlot(card, icon, effectiveCost, startScreenPos, stagedCardView);
+        }
+
+        public Vector2 GetStagedSlotScreenCenter()
+        {
+            return EnsureAnimator().GetStagedSlotScreenCenter();
+        }
+
+        public void CancelAllCardAnimations()
+        {
+            cardAnimator?.CancelAll();
         }
 
         public void SetDeckHudVisible(bool visible)
@@ -123,6 +200,8 @@ namespace FE.Presentation
             {
                 stagedSlotRoot.SetActive(isDeckHudVisible && hasVisibleStagedCard);
             }
+
+            cardAnimator?.EnsureFlightLayer();
         }
 
         public void PlayEnergyPunch()
@@ -242,8 +321,102 @@ namespace FE.Presentation
 
             if (discardPileCountText != null)
             {
-                discardPileCountText.text = $"弃牌 {context.Cards.DiscardPile.Count}";
+                int exhaustCount = context.Cards.ExhaustPile.Count;
+                discardPileCountText.text = exhaustCount > 0
+                    ? $"弃牌 {context.Cards.DiscardPile.Count} · 消耗 {exhaustCount}"
+                    : $"弃牌 {context.Cards.DiscardPile.Count}";
             }
+        }
+
+        public void ShowRevelationBanner(string cardName, string description)
+        {
+            EnsureRevelationBanner();
+            if (revelationBannerGroup == null)
+            {
+                return;
+            }
+
+            if (revelationTitleText != null)
+            {
+                revelationTitleText.text = $"揭示弱点 · 【{cardName}】";
+            }
+
+            if (revelationBodyText != null)
+            {
+                revelationBodyText.text = description ?? string.Empty;
+            }
+
+            revelationTween?.Kill();
+            revelationBannerGroup.gameObject.SetActive(true);
+            revelationBannerGroup.alpha = 0f;
+
+            Sequence seq = DOTween.Sequence().SetUpdate(true);
+            seq.Append(revelationBannerGroup.DOFade(1f, 0.22f));
+            seq.AppendInterval(2.2f);
+            seq.Append(revelationBannerGroup.DOFade(0f, 0.35f));
+            seq.OnComplete(() =>
+            {
+                if (revelationBannerGroup != null)
+                {
+                    revelationBannerGroup.gameObject.SetActive(false);
+                }
+            });
+            revelationTween = seq;
+        }
+
+        private void EnsureRevelationBanner()
+        {
+            if (revelationBannerGroup != null)
+            {
+                return;
+            }
+
+            var bannerGo = new GameObject("RevelationBanner", typeof(RectTransform), typeof(CanvasGroup));
+            bannerGo.transform.SetParent(transform, false);
+            var rect = bannerGo.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 0.56f);
+            rect.anchorMax = new Vector2(0.5f, 0.56f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(540f, 118f);
+
+            revelationBannerGroup = bannerGo.GetComponent<CanvasGroup>();
+            revelationBannerGroup.interactable = false;
+            revelationBannerGroup.blocksRaycasts = false;
+
+            var bg = bannerGo.AddComponent<UnityEngine.UI.Image>();
+            bg.color = new Color(0.14f, 0.06f, 0.08f, 0.92f);
+            bg.raycastTarget = false;
+
+            var titleGo = new GameObject("Title", typeof(RectTransform));
+            titleGo.transform.SetParent(rect, false);
+            var titleRect = titleGo.GetComponent<RectTransform>();
+            titleRect.anchorMin = new Vector2(0f, 0.52f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.offsetMin = new Vector2(20f, 4f);
+            titleRect.offsetMax = new Vector2(-20f, -10f);
+            revelationTitleText = titleGo.AddComponent<TextMeshProUGUI>();
+            if (promptText != null) revelationTitleText.font = promptText.font;
+            revelationTitleText.fontSize = 26f;
+            revelationTitleText.fontStyle = FontStyles.Bold;
+            revelationTitleText.alignment = TextAlignmentOptions.Center;
+            revelationTitleText.color = new Color(1f, 0.42f, 0.48f, 1f);
+            revelationTitleText.raycastTarget = false;
+
+            var bodyGo = new GameObject("Body", typeof(RectTransform));
+            bodyGo.transform.SetParent(rect, false);
+            var bodyRect = bodyGo.GetComponent<RectTransform>();
+            bodyRect.anchorMin = new Vector2(0f, 0f);
+            bodyRect.anchorMax = new Vector2(1f, 0.54f);
+            bodyRect.offsetMin = new Vector2(22f, 10f);
+            bodyRect.offsetMax = new Vector2(-22f, -2f);
+            revelationBodyText = bodyGo.AddComponent<TextMeshProUGUI>();
+            if (promptText != null) revelationBodyText.font = promptText.font;
+            revelationBodyText.fontSize = 18f;
+            revelationBodyText.alignment = TextAlignmentOptions.Center;
+            revelationBodyText.color = new Color(0.95f, 0.92f, 0.88f, 1f);
+            revelationBodyText.raycastTarget = false;
+
+            bannerGo.SetActive(false);
         }
 
         private void RebuildHandCards(
@@ -289,9 +462,12 @@ namespace FE.Presentation
                 bool playable = canInteract &&
                     (isCardPlayable == null || isCardPlayable(card));
                 Sprite icon = iconLookup?.Invoke(card.Profile.CardId);
+                int effectiveCost = context.Rules != null
+                    ? context.Rules.GetEffectiveEnergyCost(context, card.Profile)
+                    : card.Profile.EnergyCost;
 
                 view.gameObject.SetActive(true);
-                view.Bind(card, icon, playable);
+                view.Bind(card, icon, playable, effectiveCost);
             }
 
             ApplyFanPoses(instant: false);
@@ -390,10 +566,14 @@ namespace FE.Presentation
             hasVisibleStagedCard = true;
             stagedSlotRoot.SetActive(isDeckHudVisible);
             stagedCardView.gameObject.SetActive(true);
+            int stagedCost = context.Rules != null
+                ? context.Rules.GetEffectiveEnergyCost(context, stagedCard.Profile)
+                : stagedCard.Profile.EnergyCost;
             stagedCardView.Bind(
                 stagedCard,
                 iconLookup?.Invoke(stagedCard.Profile.CardId),
-                playable: true);
+                playable: true,
+                effectiveCost: stagedCost);
             stagedCardView.SetFanPose(Vector2.zero, 0f, 0, instant: true);
             stagedCardView.SetSelectedVisual(true);
         }
@@ -479,6 +659,8 @@ namespace FE.Presentation
         {
             energyPunchTween?.Kill();
             energyPunchTween = null;
+            revelationTween?.Kill();
+            revelationTween = null;
 
             for (int i = 0; i < handViews.Count; i++)
             {

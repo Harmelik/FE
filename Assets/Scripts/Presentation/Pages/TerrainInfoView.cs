@@ -51,7 +51,8 @@ namespace FE.Presentation
         public void Show(
             TerrainProfile terrain,
             bool hasUnitAbove,
-            RectTransform unitInfoPanelRect)
+            RectTransform unitInfoPanelRect,
+            TileOverlayInstance? overlay = null)
         {
             if (terrain == null)
             {
@@ -61,7 +62,7 @@ namespace FE.Presentation
 
             EnsureBuilt();
             UpdatePosition(hasUnitAbove, unitInfoPanelRect);
-            ApplyTerrainContent(terrain);
+            ApplyTerrainContent(terrain, overlay);
             SetVisible(true);
         }
 
@@ -97,13 +98,25 @@ namespace FE.Presentation
             }
         }
 
-        private void ApplyTerrainContent(TerrainProfile terrain)
+        private void ApplyTerrainContent(
+            TerrainProfile terrain,
+            TileOverlayInstance? overlay = null)
         {
             if (avoidValueText != null)
             {
-                avoidValueText.text = terrain.AvoidBonus > 0
-                    ? $"+{terrain.AvoidBonus}%"
-                    : "0%";
+                if (terrain.PhysicalAvoidBonus != terrain.MagicalAvoidBonus)
+                {
+                    avoidValueText.fontSize = 18.5f;
+                    avoidValueText.text =
+                        $"物+{terrain.PhysicalAvoidBonus}% 魔+{terrain.MagicalAvoidBonus}%";
+                }
+                else
+                {
+                    avoidValueText.fontSize = 27f;
+                    avoidValueText.text = terrain.AvoidBonus > 0
+                        ? $"+{terrain.AvoidBonus}%"
+                        : "0%";
+                }
             }
 
             string bonusSummary = BuildSecondaryBonusText(terrain);
@@ -122,7 +135,7 @@ namespace FE.Presentation
                 terrainNameText.text = terrain.DisplayName;
             }
 
-            string restriction = BuildRestrictionText(terrain);
+            string restriction = BuildRestrictionText(terrain, overlay);
             if (restrictionObject != null)
             {
                 restrictionObject.SetActive(!string.IsNullOrEmpty(restriction));
@@ -166,8 +179,17 @@ namespace FE.Presentation
             return parts.Count > 0 ? string.Join("  ", parts) : string.Empty;
         }
 
-        private static string BuildRestrictionText(TerrainProfile terrain)
+        private static string BuildRestrictionText(
+            TerrainProfile terrain,
+            TileOverlayInstance? overlay = null)
         {
+            string trapHint =
+                overlay.HasValue &&
+                overlay.Value.Type == TileOverlayType.Trap &&
+                overlay.Value.OwnerFaction == Faction.Player
+                    ? "我方暗置陷阱（踩中禁足2回合·流血20%）"
+                    : string.Empty;
+
             if (!terrain.WalkableByFlying)
             {
                 return "不可通行";
@@ -178,9 +200,16 @@ namespace FE.Presentation
                 return "不可步行";
             }
 
-            return terrain.MovementCost > 1
+            string moveHint = terrain.MovementCost > 1
                 ? $"移动消耗 {terrain.MovementCost}"
                 : string.Empty;
+
+            if (!string.IsNullOrEmpty(trapHint) && !string.IsNullOrEmpty(moveHint))
+            {
+                return $"{trapHint} · {moveHint}";
+            }
+
+            return !string.IsNullOrEmpty(trapHint) ? trapHint : moveHint;
         }
 
         private void EnsureBuilt()

@@ -152,8 +152,73 @@ namespace FE.Presentation
             BattleUnitView targetView,
             CardPlayResult playResult,
             GridCoord casterDestination,
-            Action onComplete)
+            Action onComplete,
+            BattleUnitsViewController unitsViewController = null)
         {
+            if (playResult.UnitHits != null &&
+                playResult.UnitHits.Count > 0 &&
+                unitsViewController != null)
+            {
+                GridCoord lungeGrid = playResult.TargetGrid ?? playResult.UnitHits[0].Grid;
+                if (casterView != null)
+                {
+                    yield return casterView
+                        .PlayActionLunge(lungeGrid)
+                        .WaitForCompletion();
+                }
+
+                var defeatedViews = new List<BattleUnitView>();
+                Tween lastHitTween = null;
+
+                for (int i = 0; i < playResult.UnitHits.Count; i++)
+                {
+                    CardUnitHitResult hit = playResult.UnitHits[i];
+                    if (!unitsViewController.TryGetUnitViewById(hit.UnitId, out BattleUnitView hitView) ||
+                        hitView == null)
+                    {
+                        continue;
+                    }
+
+                    if (hit.DamageDealt > 0)
+                    {
+                        ShowCombatFeedback(hitView, true, hit.DamageDealt, false);
+                    }
+                    else if (hit.ShieldAbsorbed > 0)
+                    {
+                        ShowCardFeedback(
+                            hitView.transform.position,
+                            "护盾格挡",
+                            new Color(0.58f, 0.94f, 1f, 1f));
+                    }
+
+                    lastHitTween = hitView.PlayHitReaction();
+                    if (hit.Defeated)
+                    {
+                        defeatedViews.Add(hitView);
+                    }
+                }
+
+                if (lastHitTween != null)
+                {
+                    yield return lastHitTween.WaitForCompletion();
+                }
+
+                if (casterView != null)
+                {
+                    yield return casterView
+                        .PlayReturnToGrid(casterDestination)
+                        .WaitForCompletion();
+                }
+
+                for (int i = 0; i < defeatedViews.Count; i++)
+                {
+                    yield return defeatedViews[i].PlayDefeat().WaitForCompletion();
+                }
+
+                onComplete?.Invoke();
+                yield break;
+            }
+
             if (targetView == null)
             {
                 onComplete?.Invoke();

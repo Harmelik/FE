@@ -207,6 +207,28 @@ namespace FE.Presentation
                     return summary;
                 }
 
+                case CardEffectKind.Composable:
+                {
+                    string movePrefix = play.CasterDestination.HasValue
+                        ? $"移动至({play.CasterDestination.Value.x},{play.CasterDestination.Value.y})后"
+                        : string.Empty;
+                    if (play.UnitHits != null && play.UnitHits.Count > 0)
+                    {
+                        int hitCount = play.UnitHits.Count;
+                        return play.AppliedAmount > 0
+                            ? $"{actor}{movePrefix}打出【{play.CardName}】，命中{hitCount}个目标（总计{play.AppliedAmount}点效果）"
+                            : $"{actor}{movePrefix}打出【{play.CardName}】，作用于{hitCount}个目标";
+                    }
+
+                    if (play.TargetGrid.HasValue)
+                    {
+                        GridCoord grid = play.TargetGrid.Value;
+                        return $"{actor}{movePrefix}在({grid.x},{grid.y})打出【{play.CardName}】";
+                    }
+
+                    return $"{actor}{movePrefix}打出【{play.CardName}】";
+                }
+
                 default:
                     return $"{actor}打出【{play.CardName}】";
             }

@@ -173,8 +173,8 @@ namespace FE.Core
             {
                 CardEffectResolver.Resolve(context, card, default, energySpent: 0);
                 bool moved = card.Profile.ExhaustsOnPlay
-                    ? context.Cards.MoveFromHandToExhaust(card.InstanceId, out _)
-                    : context.Cards.MoveFromHandToDiscard(card.InstanceId, out _);
+                    ? context.Cards.MoveFromHandToExhaust(card.InstanceId, out _, recordFlowEvent: false)
+                    : context.Cards.MoveFromHandToDiscard(card.InstanceId, out _, recordFlowEvent: false);
 
                 events?.Add(new CardDrawTriggerEvent(
                     card.InstanceId,

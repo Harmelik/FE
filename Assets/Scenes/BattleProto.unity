@@ -2909,6 +2909,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   encounterConfig: {fileID: 11400000, guid: 6a4ecd01b516a224785f619c7e45292f, type: 2}
+  commanderPreset: 1
   gridMap: {fileID: 1240899356}
   cellSize: 1
   gridPointerController: {fileID: 131265011}
@@ -2943,6 +2944,7 @@ MonoBehaviour:
   navigationDeadzone: 0.5
   navigationRepeatDelay: 0.35
   navigationRepeatInterval: 0.12
+  gamepadStickZoomSpeed: 5
 --- !u!114 &653681732
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4273,6 +4275,21 @@ MonoBehaviour:
   orthographicZoomStep: 0.4
   manualFollowPause: 0.8
   boundsPadding: 0.25
+  orbitSmoothTime: 0.12
+  mouseOrbitYawSensitivity: 3.2
+  mouseOrbitPitchSensitivity: 2
+  gamepadOrbitYawSpeed: 110
+  minZoomPitch: 36
+  maxZoomPitch: 68
+  minPitchOffset: -12
+  maxPitchOffset: 14
+  overviewPitch: 72
+  enableEdgePanning: 1
+  edgePanMarginPx: 28
+  edgePanGraceDelay: 0.08
+  edgePanSpeedMultiplier: 0.9
+  gamepadSafeZoneMin: 0.24
+  gamepadSafeZoneMax: 0.76
 --- !u!1 &996221082
 GameObject:
   m_ObjectHideFlags: 0

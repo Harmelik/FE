@@ -11,7 +11,8 @@ namespace FE.Battle
     {
         public BattleContext CreateContext(
             BattleEncounterConfig config,
-            int battleRandomSeed)
+            int battleRandomSeed,
+            BattleCommanderPreset commanderPreset = BattleCommanderPreset.DefaultEncounterDeck)
         {
             if (config == null)
             {
@@ -38,18 +39,29 @@ namespace FE.Battle
             }
 
             ValidateBossDeployments(config);
+            BattleLaunchData launchData =
+                StageFCommanderCatalog.CreatePresetLaunchData(commanderPreset);
+            int commanderDeploymentIndex = ResolveCommanderDeploymentIndex(
+                config.PlayerDeployments,
+                commanderPreset);
+
             BattleMap map = config.MapConfig.CreateMap();
             BattleUnitController controller = new BattleUnitController();
             IBattleObjective objective =
                 config.ObjectiveConfig.CreateRuntimeObjective();
             int value = 0;
             UnitId curId = new UnitId(value);
-            foreach (var player in config.PlayerDeployments)
+            for (int i = 0; i < config.PlayerDeployments.Count; i++)
             {
+                var player = config.PlayerDeployments[i];
+                bool isCommander =
+                    commanderDeploymentIndex >= 0 &&
+                    i == commanderDeploymentIndex;
                 BattleUnit unit = CreateUnit(
                     curId,
                     Faction.Player,
-                    player);
+                    player,
+                    isCommander);
                 var addedUnit = controller.AddUnit(unit, map);
                 if (addedUnit == null)
                 {
@@ -82,9 +94,17 @@ namespace FE.Battle
             BattleEnergyState energy = config.DeckConfig != null
                 ? config.DeckConfig.CreateEnergyState()
                 : new BattleEnergyState();
-            BattleCardController cards = config.DeckConfig != null
-                ? config.DeckConfig.CreateCardController()
-                : new BattleCardController();
+            BattleCardController cards = launchData != null
+                ? new BattleCardController(launchData.CardRules, launchData.BattleDeck)
+                : (config.DeckConfig != null
+                    ? config.DeckConfig.CreateCardController()
+                    : new BattleCardController());
+
+            BattleRulePipeline rules = new BattleRulePipeline();
+            if (launchData?.Commander?.PassiveRule != null)
+            {
+                rules.Register(launchData.Commander.PassiveRule);
+            }
 
             return new BattleContext(
                 map,
@@ -93,7 +113,35 @@ namespace FE.Battle
                 turns,
                 objective,
                 energy,
-                cards);
+                cards,
+                rules);
+        }
+
+        private static int ResolveCommanderDeploymentIndex(
+            IReadOnlyList<UnitDeploymentData> deployments,
+            BattleCommanderPreset preset)
+        {
+            if (preset == BattleCommanderPreset.DefaultEncounterDeck ||
+                deployments == null ||
+                deployments.Count == 0)
+            {
+                return -1;
+            }
+
+            WeaponCategory preferredCategory = preset == BattleCommanderPreset.Archer
+                ? WeaponCategory.Bow
+                : WeaponCategory.Tome;
+
+            for (int i = 0; i < deployments.Count; i++)
+            {
+                WeaponDefinition weaponDef = deployments[i]?.UnitDefinition?.EquippedWeapon;
+                if (weaponDef != null && weaponDef.Category == preferredCategory)
+                {
+                    return i;
+                }
+            }
+
+            return 0;
         }
 
         private static void ValidateBossDeployments(
@@ -132,7 +180,8 @@ namespace FE.Battle
         private static BattleUnit CreateUnit(
             UnitId id,
             Faction faction,
-            UnitDeploymentData deployment)
+            UnitDeploymentData deployment,
+            bool isCommander = false)
         {
             UnitDataDefinition definition = deployment?.UnitDefinition;
             if (definition == null)
@@ -189,7 +238,8 @@ namespace FE.Battle
                 definition.CreateStats(),
                 deployment.ToGridCoord(),
                 deployment.IsBoss,
-                initialInventory);
+                initialInventory,
+                isCommander);
         }
     }
 }

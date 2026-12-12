@@ -18,6 +18,8 @@ namespace FE.Presentation
         private BattleUnitsViewController unitsViewController;
         private GridMapView gridMapView;
         private BattleCameraController cameraController;
+        private BattleCombatPresentationController combatPresentationController;
+        private BattleCardInteractionController cardInteractionController;
         private Coroutine enemyPhaseRoutine;
         private bool isTransitioning;
         private bool isExternalInputSuspended;
@@ -36,6 +38,14 @@ namespace FE.Presentation
         public void BindCameraController(BattleCameraController controller)
         {
             cameraController = controller;
+        }
+
+        public void BindPresentationHooks(
+            BattleCombatPresentationController combatController,
+            BattleCardInteractionController cardController)
+        {
+            combatPresentationController = combatController;
+            cardInteractionController = cardController;
         }
 
         public void Init(
@@ -176,10 +186,32 @@ namespace FE.Presentation
             {
                 for (int i = 0; i < transition.RevertedTerrainGrids.Count; i++)
                 {
-                    gridMapView.RefreshTile(
+                    gridMapView.RefreshOverlay(
                         context.Map,
                         transition.RevertedTerrainGrids[i]);
                 }
+            }
+
+            if (transition.TurnStartStatusEvents != null &&
+                transition.TurnStartStatusEvents.Count > 0 &&
+                unitsViewController != null)
+            {
+                for (int i = 0; i < transition.TurnStartStatusEvents.Count; i++)
+                {
+                    TurnStartStatusEvent statusEvent = transition.TurnStartStatusEvents[i];
+                    if (unitsViewController.TryGetUnitViewById(statusEvent.UnitId, out BattleUnitView unitView))
+                    {
+                        string label = statusEvent.DamageDealt > 0
+                            ? $"-{statusEvent.DamageDealt} 流血"
+                            : "护盾格挡";
+                        combatPresentationController?.ShowCardFeedback(
+                            unitView.transform.position,
+                            label,
+                            new Color(0.95f, 0.36f, 0.36f, 1f));
+                    }
+                }
+
+                unitsViewController.RefreshAfterCommand(context);
             }
 
             unitsViewController?.RefreshActionStates(context);

@@ -97,6 +97,7 @@ namespace FE.Presentation
             }
 
             RefreshHud();
+            FlushPendingCardFlowAnimations(initialDelay: 0.18f);
         }
 
         public bool CanPlayCard(CardInstance card)
@@ -105,8 +106,21 @@ namespace FE.Presentation
                 card == null ||
                 isExternalInputSuspended ||
                 context.Turns.CurrentPhase != BattlePhase.PlayerPhase ||
-                !context.Cards.TryGetHandCard(card.InstanceId, out _) ||
-                !context.Energy.CanSpend(card.Profile.EnergyCost))
+                !context.Cards.TryGetHandCard(card.InstanceId, out _))
+            {
+                return false;
+            }
+
+            if (context.Rules != null &&
+                !context.Rules.CanPlayCard(context, card.Profile, out _))
+            {
+                return false;
+            }
+
+            int effectiveCost = context.Rules != null
+                ? context.Rules.GetEffectiveEnergyCost(context, card.Profile)
+                : card.Profile.EnergyCost;
+            if (!context.Energy.CanSpend(effectiveCost))
             {
                 return false;
             }
@@ -121,6 +135,133 @@ namespace FE.Presentation
             return CardTargetQuery.GetValidCastersWithMovement(
                 context,
                 card.Profile).Count > 0;
+        }
+
+        public void FlushPendingCardFlowAnimations(float initialDelay = 0f)
+        {
+            if (context?.Cards == null)
+            {
+                return;
+            }
+
+            List<CardFlowEvent> events = context.Cards.DrainFlowEvents();
+            if (events.Count == 0)
+            {
+                return;
+            }
+
+            if (cardHudView != null)
+            {
+                cardHudView.PlayFlowEvents(
+                    events,
+                    context,
+                    iconLookup,
+                    OnRevelationCardImpact,
+                    initialDelay);
+            }
+            else
+            {
+                for (int i = 0; i < events.Count; i++)
+                {
+                    if (events[i].Kind == CardFlowEventKind.RevealedOnDraw)
+                    {
+                        OnRevelationCardImpact(events[i].Card);
+                    }
+                }
+            }
+        }
+
+        public void PlayUnitSkillCastAnimation(CardInstance card)
+        {
+            if (card == null || context == null)
+            {
+                return;
+            }
+
+            Vector2 startScreenPos = cardHudView != null
+                ? cardHudView.GetStagedSlotScreenCenter()
+                : new Vector2(Screen.width * 0.16f, Screen.height * 0.16f);
+            int effectiveCost = context.Rules != null
+                ? context.Rules.GetEffectiveEnergyCost(context, card.Profile)
+                : card.Profile.EnergyCost;
+            Sprite icon = iconLookup?.Invoke(card.Profile.CardId);
+
+            DrainCommandAndPlayAnimations(card, icon, effectiveCost, startScreenPos);
+        }
+
+        private void OnRevelationCardImpact(CardInstance card)
+        {
+            if (context == null || unitsViewController == null)
+            {
+                return;
+            }
+
+            unitsViewController.RefreshAfterCommand(context);
+            foreach (BattleUnit unit in context.Units.AllUnits)
+            {
+                if (!unit.IsDead &&
+                    unit.Fac == Faction.Player &&
+                    unitsViewController.TryGetUnitViewById(unit.Id, out BattleUnitView unitView))
+                {
+                    combatPresentationController?.ShowCardFeedback(
+                        unitView.transform.position,
+                        "-1 移动",
+                        new Color(1f, 0.42f, 0.48f, 1f));
+                }
+            }
+        }
+
+        private void DrainCommandAndPlayAnimations(
+            CardInstance playedCard,
+            Sprite icon,
+            int effectiveCost,
+            Vector2 startScreenPos)
+        {
+            bool exhaust = playedCard.Profile.ExhaustsOnPlay;
+            if (context?.Cards != null)
+            {
+                List<CardFlowEvent> drained = context.Cards.DrainFlowEvents();
+                var followUpDraws = new List<CardFlowEvent>();
+                for (int i = 0; i < drained.Count; i++)
+                {
+                    CardFlowEvent ev = drained[i];
+                    if ((ev.Kind == CardFlowEventKind.PlayedToDiscard ||
+                         ev.Kind == CardFlowEventKind.PlayedToExhaust) &&
+                        ev.Card != null &&
+                        ev.Card.InstanceId == playedCard.InstanceId)
+                    {
+                        exhaust = ev.Exhausted;
+                        continue;
+                    }
+
+                    followUpDraws.Add(ev);
+                }
+
+                cardHudView?.PlayCardCastAnimation(
+                    playedCard,
+                    icon,
+                    effectiveCost,
+                    startScreenPos,
+                    exhaust);
+
+                if (followUpDraws.Count > 0)
+                {
+                    cardHudView?.PlayFlowEvents(
+                        followUpDraws,
+                        context,
+                        iconLookup,
+                        OnRevelationCardImpact);
+                }
+
+                return;
+            }
+
+            cardHudView?.PlayCardCastAnimation(
+                playedCard,
+                icon,
+                effectiveCost,
+                startScreenPos,
+                exhaust);
         }
 
         public bool TryStageUnitSkill(CardInstance card, BattleUnit caster)
@@ -165,6 +306,51 @@ namespace FE.Presentation
             }
 
             card = stagedCard;
+            if (stagedCard.Profile.TargetKind == CardTargetKind.Direction)
+            {
+                List<CardinalDirection> validDirs = CardTargetQuery.GetValidDirections(
+                    context,
+                    stagedCard.Profile,
+                    unit.Id,
+                    destination);
+                for (int d = 0; d < validDirs.Count; d++)
+                {
+                    List<BattleUnit> dirTargets = CardTargetQuery.GetAffectedEnemyTargetsInShape(
+                        context,
+                        stagedCard.Profile,
+                        unit,
+                        destination,
+                        validDirs[d]);
+                    for (int t = 0; t < dirTargets.Count; t++)
+                    {
+                        if (!validTargets.Contains(dirTargets[t]))
+                        {
+                            validTargets.Add(dirTargets[t]);
+                        }
+                    }
+                }
+
+                return validDirs.Count > 0;
+            }
+
+            if (stagedCard.Profile.TargetKind == CardTargetKind.Self)
+            {
+                List<BattleUnit> shapeTargets = CardTargetQuery.GetAffectedEnemyTargetsInShape(
+                    context,
+                    stagedCard.Profile,
+                    unit,
+                    destination);
+                for (int i = 0; i < shapeTargets.Count; i++)
+                {
+                    if (!validTargets.Contains(shapeTargets[i]))
+                    {
+                        validTargets.Add(shapeTargets[i]);
+                    }
+                }
+
+                return validTargets.Count > 0;
+            }
+
             List<GridCoord> grids = CardTargetQuery.GetValidTargetGrids(
                 context,
                 stagedCard.Profile,
@@ -221,10 +407,14 @@ namespace FE.Presentation
                 return;
             }
 
+            int stagedCost = context != null && context.Rules != null
+                ? context.Rules.GetEffectiveEnergyCost(context, stagedCard.Profile)
+                : stagedCard.Profile.EnergyCost;
             bool valid = context != null &&
                 context.Turns.CurrentPhase == BattlePhase.PlayerPhase &&
                 context.Cards.TryGetHandCard(stagedCard.InstanceId, out _) &&
-                context.Energy.CanSpend(stagedCard.Profile.EnergyCost);
+                (context.Rules == null || context.Rules.CanPlayCard(context, stagedCard.Profile, out _)) &&
+                context.Energy.CanSpend(stagedCost);
 
             if (valid)
             {
@@ -288,6 +478,8 @@ namespace FE.Presentation
 
         public void RefreshAfterRewind()
         {
+            cardHudView?.CancelAllCardAnimations();
+            context?.Cards?.DrainFlowEvents();
             CancelCardAiming(refreshHud: false);
             ClearStagedCard(refreshHud: false);
             ClearUnitHealthPreview();
@@ -297,20 +489,30 @@ namespace FE.Presentation
             RefreshHud();
         }
 
+        public void ShowCustomPrompt(string message)
+        {
+            if (!string.IsNullOrEmpty(message))
+            {
+                cardHudView?.ShowPrompt(message);
+            }
+        }
+
         public void ShowSkillTargetPrompt(
             string cardName,
             int rawDamage,
-            int affectedEnemyCount = 1)
+            int affectedEnemyCount = 1,
+            bool isPhysical = false)
         {
+            string dmgTypeLabel = isPhysical ? "物理" : "魔法";
             if (affectedEnemyCount > 1)
             {
                 cardHudView?.ShowPrompt(
-                    $"{cardName}：范围命中 {affectedEnemyCount} 名敌人，主目标预计 {rawDamage} 点魔法伤害（Q/E 切换目标，左键或空格确认，右键取消）");
+                    $"{cardName}：范围命中 {affectedEnemyCount} 名敌人，主目标预计 {rawDamage} 点{dmgTypeLabel}伤害（左键或空格确认，右键取消）");
                 return;
             }
 
             cardHudView?.ShowPrompt(
-                $"{cardName}：预计 {rawDamage} 点魔法伤害（Q/E 切换目标，左键或空格确认，右键取消）");
+                $"{cardName}：预计 {rawDamage} 点{dmgTypeLabel}伤害（Q/E 切换目标，左键或空格确认，右键取消）");
         }
 
         public void HidePrompt()
@@ -354,6 +556,11 @@ namespace FE.Presentation
                 return false;
             }
 
+            if (TryHandleSelfCommanderDrop(grid))
+            {
+                return true;
+            }
+
             if (validAimGrids.Contains(grid))
             {
                 CommitAimedGrid(grid);
@@ -363,6 +570,21 @@ namespace FE.Presentation
                 CancelCardAiming();
             }
 
+            return true;
+        }
+
+        private bool TryHandleSelfCommanderDrop(GridCoord grid)
+        {
+            if (activeCard == null ||
+                activeCard.Profile.CastMode != CardCastMode.CommanderTactic ||
+                activeCard.Profile.TargetKind != CardTargetKind.Self ||
+                context == null ||
+                !context.Map.IsInside(grid))
+            {
+                return false;
+            }
+
+            CommitAimedGrid(grid);
             return true;
         }
 
@@ -449,7 +671,11 @@ namespace FE.Presentation
                 gridPointerController.TryGetGridUnderPointer(
                     eventData.position,
                     out GridCoord dropGrid) &&
-                validAimGrids.Contains(dropGrid))
+                (validAimGrids.Contains(dropGrid) ||
+                 (activeCard.Profile.CastMode == CardCastMode.CommanderTactic &&
+                  activeCard.Profile.TargetKind == CardTargetKind.Self &&
+                  context != null &&
+                  context.Map.IsInside(dropGrid))))
             {
                 CommitAimedGrid(dropGrid);
                 return;
@@ -556,6 +782,19 @@ namespace FE.Presentation
 
             if (card.Profile.CastMode == CardCastMode.CommanderTactic)
             {
+                if (card.Profile.TargetKind == CardTargetKind.Self)
+                {
+                    foreach (BattleUnit unit in context.Units.AllUnits)
+                    {
+                        if (!unit.IsDead && unit.Fac == Faction.Player && validAimGrids.Add(unit.CurGrid))
+                        {
+                            validAimGridList.Add(unit.CurGrid);
+                        }
+                    }
+
+                    return;
+                }
+
                 List<GridCoord> targets = CardTargetQuery.GetValidTargetGrids(
                     context,
                     card.Profile);
@@ -613,6 +852,9 @@ namespace FE.Presentation
         private void CommitAimedGrid(GridCoord grid)
         {
             CardInstance card = activeCard;
+            Vector2 cardStartScreenPos = card != null && cardHudView != null
+                ? cardHudView.GetCardScreenCenter(card.InstanceId)
+                : new Vector2(Screen.width * 0.5f, 120f);
             CancelCardAiming(refreshHud: false);
 
             if (card == null || context == null)
@@ -621,11 +863,21 @@ namespace FE.Presentation
                 return;
             }
 
+            int effectiveCost = context.Rules != null
+                ? context.Rules.GetEffectiveEnergyCost(context, card.Profile)
+                : card.Profile.EnergyCost;
+            Sprite icon = iconLookup?.Invoke(card.Profile.CardId);
+
             if (card.Profile.CastMode == CardCastMode.UnitSkill)
             {
                 BattleUnit caster = context.Units.GetUnitByGrid(grid);
                 if (caster != null && TryStageUnitSkill(card, caster))
                 {
+                    cardHudView?.PlayStageCardAnimation(
+                        card,
+                        icon,
+                        effectiveCost,
+                        cardStartScreenPos);
                     selectionController?.SelectUnitForStagedSkill(caster);
                     cardHudView?.ShowPrompt(
                         $"已暂存【{card.Profile.DisplayName}】给 {caster.DisplayName}（移至黄格后可在行动菜单施放，点击暂存卡可退回）");
@@ -660,6 +912,7 @@ namespace FE.Presentation
             }
 
             RefreshHud();
+            DrainCommandAndPlayAnimations(card, icon, effectiveCost, cardStartScreenPos);
 
             if (result.BattleOutcome.HasValue)
             {
@@ -672,6 +925,12 @@ namespace FE.Presentation
             GridCoord grid,
             out CardPlayTarget playTarget)
         {
+            if (profile.TargetKind == CardTargetKind.Self)
+            {
+                playTarget = CardPlayTarget.ForSelf();
+                return true;
+            }
+
             if (profile.TargetKind == CardTargetKind.Tile)
             {
                 playTarget = CardPlayTarget.ForTile(grid);
@@ -691,6 +950,36 @@ namespace FE.Presentation
 
         private void ApplyCommanderCardFeedback(CardPlayResult playResult)
         {
+            if (playResult.TargetGrid.HasValue &&
+                context.Map.IsInside(playResult.TargetGrid.Value) &&
+                playResult.TargetUnitId == null)
+            {
+                GridCoord grid = playResult.TargetGrid.Value;
+                gridMapView?.RefreshOverlay(context.Map, grid);
+                if (gridMapView != null)
+                {
+                    string feedbackLabel = playResult.CardName;
+                    if (context.Map.TryGetOverlay(grid, out TileOverlayInstance overlay))
+                    {
+                        feedbackLabel = overlay.Type switch
+                        {
+                            TileOverlayType.Trap => "已埋设暗置陷阱",
+                            TileOverlayType.Mist => "迷雾笼罩",
+                            _ => playResult.CardName
+                        };
+                    }
+
+                    combatPresentationController?.ShowCardFeedback(
+                        gridMapView.GetWorldPosition(grid),
+                        feedbackLabel,
+                        new Color(1f, 0.85f, 0.35f, 1f));
+                }
+
+                return;
+            }
+
+            unitsViewController?.RefreshAfterCommand(context);
+
             switch (playResult.EffectKind)
             {
                 case CardEffectKind.SetTerrain:
@@ -710,7 +999,6 @@ namespace FE.Presentation
                     break;
 
                 case CardEffectKind.GrantShield:
-                    unitsViewController?.RefreshAfterCommand(context);
                     if (playResult.TargetUnitId.HasValue &&
                         unitsViewController != null &&
                         unitsViewController.TryGetUnitViewById(
@@ -726,7 +1014,6 @@ namespace FE.Presentation
                     break;
 
                 case CardEffectKind.GrantTurnMovement:
-                    unitsViewController?.RefreshAfterCommand(context);
                     if (playResult.TargetUnitId.HasValue &&
                         unitsViewController != null &&
                         unitsViewController.TryGetUnitViewById(
@@ -737,6 +1024,49 @@ namespace FE.Presentation
                             moveView.transform.position,
                             $"+{playResult.AppliedAmount} 移动",
                             new Color(0.45f, 1f, 0.58f, 1f));
+                    }
+
+                    break;
+
+                case CardEffectKind.Composable:
+                    if (playResult.UnitHits != null && playResult.UnitHits.Count > 0)
+                    {
+                        for (int i = 0; i < playResult.UnitHits.Count; i++)
+                        {
+                            CardUnitHitResult hit = playResult.UnitHits[i];
+                            if (unitsViewController != null &&
+                                unitsViewController.TryGetUnitViewById(hit.UnitId, out BattleUnitView unitView))
+                            {
+                                string label = hit.AppliedStatus switch
+                                {
+                                    UnitStatusType.Shield => $"+{playResult.AppliedAmount} 护盾",
+                                    UnitStatusType.MovementDelta => $"移动 +{playResult.AppliedAmount}",
+                                    _ => playResult.CardName
+                                };
+                                combatPresentationController?.ShowCardFeedback(
+                                    unitView.transform.position,
+                                    label,
+                                    new Color(0.55f, 0.94f, 1f, 1f));
+                            }
+                        }
+                    }
+                    else if (playResult.TargetUnitId == null && gridMapView != null)
+                    {
+                        // Self-target commander card cleared (e.g., 法力短缺)
+                        foreach (BattleUnit unit in context.Units.AllUnits)
+                        {
+                            if (!unit.IsDead &&
+                                unit.Fac == Faction.Player &&
+                                unitsViewController != null &&
+                                unitsViewController.TryGetUnitViewById(unit.Id, out BattleUnitView commanderView))
+                            {
+                                combatPresentationController?.ShowCardFeedback(
+                                    commanderView.transform.position,
+                                    $"已解除【{playResult.CardName}】",
+                                    new Color(0.76f, 0.62f, 1f, 1f));
+                                break;
+                            }
+                        }
                     }
 
                     break;
@@ -785,9 +1115,26 @@ namespace FE.Presentation
                 previewedHealthUnitView = unitView;
             }
 
+            int shieldPower = 0;
             if (activeCard.Profile.EffectKind == CardEffectKind.GrantShield)
             {
-                unitView.ShowShieldPreview(activeCard.Profile.Power);
+                shieldPower = activeCard.Profile.Power;
+            }
+            else if (activeCard.Profile.Effects != null)
+            {
+                for (int i = 0; i < activeCard.Profile.Effects.Count; i++)
+                {
+                    if (activeCard.Profile.Effects[i].Kind == CardEffectAtomKind.ApplyStatus &&
+                        activeCard.Profile.Effects[i].StatusType == UnitStatusType.Shield)
+                    {
+                        shieldPower += activeCard.Profile.Effects[i].Power;
+                    }
+                }
+            }
+
+            if (shieldPower > 0)
+            {
+                unitView.ShowShieldPreview(shieldPower);
             }
             else
             {
@@ -823,6 +1170,10 @@ namespace FE.Presentation
             }
 
             RefreshHud();
+            if (transition.NewPhase == BattlePhase.PlayerPhase)
+            {
+                FlushPendingCardFlowAnimations();
+            }
         }
 
         private static string BuildAimPrompt(CardProfile profile)
@@ -830,6 +1181,11 @@ namespace FE.Presentation
             if (profile.CastMode == CardCastMode.UnitSkill)
             {
                 return $"【{profile.DisplayName}】拖拽或点击一名高亮未行动友军作为施法者（右键取消）";
+            }
+
+            if (profile.TargetKind == CardTargetKind.Self)
+            {
+                return $"【{profile.DisplayName}】点击或拖至战场任意处花费能量解除（右键取消）";
             }
 
             return profile.TargetKind == CardTargetKind.Tile
@@ -871,6 +1227,7 @@ namespace FE.Presentation
 
             CancelCardAiming(refreshHud: false);
             ClearStagedCard(refreshHud: false);
+            cardHudView?.CancelAllCardAnimations();
         }
     }
 }
