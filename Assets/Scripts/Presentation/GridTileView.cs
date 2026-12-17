@@ -20,23 +20,37 @@ namespace FE.Presentation
             new Color(1f, 0.45f, 0.45f, 1f);
         [SerializeField, Min(0f)] private float surfaceHeight;
 
+        private static Material cachedDangerZoneMaterial;
+        private static Material cachedFramedTileMaterial;
+
         private bool isInMovement;
         private bool isInAttack;
         private bool isInHoverMovement;
         private bool isInHoverAttack;
+        private bool isInPreviewAttack;
         private bool isCardHighlighted;
+        private bool isInDangerZone;
         private Color cardHighlightColor;
         private MaterialPropertyBlock propertyBlock;
+        private MaterialPropertyBlock previewAttackPropertyBlock;
         private MeshRenderer[] obstacleRenderers;
+        private MeshRenderer dangerZoneRenderer;
+        private MeshRenderer previewAttackOverlayRenderer;
         private float currentFadeAlpha = 1f;
         private MaterialPropertyBlock fadePropertyBlock;
 
         public float SurfaceHeight => surfaceHeight;
+        public bool IsInDangerZone => isInDangerZone;
+        public bool IsInMovement => isInMovement;
+        public bool IsInAttack => isInAttack;
+        public bool IsInPreviewAttack => isInPreviewAttack;
+        public MeshRenderer HighlightRenderer => highlightRenderer;
 
         private void Awake()
         {
             propertyBlock = new MaterialPropertyBlock();
             fadePropertyBlock = new MaterialPropertyBlock();
+            EnsureFramedHighlightMaterial();
             CacheObstacleRenderers();
             RefreshTileColor();
         }
@@ -108,13 +122,19 @@ namespace FE.Presentation
             for (int i = 0; i < allRenderers.Length; i++)
             {
                 MeshRenderer r = allRenderers[i];
-                if (r == null || ReferenceEquals(r, highlightRenderer))
+                if (r == null ||
+                    ReferenceEquals(r, highlightRenderer) ||
+                    ReferenceEquals(r, dangerZoneRenderer))
                 {
                     continue;
                 }
 
                 string goName = r.gameObject.name;
-                if (goName == "Surface" || goName == "Ground" || goName == "Base")
+                if (goName == "Surface" ||
+                    goName == "Ground" ||
+                    goName == "Base" ||
+                    goName == "DangerZoneOverlay" ||
+                    goName == "PreviewAttackOverlay")
                 {
                     continue;
                 }
@@ -161,6 +181,302 @@ namespace FE.Presentation
             RefreshTileColor();
         }
 
+        public void SetPreviewAttack(bool active)
+        {
+            isInPreviewAttack = active;
+            if (highlightRenderer == null)
+            {
+                return;
+            }
+
+            if (!active)
+            {
+                if (previewAttackOverlayRenderer != null)
+                {
+                    previewAttackOverlayRenderer.enabled = false;
+                }
+
+                return;
+            }
+
+            EnsurePreviewAttackOverlay();
+            if (previewAttackOverlayRenderer != null)
+            {
+                previewAttackPropertyBlock ??= new MaterialPropertyBlock();
+                previewAttackOverlayRenderer.GetPropertyBlock(previewAttackPropertyBlock);
+                previewAttackPropertyBlock.SetColor("_Color", new Color(0.98f, 0.34f, 0.38f, 0.90f));
+                previewAttackOverlayRenderer.SetPropertyBlock(previewAttackPropertyBlock);
+                previewAttackOverlayRenderer.enabled = true;
+            }
+        }
+
+        private void EnsureFramedHighlightMaterial()
+        {
+            if (highlightRenderer == null)
+            {
+                return;
+            }
+
+            Material mat = GetFramedTileMaterial();
+            if (mat != null)
+            {
+                highlightRenderer.sharedMaterial = mat;
+            }
+        }
+
+        private void EnsurePreviewAttackOverlay()
+        {
+            if (previewAttackOverlayRenderer != null)
+            {
+                return;
+            }
+
+            Transform existing = transform.Find("PreviewAttackOverlay");
+            if (existing != null)
+            {
+                previewAttackOverlayRenderer = existing.GetComponent<MeshRenderer>();
+                if (previewAttackOverlayRenderer != null)
+                {
+                    return;
+                }
+            }
+
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "PreviewAttackOverlay";
+            quad.layer = gameObject.layer;
+
+            Collider quadCollider = quad.GetComponent<Collider>();
+            if (quadCollider != null)
+            {
+                if (Application.isPlaying)
+                {
+                    Destroy(quadCollider);
+                }
+                else
+                {
+                    DestroyImmediate(quadCollider);
+                }
+            }
+
+            Transform quadTransform = quad.transform;
+            quadTransform.SetParent(transform, false);
+            quadTransform.localPosition = highlightRenderer.transform.localPosition + Vector3.up * 0.004f;
+            quadTransform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            quadTransform.localScale = new Vector3(0.97f, 0.97f, 1f);
+
+            previewAttackOverlayRenderer = quad.GetComponent<MeshRenderer>();
+            if (previewAttackOverlayRenderer != null)
+            {
+                previewAttackOverlayRenderer.sharedMaterial = GetFramedTileMaterial();
+                previewAttackOverlayRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                previewAttackOverlayRenderer.receiveShadows = false;
+                previewAttackOverlayRenderer.enabled = false;
+            }
+        }
+
+        public static Material GetFramedTileMaterial()
+        {
+            if (cachedFramedTileMaterial != null)
+            {
+                return cachedFramedTileMaterial;
+            }
+
+            const int size = 64;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false)
+            {
+                name = "FE_FramedHighlightTile",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int edgeDist = Mathf.Min(Mathf.Min(x, size - 1 - x), Mathf.Min(y, size - 1 - y));
+                    float alpha;
+                    float brightness;
+                    if (edgeDist < 3)
+                    {
+                        alpha = 0.96f;
+                        brightness = 1f;
+                    }
+                    else if (edgeDist < 5)
+                    {
+                        alpha = 0.56f;
+                        brightness = 0.95f;
+                    }
+                    else
+                    {
+                        alpha = 0.27f;
+                        brightness = 0.88f;
+                    }
+
+                    texture.SetPixel(x, y, new Color(brightness, brightness, brightness, alpha));
+                }
+            }
+
+            texture.Apply();
+
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                shader = Shader.Find("Unlit/Transparent");
+            }
+
+            cachedFramedTileMaterial = new Material(shader)
+            {
+                name = "FE_FramedHighlightMat",
+                mainTexture = texture
+            };
+            if (cachedFramedTileMaterial.HasProperty("_Color"))
+            {
+                cachedFramedTileMaterial.SetColor("_Color", Color.white);
+            }
+
+            return cachedFramedTileMaterial;
+        }
+
+        public void SetDangerZone(bool active)
+        {
+            isInDangerZone = active;
+            if (highlightRenderer == null)
+            {
+                return;
+            }
+
+            if (!active)
+            {
+                if (dangerZoneRenderer != null)
+                {
+                    dangerZoneRenderer.enabled = false;
+                }
+
+                return;
+            }
+
+            EnsureDangerZoneOverlay();
+            if (dangerZoneRenderer != null)
+            {
+                dangerZoneRenderer.enabled = true;
+            }
+        }
+
+        private void EnsureDangerZoneOverlay()
+        {
+            if (dangerZoneRenderer != null)
+            {
+                return;
+            }
+
+            Transform existing = transform.Find("DangerZoneOverlay");
+            if (existing != null)
+            {
+                dangerZoneRenderer = existing.GetComponent<MeshRenderer>();
+                if (dangerZoneRenderer != null)
+                {
+                    return;
+                }
+            }
+
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "DangerZoneOverlay";
+            quad.layer = gameObject.layer;
+
+            Collider quadCollider = quad.GetComponent<Collider>();
+            if (quadCollider != null)
+            {
+                if (Application.isPlaying)
+                {
+                    Destroy(quadCollider);
+                }
+                else
+                {
+                    DestroyImmediate(quadCollider);
+                }
+            }
+
+            Transform quadTransform = quad.transform;
+            quadTransform.SetParent(transform, false);
+            quadTransform.localPosition = highlightRenderer.transform.localPosition + Vector3.up * 0.006f;
+            quadTransform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            quadTransform.localScale = new Vector3(0.96f, 0.96f, 1f);
+
+            dangerZoneRenderer = quad.GetComponent<MeshRenderer>();
+            if (dangerZoneRenderer != null)
+            {
+                dangerZoneRenderer.sharedMaterial = GetDangerZoneMaterial();
+                dangerZoneRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                dangerZoneRenderer.receiveShadows = false;
+                dangerZoneRenderer.enabled = false;
+            }
+        }
+
+        private static Material GetDangerZoneMaterial()
+        {
+            if (cachedDangerZoneMaterial != null)
+            {
+                return cachedDangerZoneMaterial;
+            }
+
+            const int size = 64;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false)
+            {
+                name = "FE_DangerZoneTile",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            Color outerBorder = new Color(0.96f, 0.64f, 0.93f, 0.94f);
+            Color innerGlow = new Color(0.85f, 0.31f, 0.78f, 0.62f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int edgeDist = Mathf.Min(Mathf.Min(x, size - 1 - x), Mathf.Min(y, size - 1 - y));
+                    Color pixel;
+                    if (edgeDist < 3)
+                    {
+                        pixel = outerBorder;
+                    }
+                    else if (edgeDist < 5)
+                    {
+                        pixel = innerGlow;
+                    }
+                    else
+                    {
+                        // Subtle 45-degree diagonal hatching inside deep translucent magenta fill
+                        int stripe = ((x + y) % 16);
+                        float sheen = stripe < 2 ? 0.08f : 0f;
+                        pixel = new Color(0.63f, 0.12f, 0.55f, 0.34f + sheen);
+                    }
+
+                    texture.SetPixel(x, y, pixel);
+                }
+            }
+
+            texture.Apply();
+
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                shader = Shader.Find("Unlit/Transparent");
+            }
+
+            cachedDangerZoneMaterial = new Material(shader)
+            {
+                name = "FE_DangerZoneMat",
+                mainTexture = texture
+            };
+            if (cachedDangerZoneMaterial.HasProperty("_Color"))
+            {
+                cachedDangerZoneMaterial.SetColor("_Color", Color.white);
+            }
+
+            return cachedDangerZoneMaterial;
+        }
+
         private void RefreshTileColor()
         {
             if (highlightRenderer == null)
@@ -189,25 +505,26 @@ namespace FE.Presentation
             }
             else if (isInMovement)
             {
-                color = movementColor;
-            } 
+                color = new Color(0.32f, 0.64f, 1.0f, 0.92f);
+            }
             else if (isInAttack)
             {
-                color = attackColor;
+                color = new Color(0.98f, 0.34f, 0.38f, 0.92f);
             }
             else if (isInHoverMovement)
             {
-                color = hoveredMovementColor;
+                color = new Color(0.46f, 0.78f, 1.0f, 0.80f);
             }
             else if (isInHoverAttack)
             {
-                color = hoveredAttackColor;
+                color = new Color(0.98f, 0.44f, 0.48f, 0.80f);
             }
             else
             {
-                color = attackColor;
+                color = new Color(0.98f, 0.34f, 0.38f, 0.92f);
             }
 
+            EnsureFramedHighlightMaterial();
             propertyBlock ??= new MaterialPropertyBlock();
             highlightRenderer.GetPropertyBlock(propertyBlock);
             propertyBlock.SetColor("_Color", color);

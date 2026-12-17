@@ -12,7 +12,13 @@ namespace FE.Core
         NextStrikeCritBonus,
         AttackSpeedBonus,
         Poisoned,
-        ApplyPoisonOnHit
+        ApplyPoisonOnHit,
+        Broken,
+        PAtkDelta,
+        MAtkDelta,
+        PhyDefDelta,
+        MagicDefDelta,
+        AllStatsDelta
     }
 
     public enum StatusScope

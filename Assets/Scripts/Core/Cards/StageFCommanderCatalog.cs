@@ -41,8 +41,10 @@ namespace FE.Core
             if (card != null &&
                 card.Color == CardColor.Purple &&
                 card.CastMode == CardCastMode.UnitSkill &&
-                context?.Cards != null &&
-                context.Cards.PurpleUnitSkillsPlayedThisTurn == 0)
+                context != null &&
+                context.Counters.GetTurn(
+                    BattleCounterStore.CardPlayedColorModeKey(CardColor.Purple, CardCastMode.UnitSkill)) == 0 &&
+                (context.Cards == null || context.Cards.PurpleUnitSkillsPlayedThisTurn == 0))
             {
                 return currentCost - 1;
             }
@@ -251,6 +253,177 @@ namespace FE.Core
                 maxCopies: 2);
         }
 
+        public static CardProfile CreatePowerStrikeBuffCard()
+        {
+            return CardProfile.CreateComposable(
+                "power_strike_buff",
+                "重斩蓄力",
+                "使一名友方单位下次攻击（仅第一击）造成的伤害 +6（持续 1 回合）。",
+                energyCost: 1,
+                CardCastMode.CommanderTactic,
+                CardTargetKind.AllyUnit,
+                CardColor.Red,
+                new[]
+                {
+                    CardEffectAtom.ApplyStatus(
+                        UnitStatusType.NextStrikeDamageBonus,
+                        6,
+                        durationTurns: 1,
+                        scope: StatusScope.NextStrike,
+                        stackMode: StatusStackMode.Additive)
+                },
+                CardAreaShape.Single(),
+                role: CardRole.Normal,
+                tags: CardTags.Buff,
+                xpLevel: 0,
+                maxCopies: 2);
+        }
+
+        public static CardProfile CreateEarthshatterHammerCard()
+        {
+            return CardProfile.CreateComposable(
+                "earthshatter_hammer",
+                "裂地重锤",
+                "单位技（近战物理装备）：向选定方向砸落 3×3 重锤，对范围内全体敌人造成（物攻+5）物理伤害。",
+                energyCost: 2,
+                CardCastMode.UnitSkill,
+                CardTargetKind.Direction,
+                CardColor.Red,
+                new[] { CardEffectAtom.PhysicalDamage(5) },
+                CardAreaShape.Hammer3x3(),
+                role: CardRole.Normal,
+                tags: CardTags.AoE,
+                xpLevel: 0,
+                maxCopies: 2,
+                casterRequirement: CasterWeaponRequirement.Melee);
+        }
+
+        public static CardProfile CreatePiercingThrustCard()
+        {
+            return CardProfile.CreateComposable(
+                "piercing_thrust",
+                "贯穿突刺",
+                "单位技（物理装备）：向前方直线 4 格突刺，对路径上全体敌人造成（物攻+4）物理伤害。",
+                energyCost: 2,
+                CardCastMode.UnitSkill,
+                CardTargetKind.Direction,
+                CardColor.Red,
+                new[] { CardEffectAtom.PhysicalDamage(4) },
+                CardAreaShape.Line(4),
+                role: CardRole.Normal,
+                tags: CardTags.AoE,
+                xpLevel: 0,
+                maxCopies: 2,
+                casterRequirement: CasterWeaponRequirement.Physical);
+        }
+
+        public static CardProfile CreateRaiseWallCard()
+        {
+            return CardProfile.CreateComposable(
+                "raise_wall",
+                "筑墙",
+                "在目标无人可行走地块筑起 1 回合不可通行的城墙地形。",
+                energyCost: 1,
+                CardCastMode.CommanderTactic,
+                CardTargetKind.Tile,
+                CardColor.Blue,
+                new[] { CardEffectAtom.ReplaceBaseTerrain(TerrainType.Wall, durationTurns: 1) },
+                CardAreaShape.UnoccupiedTile(),
+                role: CardRole.Normal,
+                tags: CardTags.Terrain,
+                xpLevel: 0,
+                maxCopies: 2);
+        }
+
+        public static CardProfile CreateGaleStepCard()
+        {
+            return CardProfile.CreateComposable(
+                "gale_step",
+                "疾风步",
+                "使一名友方单位本回合攻速 +4（更容易触发追击或避免被追击）。",
+                energyCost: 1,
+                CardCastMode.CommanderTactic,
+                CardTargetKind.AllyUnit,
+                CardColor.Green,
+                new[]
+                {
+                    CardEffectAtom.ApplyStatus(
+                        UnitStatusType.AttackSpeedBonus,
+                        4,
+                        durationTurns: 1,
+                        scope: StatusScope.FullTurn,
+                        stackMode: StatusStackMode.Additive)
+                },
+                CardAreaShape.Single(),
+                role: CardRole.Normal,
+                tags: CardTags.Buff,
+                xpLevel: 0,
+                maxCopies: 2);
+        }
+
+        public static CardProfile CreateVenomCoatingCard()
+        {
+            return CardProfile.CreateComposable(
+                "venom_coating",
+                "淬毒箭",
+                "使一名友方单位下次攻击命中时为敌人附加 2 回合中毒（每回合开始扣 4 点生命）。",
+                energyCost: 1,
+                CardCastMode.CommanderTactic,
+                CardTargetKind.AllyUnit,
+                CardColor.Green,
+                new[]
+                {
+                    CardEffectAtom.ApplyStatus(
+                        UnitStatusType.ApplyPoisonOnHit,
+                        4,
+                        durationTurns: 1,
+                        scope: StatusScope.NextStrike,
+                        stackMode: StatusStackMode.Unique)
+                },
+                CardAreaShape.Single(),
+                role: CardRole.Normal,
+                tags: CardTags.Buff | CardTags.Debuff,
+                xpLevel: 0,
+                maxCopies: 2);
+        }
+
+        public static CardProfile CreateHealingLightCard()
+        {
+            return CardProfile.CreateComposable(
+                "healing_light",
+                "治愈之光",
+                "为一名友方单位立即回复 10 点生命值。",
+                energyCost: 1,
+                CardCastMode.CommanderTactic,
+                CardTargetKind.AllyUnit,
+                CardColor.Purple,
+                new[] { CardEffectAtom.Heal(10) },
+                CardAreaShape.Single(),
+                role: CardRole.Normal,
+                tags: CardTags.Heal,
+                xpLevel: 0,
+                maxCopies: 2);
+        }
+
+        public static CardProfile CreateSanctuaryPrayerCard()
+        {
+            return CardProfile.CreateComposable(
+                "sanctuary_prayer",
+                "圣域祷言",
+                "单位技（魔导书装备）：以自身为中心对 13 格菱形范围内全体友军（含自身）回复 8 点生命值。",
+                energyCost: 2,
+                CardCastMode.UnitSkill,
+                CardTargetKind.Self,
+                CardColor.Purple,
+                new[] { CardEffectAtom.Heal(8) },
+                CardAreaShape.SelfDiamond(2, includeCenter: true),
+                role: CardRole.Normal,
+                tags: CardTags.Heal | CardTags.AoE,
+                xpLevel: 0,
+                maxCopies: 1,
+                casterRequirement: CasterWeaponRequirement.Tome);
+        }
+
         public static CommanderProfile CreateArcherCommanderProfile()
         {
             return new CommanderProfile(
@@ -295,13 +468,13 @@ namespace FE.Core
                     var deck = new List<CardProfile>
                     {
                         CreateSnareTrapCard(),
-                        CreateSnareTrapCard(),
+                        CreateGaleStepCard(),
+                        CreateVenomCoatingCard(),
                         CreateColoredSwiftOrderCard(),
-                        CreateColoredSwiftOrderCard(),
-                        CreateColoredIronShieldCard(),
-                        CreateColoredIronShieldCard(),
-                        CreateColoredEmpowermentArrayCard(),
-                        CreateColoredEmpowermentArrayCard(),
+                        CreatePowerStrikeBuffCard(),
+                        CreatePowerStrikeBuffCard(),
+                        CreateEarthshatterHammerCard(),
+                        CreatePiercingThrustCard(),
                         commander.SignatureCard,
                         commander.WeaknessCard
                     };
@@ -314,12 +487,12 @@ namespace FE.Core
                     var deck = new List<CardProfile>
                     {
                         CreateMistVeilCard(),
-                        CreateMistVeilCard(),
-                        CreatePurpleArcaneBoltCard(),
-                        CreatePurpleArcaneBoltCard(),
                         CreateColoredEmpowermentArrayCard(),
-                        CreateColoredEmpowermentArrayCard(),
-                        CreateColoredIronShieldCard(),
+                        CreatePurpleArcaneBoltCard(),
+                        CreateHealingLightCard(),
+                        CreateHealingLightCard(),
+                        CreateSanctuaryPrayerCard(),
+                        CreateRaiseWallCard(),
                         CreateColoredIronShieldCard(),
                         commander.SignatureCard,
                         commander.WeaknessCard

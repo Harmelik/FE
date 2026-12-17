@@ -10,6 +10,19 @@ namespace FE.Core
             BattleMap map,
             GridCoord startPosition)
         {
+            return TryCalculateAttackRangesByGrid(
+                unit,
+                map,
+                startPosition,
+                useAllEquippableWeapons: true);
+        }
+
+        public static HashSet<GridCoord> TryCalculateAttackRangesByGrid(
+            BattleUnit unit,
+            BattleMap map,
+            GridCoord startPosition,
+            bool useAllEquippableWeapons)
+        {
             if (unit == null ||
                 map == null ||
                 unit.IsDead ||
@@ -18,16 +31,46 @@ namespace FE.Core
                 return null;
             }
 
-            int minRange = unit.EquippedWeapon.MinRange;
-            int maxRange = unit.EquippedWeapon.MaxRange;
+            var weaponRanges = new List<(int minRange, int maxRange)>();
+            int overallMaxRange = 0;
+
+            if (useAllEquippableWeapons && unit.Inventory != null && unit.Inventory.Count > 0)
+            {
+                for (int i = 0; i < unit.Inventory.Count; i++)
+                {
+                    if (!unit.CanEquipInventorySlot(i))
+                    {
+                        continue;
+                    }
+
+                    WeaponProfile weapon = unit.Inventory[i].Weapon;
+                    var pair = (weapon.MinRange, weapon.MaxRange);
+                    if (!weaponRanges.Contains(pair))
+                    {
+                        weaponRanges.Add(pair);
+                    }
+
+                    if (weapon.MaxRange > overallMaxRange)
+                    {
+                        overallMaxRange = weapon.MaxRange;
+                    }
+                }
+            }
+
+            if (weaponRanges.Count == 0)
+            {
+                weaponRanges.Add((unit.EquippedWeapon.MinRange, unit.EquippedWeapon.MaxRange));
+                overallMaxRange = unit.EquippedWeapon.MaxRange;
+            }
+
             var result = new HashSet<GridCoord>();
 
-            for (int y = startPosition.y - maxRange;
-                 y <= startPosition.y + maxRange;
+            for (int y = startPosition.y - overallMaxRange;
+                 y <= startPosition.y + overallMaxRange;
                  y++)
             {
-                for (int x = startPosition.x - maxRange;
-                     x <= startPosition.x + maxRange;
+                for (int x = startPosition.x - overallMaxRange;
+                     x <= startPosition.x + overallMaxRange;
                      x++)
                 {
                     var coord = new GridCoord(x, y);
@@ -41,13 +84,50 @@ namespace FE.Core
                         Math.Abs(startPosition.x - coord.x) +
                         Math.Abs(startPosition.y - coord.y);
 
-                    if (distance < minRange ||
-                        distance > maxRange)
+                    for (int r = 0; r < weaponRanges.Count; r++)
+                    {
+                        (int minRange, int maxRange) = weaponRanges[r];
+                        if (distance >= minRange && distance <= maxRange)
+                        {
+                            result.Add(coord);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        public static HashSet<GridCoord> TryCalculateAttackRangesForWeapon(
+            BattleMap map,
+            GridCoord startPosition,
+            WeaponProfile weapon)
+        {
+            var result = new HashSet<GridCoord>();
+            if (map == null || weapon == null || !map.IsInside(startPosition))
+            {
+                return result;
+            }
+
+            int minRange = weapon.MinRange;
+            int maxRange = weapon.MaxRange;
+
+            for (int y = startPosition.y - maxRange; y <= startPosition.y + maxRange; y++)
+            {
+                for (int x = startPosition.x - maxRange; x <= startPosition.x + maxRange; x++)
+                {
+                    var coord = new GridCoord(x, y);
+                    if (!map.IsInside(coord))
                     {
                         continue;
                     }
 
-                    result.Add(coord);
+                    int distance = Math.Abs(startPosition.x - coord.x) + Math.Abs(startPosition.y - coord.y);
+                    if (distance >= minRange && distance <= maxRange)
+                    {
+                        result.Add(coord);
+                    }
                 }
             }
 
@@ -80,6 +160,45 @@ namespace FE.Core
                 }
 
                 result.UnionWith(exactRange);
+            }
+
+            return result;
+        }
+
+        public static HashSet<GridCoord> CalculateGlobalEnemyDangerZone(BattleContext context)
+        {
+            var result = new HashSet<GridCoord>();
+            if (context == null || context.Map == null || context.Units == null)
+            {
+                return result;
+            }
+
+            foreach (BattleUnit unit in context.Units.AllUnits)
+            {
+                if (unit == null ||
+                    unit.IsDead ||
+                    unit.Fac != Faction.Enemy)
+                {
+                    continue;
+                }
+
+                if (!MovementQuery.TryCalculate(
+                        unit,
+                        context.Map,
+                        context.Units,
+                        out MovementRange movement))
+                {
+                    continue;
+                }
+
+                HashSet<GridCoord> coverage = CalculateCoverage(
+                    unit,
+                    context.Map,
+                    movement);
+                if (coverage != null)
+                {
+                    result.UnionWith(coverage);
+                }
             }
 
             return result;

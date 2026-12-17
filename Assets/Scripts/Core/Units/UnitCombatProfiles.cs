@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace FE.Core
 {
@@ -29,12 +30,16 @@ namespace FE.Core
         public WeaponCategory EquippableWeaponCategories { get; }
         public int Movement { get; }
         public MovementType MovementType { get; }
+        public bool ImmuneToBreak { get; }
+        public IReadOnlyList<int> ClassPassiveIds { get; }
 
         public UnitClassProfile(
             string displayName,
             WeaponCategory equippableWeaponCategories,
             int movement,
-            MovementType movementType = MovementType.Foot)
+            MovementType movementType = MovementType.Foot,
+            bool immuneToBreak = false,
+            IReadOnlyList<int> classPassiveIds = null)
         {
             if (string.IsNullOrWhiteSpace(displayName))
             {
@@ -62,6 +67,28 @@ namespace FE.Core
             EquippableWeaponCategories = equippableWeaponCategories;
             Movement = movement;
             MovementType = movementType;
+            ImmuneToBreak = immuneToBreak;
+            ClassPassiveIds = SanitizePassiveIds(classPassiveIds);
+        }
+
+        private static IReadOnlyList<int> SanitizePassiveIds(IReadOnlyList<int> source)
+        {
+            if (source == null || source.Count == 0)
+            {
+                return Array.Empty<int>();
+            }
+
+            var list = new List<int>(source.Count);
+            for (int i = 0; i < source.Count; i++)
+            {
+                int id = source[i];
+                if (id > 0 && !list.Contains(id))
+                {
+                    list.Add(id);
+                }
+            }
+
+            return list.Count == 0 ? Array.Empty<int>() : Array.AsReadOnly(list.ToArray());
         }
 
         public bool CanEquip(WeaponCategory category)
@@ -86,6 +113,7 @@ namespace FE.Core
         public int MinRange { get; }
         public int MaxRange { get; }
         public int Avoid { get; }
+        public bool ReversesWeaponTriangle { get; }
 
         public WeaponProfile(
             string displayName,
@@ -96,7 +124,8 @@ namespace FE.Core
             int crit,
             int minRange,
             int maxRange,
-            int avoid = 0)
+            int avoid = 0,
+            bool reversesWeaponTriangle = false)
         {
             if (string.IsNullOrWhiteSpace(displayName))
             {
@@ -147,6 +176,7 @@ namespace FE.Core
             MinRange = minRange;
             MaxRange = maxRange;
             Avoid = avoid;
+            ReversesWeaponTriangle = reversesWeaponTriangle;
         }
 
         public bool CanAttackAtDistance(int distance)

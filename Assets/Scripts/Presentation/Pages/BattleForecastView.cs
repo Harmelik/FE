@@ -99,16 +99,26 @@ namespace FE.Presentation
 
             if (playerWeaponName != null)
             {
-                playerWeaponName.text = !string.IsNullOrEmpty(attackerWeaponOverride)
+                string basePlayerWeapon = !string.IsNullOrEmpty(attackerWeaponOverride)
                     ? attackerWeaponOverride
                     : (player.EquippedWeapon != null ? player.EquippedWeapon.DisplayName : string.Empty);
+                playerWeaponName.text = basePlayerWeapon + FormatTriangleTag(
+                    forecast.AttackerTriangleOutcome,
+                    forecast.TriangleReversed);
             }
 
             if (enemyWeaponName != null)
             {
-                enemyWeaponName.text = enemy.EquippedWeapon != null
+                string baseEnemyWeapon = enemy.EquippedWeapon != null
                     ? enemy.EquippedWeapon.DisplayName
                     : string.Empty;
+                string breakTag = forecast.WillBreakDefender
+                    ? " <color=#FFAA22>BREAK!</color>"
+                    : (forecast.DefenderAlreadyBroken ? " <color=#FFAA22>破防中</color>" : string.Empty);
+                enemyWeaponName.text =
+                    baseEnemyWeapon +
+                    FormatTriangleTag(forecast.DefenderTriangleOutcome, forecast.TriangleReversed) +
+                    breakTag;
             }
 
             CombatSideForecast playerForecast = forecast.AttackerForecast;
@@ -170,6 +180,19 @@ namespace FE.Presentation
                 enemyCrit.text = enemyForecast.CanAttack
                     ? $"{enemyForecast.CritChance}%"
                     : "--";
+            }
+        }
+
+        private static string FormatTriangleTag(WeaponTriangleOutcome outcome, bool reversed)
+        {
+            switch (outcome)
+            {
+                case WeaponTriangleOutcome.Advantage:
+                    return reversed ? " <color=#4CE87A>▲▲</color>" : " <color=#4CE87A>▲</color>";
+                case WeaponTriangleOutcome.Disadvantage:
+                    return reversed ? " <color=#FF6B6B>▼▼</color>" : " <color=#FF6B6B>▼</color>";
+                default:
+                    return string.Empty;
             }
         }
 

@@ -39,7 +39,38 @@ namespace FE.Presentation
 
                     if (strike.Hit)
                     {
-                        if (strike.Damage > 0)
+                        if (strike.TriggeredPassives != null && strike.TriggeredPassives.Count > 0)
+                        {
+                            for (int p = 0; p < strike.TriggeredPassives.Count; p++)
+                            {
+                                PassiveTriggerRecord proc = strike.TriggeredPassives[p];
+                                BattleUnitView procOwnerView = proc.UnitId == attackResult.AttackerId ? attackerView : defenderView;
+                                if (procOwnerView != null && !string.IsNullOrEmpty(proc.PassiveName))
+                                {
+                                    Color procColor = strike.LethalEvaded
+                                        ? new Color(1f, 0.88f, 0.24f, 1f)
+                                        : (proc.IsDefenseProc
+                                            ? new Color(0.50f, 0.90f, 1f, 1f)
+                                            : new Color(1f, 0.80f, 0.26f, 1f));
+                                    ShowCardFeedback(
+                                        procOwnerView.transform.position + Vector3.up * 0.24f,
+                                        proc.PassiveName + "!",
+                                        procColor);
+                                }
+                            }
+                        }
+
+                        if (strike.LethalEvaded)
+                        {
+                            if (strike.LethalHealAmount > 0)
+                            {
+                                ShowCardFeedback(
+                                    targetView.transform.position + Vector3.up * 0.14f,
+                                    "+" + strike.LethalHealAmount,
+                                    new Color(0.45f, 0.96f, 0.55f, 1f));
+                            }
+                        }
+                        else if (strike.Damage > 0)
                         {
                             ShowCombatFeedback(
                                 targetView,
@@ -65,6 +96,22 @@ namespace FE.Presentation
                                 strike.IsCrit);
                         }
 
+                        if (strike.LifestealHeal > 0)
+                        {
+                            ShowCardFeedback(
+                                strikerView.transform.position + Vector3.up * 0.16f,
+                                "+" + strike.LifestealHeal,
+                                new Color(0.45f, 0.96f, 0.55f, 1f));
+                        }
+
+                        if (i == 0 && attackResult.DefenderBroken)
+                        {
+                            ShowCardFeedback(
+                                targetView.transform.position + Vector3.up * 0.28f,
+                                "BREAK!",
+                                new Color(1f, 0.78f, 0.22f, 1f));
+                        }
+
                         yield return targetView.PlayHitReaction().WaitForCompletion();
                     }
                     else
@@ -77,11 +124,13 @@ namespace FE.Presentation
                     if (strike.TargetDefeated)
                     {
                         yield return targetView.PlayDefeat().WaitForCompletion();
+                        ShowPostCombatEvents(attackResult, attackerView, defenderView);
                         onComplete?.Invoke();
                         yield break;
                     }
                 }
 
+                ShowPostCombatEvents(attackResult, attackerView, defenderView);
                 onComplete?.Invoke();
                 yield break;
             }
@@ -91,6 +140,13 @@ namespace FE.Presentation
             if (attackResult.AttackerHit)
             {
                 ShowCombatFeedback(defenderView, true, attackResult.AttackerDamage, false, attackResult.AttackerCritted);
+                if (attackResult.DefenderBroken)
+                {
+                    ShowCardFeedback(
+                        defenderView.transform.position + Vector3.up * 0.28f,
+                        "BREAK!",
+                        new Color(1f, 0.78f, 0.22f, 1f));
+                }
 
                 yield return defenderView.PlayHitReaction().WaitForCompletion();
             }
@@ -147,6 +203,39 @@ namespace FE.Presentation
                 color);
         }
 
+        private void ShowPostCombatEvents(
+            CombatAttackResult attackResult,
+            BattleUnitView attackerView,
+            BattleUnitView defenderView)
+        {
+            if (attackResult.PostCombatEvents == null || attackResult.PostCombatEvents.Count == 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < attackResult.PostCombatEvents.Count; i++)
+            {
+                PassiveCombatEvent evt = attackResult.PostCombatEvents[i];
+                BattleUnitView view = null;
+                if (evt.UnitId == attackResult.AttackerId)
+                {
+                    view = attackerView;
+                }
+                else if (evt.UnitId == attackResult.DefenderId)
+                {
+                    view = defenderView;
+                }
+
+                if (view != null && !string.IsNullOrEmpty(evt.Label))
+                {
+                    Color color = evt.IsBuff
+                        ? new Color(0.55f, 0.96f, 0.62f, 1f)
+                        : new Color(0.95f, 0.50f, 0.92f, 1f);
+                    ShowCardFeedback(view.transform.position + Vector3.up * (0.18f + i * 0.14f), evt.Label, color);
+                }
+            }
+        }
+
         public IEnumerator PlayCardSkillRoutine(
             BattleUnitView casterView,
             BattleUnitView targetView,
@@ -159,12 +248,25 @@ namespace FE.Presentation
                 playResult.UnitHits.Count > 0 &&
                 unitsViewController != null)
             {
-                GridCoord lungeGrid = playResult.TargetGrid ?? playResult.UnitHits[0].Grid;
-                if (casterView != null)
+                bool hasDamageOrShield = false;
+                for (int i = 0; i < playResult.UnitHits.Count; i++)
                 {
-                    yield return casterView
-                        .PlayActionLunge(lungeGrid)
-                        .WaitForCompletion();
+                    if (playResult.UnitHits[i].DamageDealt > 0 ||
+                        playResult.UnitHits[i].ShieldAbsorbed > 0)
+                    {
+                        hasDamageOrShield = true;
+                        break;
+                    }
+                }
+
+                GridCoord lungeGrid = playResult.TargetGrid ?? playResult.UnitHits[0].Grid;
+                if (hasDamageOrShield && casterView != null)
+                {
+                    Tween lungeTween = casterView.PlayActionLunge(lungeGrid);
+                    if (lungeTween != null)
+                    {
+                        yield return lungeTween.WaitForCompletion();
+                    }
                 }
 
                 var defeatedViews = new List<BattleUnitView>();
@@ -182,6 +284,7 @@ namespace FE.Presentation
                     if (hit.DamageDealt > 0)
                     {
                         ShowCombatFeedback(hitView, true, hit.DamageDealt, false);
+                        lastHitTween = hitView.PlayHitReaction();
                     }
                     else if (hit.ShieldAbsorbed > 0)
                     {
@@ -189,9 +292,23 @@ namespace FE.Presentation
                             hitView.transform.position,
                             "护盾格挡",
                             new Color(0.58f, 0.94f, 1f, 1f));
+                        lastHitTween = hitView.PlayHitReaction();
+                    }
+                    else if (hit.HealApplied > 0)
+                    {
+                        ShowCardFeedback(
+                            hitView.transform.position,
+                            $"+{hit.HealApplied} HP",
+                            new Color(0.38f, 0.96f, 0.54f, 1f));
+                    }
+                    else if (!hasDamageOrShield)
+                    {
+                        ShowCardFeedback(
+                            hitView.transform.position,
+                            "生命已满",
+                            new Color(0.68f, 0.96f, 0.78f, 1f));
                     }
 
-                    lastHitTween = hitView.PlayHitReaction();
                     if (hit.Defeated)
                     {
                         defeatedViews.Add(hitView);
@@ -203,11 +320,13 @@ namespace FE.Presentation
                     yield return lastHitTween.WaitForCompletion();
                 }
 
-                if (casterView != null)
+                if (hasDamageOrShield && casterView != null)
                 {
-                    yield return casterView
-                        .PlayReturnToGrid(casterDestination)
-                        .WaitForCompletion();
+                    Tween returnTween = casterView.PlayReturnToGrid(casterDestination);
+                    if (returnTween != null)
+                    {
+                        yield return returnTween.WaitForCompletion();
+                    }
                 }
 
                 for (int i = 0; i < defeatedViews.Count; i++)

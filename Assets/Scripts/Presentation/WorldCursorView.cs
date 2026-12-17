@@ -42,6 +42,10 @@ namespace FE.Presentation
             new Color(1f, 0.16f, 0.16f, 1f);
         private bool isInitialized;
         private MaterialPropertyBlock propertyBlock;
+        private MaterialPropertyBlock ripplePropertyBlock;
+        private LineRenderer rippleRenderer;
+        private WorldCursorStyle currentStyle;
+        private float rippleElapsed;
         private static Material sharedOverlayCursorMaterial;
 
         public bool IsVisible =>
@@ -66,6 +70,7 @@ namespace FE.Presentation
 
         public void SetStyle(WorldCursorStyle style)
         {
+            currentStyle = style;
             if (lineRenderer == null)
             {
                 return;
@@ -85,6 +90,20 @@ namespace FE.Presentation
             lineRenderer.GetPropertyBlock(propertyBlock);
             propertyBlock.SetColor("_Color", color);
             lineRenderer.SetPropertyBlock(propertyBlock);
+
+            bool showRipple = style == WorldCursorStyle.ValidTarget || style == WorldCursorStyle.ActiveTarget;
+            if (showRipple)
+            {
+                EnsureRippleRing();
+                if (rippleRenderer != null)
+                {
+                    rippleRenderer.enabled = true;
+                }
+            }
+            else if (rippleRenderer != null)
+            {
+                rippleRenderer.enabled = false;
+            }
         }
 
         public void Hide()
@@ -94,7 +113,70 @@ namespace FE.Presentation
                 lineRenderer.enabled = false;
             }
 
+            if (rippleRenderer != null)
+            {
+                rippleRenderer.enabled = false;
+            }
+
             gameObject.SetActive(false);
+        }
+
+        private void Update()
+        {
+            if (rippleRenderer == null ||
+                (currentStyle != WorldCursorStyle.ValidTarget && currentStyle != WorldCursorStyle.ActiveTarget))
+            {
+                return;
+            }
+
+            rippleElapsed += Time.unscaledDeltaTime * 1.45f;
+            float phase = Mathf.Repeat(rippleElapsed, 1f);
+            float scale = Mathf.Lerp(0.86f, 1.42f, phase);
+            float alpha = (1f - phase) * (currentStyle == WorldCursorStyle.ActiveTarget ? 0.92f : 0.72f);
+
+            rippleRenderer.transform.localScale = new Vector3(scale, 1f, scale);
+            ripplePropertyBlock ??= new MaterialPropertyBlock();
+            rippleRenderer.GetPropertyBlock(ripplePropertyBlock);
+            Color baseColor = currentStyle == WorldCursorStyle.ActiveTarget ? activeTargetColor : new Color(1f, 0.25f, 0.30f, 1f);
+            baseColor.a = alpha;
+            ripplePropertyBlock.SetColor("_Color", baseColor);
+            rippleRenderer.SetPropertyBlock(ripplePropertyBlock);
+        }
+
+        private void EnsureRippleRing()
+        {
+            if (rippleRenderer != null)
+            {
+                return;
+            }
+
+            var rippleGo = new GameObject("RippleRing");
+            rippleGo.transform.SetParent(transform, false);
+            rippleGo.transform.localPosition = new Vector3(0f, 0.005f, 0f);
+            rippleRenderer = rippleGo.AddComponent<LineRenderer>();
+            rippleRenderer.useWorldSpace = false;
+            rippleRenderer.loop = true;
+            rippleRenderer.widthMultiplier = Mathf.Max(0.02f, lineWidth * 0.9f);
+            rippleRenderer.numCapVertices = 2;
+            rippleRenderer.numCornerVertices = 2;
+            rippleRenderer.alignment = LineAlignment.View;
+            rippleRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            rippleRenderer.receiveShadows = false;
+            if (sharedOverlayCursorMaterial != null)
+            {
+                rippleRenderer.sharedMaterial = sharedOverlayCursorMaterial;
+            }
+
+            int count = Mathf.Max(16, circleSegments);
+            rippleRenderer.positionCount = count;
+            float radius = size * 0.85f;
+            for (int i = 0; i < count; i++)
+            {
+                float angle = i * Mathf.PI * 2f / count;
+                rippleRenderer.SetPosition(i, new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius));
+            }
+
+            rippleRenderer.enabled = false;
         }
 
         private void Initialize()

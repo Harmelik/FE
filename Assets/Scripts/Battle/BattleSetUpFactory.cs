@@ -38,6 +38,8 @@ namespace FE.Battle
                     "BattleEncounterConfig has no objective config.");
             }
 
+            BattleConfigLoader.EnsureLoaded();
+
             ValidateBossDeployments(config);
             BattleLaunchData launchData =
                 StageFCommanderCatalog.CreatePresetLaunchData(commanderPreset);
@@ -239,7 +241,9 @@ namespace FE.Battle
                 deployment.ToGridCoord(),
                 deployment.IsBoss,
                 initialInventory,
-                isCommander);
+                isCommander,
+                definition.PersonalPassiveIds,
+                definition.EquippedPassiveIds);
         }
     }
 }

@@ -66,8 +66,7 @@ namespace FE.Core
                         destination,
                         targetGrid);
 
-                    if (!enemy.EquippedWeapon
-                            .CanAttackAtDistance(distance))
+                    if (enemy.GetEquippableWeaponSlotsForDistance(distance).Count == 0)
                     {
                         continue;
                     }

@@ -17,6 +17,7 @@ namespace FE.Battle
         [SerializeField] private int avoid;
         [SerializeField, Min(1)] private int minRange = 1;
         [SerializeField, Min(1)] private int maxRange = 1;
+        [SerializeField] private bool reversesWeaponTriangle;
 
         public string DisplayName => displayName;
         public WeaponCategory Category => category;
@@ -27,6 +28,7 @@ namespace FE.Battle
         public int Avoid => avoid;
         public int MinRange => minRange;
         public int MaxRange => maxRange;
+        public bool ReversesWeaponTriangle => reversesWeaponTriangle;
 
         public WeaponProfile CreateProfile()
         {
@@ -39,7 +41,8 @@ namespace FE.Battle
                 crit,
                 minRange,
                 maxRange,
-                avoid);
+                avoid,
+                reversesWeaponTriangle);
         }
 
         private void OnValidate()

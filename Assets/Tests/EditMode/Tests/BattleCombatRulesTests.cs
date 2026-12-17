@@ -116,10 +116,10 @@ namespace FE.Tests
         public void CombatAttackResolver_ExecutesFollowUpOrder_AndThreeTimesCritDamage()
         {
             var swordClass = new UnitClassProfile("Swordmaster", WeaponCategory.Sword, 5);
-            var lanceClass = new UnitClassProfile("Knight", WeaponCategory.Lance, 4);
+            var knightSwordClass = new UnitClassProfile("Knight", WeaponCategory.Sword, 4);
 
             var ironSword = new WeaponProfile("铁剑", WeaponCategory.Sword, DamageType.Physical, might: 5, hit: 90, crit: 20, minRange: 1, maxRange: 1);
-            var ironLance = new WeaponProfile("铁枪", WeaponCategory.Lance, DamageType.Physical, might: 4, hit: 85, crit: 0, minRange: 1, maxRange: 1);
+            var knightSword = new WeaponProfile("重剑", WeaponCategory.Sword, DamageType.Physical, might: 4, hit: 85, crit: 0, minRange: 1, maxRange: 1);
 
             var fastHero = new BattleUnit(
                 new UnitId(1),
@@ -136,8 +136,8 @@ namespace FE.Tests
                 Faction.Enemy,
                 "重甲",
                 1,
-                lanceClass,
-                ironLance,
+                knightSwordClass,
+                knightSword,
                 UnitStats.Create(maxHP: 40, patk: 8, phyDef: 4, matk: 0, magicDef: 2, speed: 6, dexterity: 10, luck: 5),
                 new GridCoord(1, 0));
 

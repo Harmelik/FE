@@ -34,6 +34,7 @@ namespace FE.Presentation
         public event Action<float> CameraZoomRequested;
         public event Action CameraResetRequested;
         public event Action CameraOverviewToggled;
+        public event Action DangerZoneToggleRequested;
         public event Action<BattleInputMode> InputModeChanged;
         public event Action FocusRequested;
 
@@ -214,6 +215,12 @@ namespace FE.Presentation
                 Input.GetKeyDown(KeyCode.JoystickButton8))
             {
                 CameraOverviewToggled?.Invoke();
+            }
+
+            if (Input.GetKeyDown(KeyCode.X) ||
+                Input.GetKeyDown(KeyCode.JoystickButton2))
+            {
+                DangerZoneToggleRequested?.Invoke();
             }
 
             if (Input.GetKeyDown(KeyCode.T) ||

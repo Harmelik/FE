@@ -228,7 +228,8 @@ namespace FE.Presentation
                     new MoveAndAttackCommand(
                         enemy.Id,
                         target.Id,
-                        plan.Destination));
+                        plan.Destination,
+                        plan.EquipWeaponSlotIndex));
 
                 if (result.BattleOutcome.HasValue)
                 {

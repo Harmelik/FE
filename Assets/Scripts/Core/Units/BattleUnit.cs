@@ -42,6 +42,7 @@ namespace FE.Core
     public class BattleUnit
     {
         public const int MaxInventoryCapacity = 5;
+        public const int DefaultMaxEquippedPassives = 2;
 
         public UnitId Id { get; }
         public Faction Fac { get; }
@@ -58,60 +59,95 @@ namespace FE.Core
                 : BaseStats.PAtk) +
             EquippedWeapon.Might;
 
-        public int GetAttackPower(TerrainProfile terrain)
+        public int GetAttackPower(TerrainProfile terrain, WeaponProfile weaponOverride = null)
         {
-            return AttackPower +
-                   (terrain?.GetAttackBonus(
-                       EquippedWeapon.DamageType) ?? 0);
+            WeaponProfile weapon = weaponOverride ?? EquippedWeapon;
+            int allStats = GetStatusSum(UnitStatusType.AllStatsDelta);
+            int baseAttack = weapon.DamageType == DamageType.Magical
+                ? BaseStats.MAtk + GetStatusSum(UnitStatusType.MAtkDelta)
+                : BaseStats.PAtk + GetStatusSum(UnitStatusType.PAtkDelta);
+            return Math.Max(
+                0,
+                baseAttack +
+                allStats +
+                weapon.Might +
+                (terrain?.GetAttackBonus(weapon.DamageType) ?? 0));
+        }
+
+        public int GetEffectiveDefense(DamageType incomingDamageType, TerrainProfile terrain = null)
+        {
+            int allStats = GetStatusSum(UnitStatusType.AllStatsDelta);
+            int baseDefense = incomingDamageType == DamageType.Magical
+                ? BaseStats.MagicDef + GetStatusSum(UnitStatusType.MagicDefDelta)
+                : BaseStats.PhyDef + GetStatusSum(UnitStatusType.PhyDefDelta);
+            return Math.Max(
+                0,
+                baseDefense +
+                allStats +
+                (terrain?.GetDefenseBonus(incomingDamageType) ?? 0));
         }
 
         /// <summary>
         /// v1 follow-up factor equals the unit's Speed plus active attack-speed bonuses.
         /// </summary>
-        public int AttackSpeed => Math.Max(0, BaseStats.Speed + GetStatusSum(UnitStatusType.AttackSpeedBonus));
+        public int AttackSpeed => Math.Max(
+            0,
+            BaseStats.Speed +
+            GetStatusSum(UnitStatusType.AllStatsDelta) +
+            GetStatusSum(UnitStatusType.AttackSpeedBonus));
 
-        public int GetPanelHit()
+        public int GetPanelHit(WeaponProfile weaponOverride = null)
         {
+            WeaponProfile weapon = weaponOverride ?? EquippedWeapon;
+            int allStats = GetStatusSum(UnitStatusType.AllStatsDelta);
             if (!BaseStats.UsesAttributeCombatFormulas)
             {
-                return BaseStats.Hit + EquippedWeapon.Hit;
+                return Math.Max(0, BaseStats.Hit + weapon.Hit + allStats);
             }
 
-            int statHit = EquippedWeapon.DamageType == DamageType.Magical
+            int statHit = weapon.DamageType == DamageType.Magical
                 ? (BaseStats.Dexterity + BaseStats.Luck) / 2
                 : BaseStats.Dexterity;
-            return EquippedWeapon.Hit + statHit;
+            return Math.Max(0, weapon.Hit + statHit + allStats);
         }
 
         public int GetPanelAvoid(
             DamageType incomingDamageType,
-            TerrainProfile terrain = null)
+            TerrainProfile terrain = null,
+            WeaponProfile weaponOverride = null)
         {
+            WeaponProfile weapon = weaponOverride ?? EquippedWeapon;
             int terrainAvoid = terrain?.GetAvoidBonus(incomingDamageType) ?? 0;
+            int allStats = GetStatusSum(UnitStatusType.AllStatsDelta);
             if (!BaseStats.UsesAttributeCombatFormulas)
             {
-                return BaseStats.Avoid + EquippedWeapon.Avoid + terrainAvoid;
+                return Math.Max(0, BaseStats.Avoid + allStats + weapon.Avoid + terrainAvoid);
             }
 
             int statAvoid = incomingDamageType == DamageType.Magical
-                ? (BaseStats.Speed + BaseStats.Luck) / 2
+                ? (BaseStats.Speed + BaseStats.Luck) / 2 + allStats
                 : AttackSpeed;
-            return statAvoid + EquippedWeapon.Avoid + terrainAvoid;
+            return Math.Max(0, statAvoid + weapon.Avoid + terrainAvoid);
         }
 
-        public int GetPanelCrit()
+        public int GetPanelCrit(WeaponProfile weaponOverride = null)
         {
+            WeaponProfile weapon = weaponOverride ?? EquippedWeapon;
+            int allStats = GetStatusSum(UnitStatusType.AllStatsDelta);
             if (!BaseStats.UsesAttributeCombatFormulas)
             {
-                return EquippedWeapon.Crit;
+                return Math.Max(0, weapon.Crit + allStats);
             }
 
-            return EquippedWeapon.Crit + (BaseStats.Dexterity + BaseStats.Luck) / 2;
+            return Math.Max(0, weapon.Crit + (BaseStats.Dexterity + BaseStats.Luck) / 2 + allStats);
         }
 
         public int GetCritAvoid()
         {
-            return BaseStats.UsesAttributeCombatFormulas ? BaseStats.Luck : 0;
+            int allStats = GetStatusSum(UnitStatusType.AllStatsDelta);
+            return BaseStats.UsesAttributeCombatFormulas
+                ? Math.Max(0, BaseStats.Luck + allStats)
+                : Math.Max(0, allStats);
         }
 
         private readonly List<UnitStatusInstance> statuses = new();
@@ -124,6 +160,14 @@ namespace FE.Core
         public int EquippedWeaponIndex { get; private set; }
         public int CurHP { get; private set; }
         public bool IsRooted => HasStatus(UnitStatusType.Rooted);
+        public bool IsBroken => HasStatus(UnitStatusType.Broken);
+        public bool IsImmuneToBreak =>
+            (UnitClass != null && UnitClass.ImmuneToBreak) ||
+            PassiveRuleEvaluator.HasBreakImmunity(this);
+        public IReadOnlyList<int> PersonalPassiveIds { get; }
+        public IReadOnlyList<int> ClassPassiveIds => UnitClass?.ClassPassiveIds ?? Array.Empty<int>();
+        public IReadOnlyList<int> EquippedPassiveIds { get; }
+        public IReadOnlyList<int> AllPassiveIds { get; }
         public int Shield => GetStatusSum(UnitStatusType.Shield);
         public int TurnMovementBonus => GetStatusSum(UnitStatusType.MovementDelta);
         public GridCoord CurGrid { get; private set; }
@@ -144,7 +188,9 @@ namespace FE.Core
             GridCoord curGrid,
             bool isBoss = false,
             IReadOnlyList<InventoryItemEntry> initialInventory = null,
-            bool isCommander = false)
+            bool isCommander = false,
+            IReadOnlyList<int> personalPassiveIds = null,
+            IReadOnlyList<int> equippedPassiveIds = null)
         {
             if (string.IsNullOrWhiteSpace(displayName))
             {
@@ -190,6 +236,9 @@ namespace FE.Core
             HasActed = false;
             IsBoss = isBoss;
             IsCommander = isCommander && fac == Faction.Player;
+            PersonalPassiveIds = SanitizePassiveIds(personalPassiveIds);
+            EquippedPassiveIds = SanitizePassiveIds(equippedPassiveIds);
+            AllPassiveIds = BuildAllPassiveIds(PersonalPassiveIds, ClassPassiveIds, EquippedPassiveIds);
 
             statusesView = new ReadOnlyCollection<UnitStatusInstance>(statuses);
             inventoryView = new ReadOnlyCollection<InventoryItemEntry>(inventory);
@@ -545,6 +594,17 @@ namespace FE.Core
             for (int i = statuses.Count - 1; i >= 0; i--)
             {
                 if (statuses[i].Scope == StatusScope.NextStrike)
+                {
+                    statuses.RemoveAt(i);
+                }
+            }
+        }
+
+        internal void ClearStatus(UnitStatusType type)
+        {
+            for (int i = statuses.Count - 1; i >= 0; i--)
+            {
+                if (statuses[i].Type == type)
                 {
                     statuses.RemoveAt(i);
                 }
@@ -1037,7 +1097,60 @@ namespace FE.Core
                    a.Crit == b.Crit &&
                    a.MinRange == b.MinRange &&
                    a.MaxRange == b.MaxRange &&
-                   a.Avoid == b.Avoid;
+                   a.Avoid == b.Avoid &&
+                   a.ReversesWeaponTriangle == b.ReversesWeaponTriangle;
+        }
+
+        private static IReadOnlyList<int> SanitizePassiveIds(IReadOnlyList<int> source)
+        {
+            if (source == null || source.Count == 0)
+            {
+                return Array.Empty<int>();
+            }
+
+            var list = new List<int>(source.Count);
+            for (int i = 0; i < source.Count; i++)
+            {
+                int id = source[i];
+                if (id > 0 && !list.Contains(id))
+                {
+                    list.Add(id);
+                }
+            }
+
+            return list.Count == 0 ? Array.Empty<int>() : Array.AsReadOnly(list.ToArray());
+        }
+
+        private static IReadOnlyList<int> BuildAllPassiveIds(
+            IReadOnlyList<int> personal,
+            IReadOnlyList<int> classPassives,
+            IReadOnlyList<int> equipped)
+        {
+            var merged = new List<int>(
+                (personal?.Count ?? 0) + (classPassives?.Count ?? 0) + (equipped?.Count ?? 0));
+
+            AppendUnique(merged, personal);
+            AppendUnique(merged, classPassives);
+            AppendUnique(merged, equipped);
+
+            return merged.Count == 0 ? Array.Empty<int>() : Array.AsReadOnly(merged.ToArray());
+        }
+
+        private static void AppendUnique(List<int> target, IReadOnlyList<int> source)
+        {
+            if (source == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < source.Count; i++)
+            {
+                int id = source[i];
+                if (id > 0 && !target.Contains(id))
+                {
+                    target.Add(id);
+                }
+            }
         }
     }
 }

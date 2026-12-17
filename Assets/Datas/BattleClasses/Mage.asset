@@ -15,3 +15,5 @@ MonoBehaviour:
   displayName: "\u6CD5\u5E08"
   equippableWeaponCategories: 16
   movement: 4
+  classPassiveIds:
+  - 25

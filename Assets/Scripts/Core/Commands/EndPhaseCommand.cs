@@ -55,6 +55,7 @@ namespace FE.Core
             var drawEvents = new List<CardDrawTriggerEvent>();
             if (transition.NewPhase == BattlePhase.PlayerPhase)
             {
+                context.Counters.ClearTurn();
                 revertedGrids = context.Map.TickTemporaryTerrains();
 
                 if (context.Energy.Rules.TurnStartEnergy > 0)

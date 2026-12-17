@@ -1,6 +1,8 @@
+using System;
 using FE.Core;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace FE.Presentation
 {
@@ -14,6 +16,13 @@ namespace FE.Presentation
 
         private BattleContext context;
         private BattleCommandProcessor commandProcessor;
+        private Button dangerZoneButton;
+        private Image dangerZoneBg;
+        private TMP_Text dangerZoneLabel;
+        private Action onDangerZoneToggle;
+
+        public Button DangerZoneToggleButton => dangerZoneButton;
+        public TMP_Text DangerZoneToggleText => dangerZoneLabel;
 
         private void Awake()
         {
@@ -62,6 +71,113 @@ namespace FE.Presentation
             objectiveText.color = progress.IsSatisfied
                 ? completedColor
                 : inProgressColor;
+        }
+
+        public void BindDangerZoneToggle(
+            Action onToggle,
+            bool initialActive)
+        {
+            onDangerZoneToggle = onToggle;
+            EnsureDangerZoneToggleButton();
+            SetDangerZoneActive(initialActive);
+        }
+
+        public void SetDangerZoneActive(bool isActive)
+        {
+            EnsureDangerZoneToggleButton();
+            if (dangerZoneBg != null)
+            {
+                dangerZoneBg.color = isActive
+                    ? new Color(0.61f, 0.13f, 0.53f, 0.94f)
+                    : new Color(0.11f, 0.13f, 0.18f, 0.88f);
+            }
+
+            if (dangerZoneLabel != null)
+            {
+                dangerZoneLabel.text = isActive
+                    ? "危险范围 [X]：开"
+                    : "危险范围 [X]：关";
+                dangerZoneLabel.color = isActive
+                    ? new Color(1f, 0.88f, 0.98f, 1f)
+                    : new Color(0.84f, 0.86f, 0.90f, 1f);
+            }
+        }
+
+        private void EnsureDangerZoneToggleButton()
+        {
+            if (dangerZoneButton != null)
+            {
+                return;
+            }
+
+            Transform existing = transform.Find("DangerZoneToggleButton");
+            if (existing != null)
+            {
+                dangerZoneButton = existing.GetComponent<Button>();
+                dangerZoneBg = existing.GetComponent<Image>();
+                dangerZoneLabel = existing.GetComponentInChildren<TMP_Text>(true);
+                if (dangerZoneButton != null)
+                {
+                    dangerZoneButton.onClick.RemoveListener(HandleDangerZoneToggleClicked);
+                    dangerZoneButton.onClick.AddListener(HandleDangerZoneToggleClicked);
+                    return;
+                }
+            }
+
+            Canvas canvas = GetComponentInParent<Canvas>();
+            if (canvas != null && canvas.GetComponent<GraphicRaycaster>() == null)
+            {
+                canvas.gameObject.AddComponent<GraphicRaycaster>();
+            }
+
+            var btnGo = new GameObject(
+                "DangerZoneToggleButton",
+                typeof(RectTransform),
+                typeof(Image),
+                typeof(Button));
+            var rect = btnGo.GetComponent<RectTransform>();
+            rect.SetParent(transform, false);
+            rect.anchorMin = new Vector2(1f, 1f);
+            rect.anchorMax = new Vector2(1f, 1f);
+            rect.pivot = new Vector2(1f, 1f);
+            rect.anchoredPosition = new Vector2(-32f, -192f);
+            rect.sizeDelta = new Vector2(210f, 38f);
+
+            dangerZoneBg = btnGo.GetComponent<Image>();
+            dangerZoneBg.color = new Color(0.11f, 0.13f, 0.18f, 0.88f);
+            dangerZoneBg.raycastTarget = true;
+
+            dangerZoneButton = btnGo.GetComponent<Button>();
+            dangerZoneButton.targetGraphic = dangerZoneBg;
+            dangerZoneButton.onClick.RemoveListener(HandleDangerZoneToggleClicked);
+            dangerZoneButton.onClick.AddListener(HandleDangerZoneToggleClicked);
+
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var labelRect = labelGo.GetComponent<RectTransform>();
+            labelRect.SetParent(rect, false);
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = new Vector2(10f, 2f);
+            labelRect.offsetMax = new Vector2(-10f, -2f);
+
+            dangerZoneLabel = labelGo.GetComponent<TextMeshProUGUI>();
+            TMP_FontAsset sharedFont = objectiveText != null && objectiveText.font != null
+                ? objectiveText.font
+                : TMP_Settings.defaultFontAsset;
+            if (sharedFont != null)
+            {
+                dangerZoneLabel.font = sharedFont;
+            }
+
+            dangerZoneLabel.fontSize = 18f;
+            dangerZoneLabel.alignment = TextAlignmentOptions.Center;
+            dangerZoneLabel.enableWordWrapping = false;
+            dangerZoneLabel.raycastTarget = false;
+        }
+
+        private void HandleDangerZoneToggleClicked()
+        {
+            onDangerZoneToggle?.Invoke();
         }
 
         private void OnDestroy()

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using FE.Core;
+using FE.Core.Config;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -33,6 +34,7 @@ namespace FE.Presentation
 
         private GameObject bonusPillObject;
         private GameObject restrictionObject;
+        private readonly List<GameObject> auraBadgePool = new List<GameObject>();
         private bool isBuilt;
 
         public bool IsVisible { get; private set; }
@@ -41,6 +43,8 @@ namespace FE.Presentation
         public TMP_Text BonusText => secondaryBonusText;
         public TMP_Text TerrainNameText => terrainNameText;
         public TMP_Text RestrictionText => restrictionText;
+        public int ActiveAuraBadgeCount { get; private set; }
+        public string AuraSummaryText { get; private set; } = string.Empty;
 
         private void Awake()
         {
@@ -52,7 +56,8 @@ namespace FE.Presentation
             TerrainProfile terrain,
             bool hasUnitAbove,
             RectTransform unitInfoPanelRect,
-            TileOverlayInstance? overlay = null)
+            TileOverlayInstance? overlay = null,
+            IReadOnlyList<TileAuraEntry> tileAuras = null)
         {
             if (terrain == null)
             {
@@ -63,12 +68,19 @@ namespace FE.Presentation
             EnsureBuilt();
             UpdatePosition(hasUnitAbove, unitInfoPanelRect);
             ApplyTerrainContent(terrain, overlay);
+            ApplyTileAuras(tileAuras);
             SetVisible(true);
         }
 
         public void Hide()
         {
             EnsureBuilt();
+            ActiveAuraBadgeCount = 0;
+            AuraSummaryText = string.Empty;
+            if (passiveSlotRoot != null)
+            {
+                passiveSlotRoot.gameObject.SetActive(false);
+            }
             SetVisible(false);
         }
 
@@ -220,7 +232,7 @@ namespace FE.Presentation
             }
 
             isBuilt = true;
-            rootRect ??= transform as RectTransform;
+            rootRect ??= transform as RectTransform ?? gameObject.AddComponent<RectTransform>();
             canvasGroup ??= GetComponent<CanvasGroup>();
             if (canvasGroup == null)
             {
@@ -237,15 +249,15 @@ namespace FE.Presentation
 
             rootRect.sizeDelta = new Vector2(PanelWidth, 168f);
 
-            // Reserved container for future passive-skill terrain icons (Figure 4 placeholder).
+            // Dynamic container for active ally/enemy passive aura badges covering this tile.
             var passiveGo = new GameObject("PassiveSlotRoot", typeof(RectTransform));
             passiveGo.transform.SetParent(rootRect, false);
             passiveSlotRoot = passiveGo.GetComponent<RectTransform>();
-            passiveSlotRoot.anchorMin = new Vector2(0f, 1f);
-            passiveSlotRoot.anchorMax = new Vector2(0f, 1f);
-            passiveSlotRoot.pivot = new Vector2(0f, 1f);
-            passiveSlotRoot.anchoredPosition = new Vector2(20f, 0f);
-            passiveSlotRoot.sizeDelta = new Vector2(120f, 28f);
+            passiveSlotRoot.anchorMin = new Vector2(0.5f, 1f);
+            passiveSlotRoot.anchorMax = new Vector2(0.5f, 1f);
+            passiveSlotRoot.pivot = new Vector2(0.5f, 1f);
+            passiveSlotRoot.anchoredPosition = new Vector2(0f, -156f);
+            passiveSlotRoot.sizeDelta = new Vector2(PanelWidth - 28f, 0f);
             passiveGo.SetActive(false);
 
             // Upper dark espresso avoid bubble + downward pointer tip.
@@ -383,6 +395,146 @@ namespace FE.Presentation
                 color: new Color(0.95f, 0.93f, 0.87f, 1f));
             StretchRect(restrictionText.rectTransform);
             restrictionObject.SetActive(false);
+        }
+
+        private void ApplyTileAuras(IReadOnlyList<TileAuraEntry> tileAuras)
+        {
+            if (passiveSlotRoot == null)
+            {
+                ActiveAuraBadgeCount = 0;
+                AuraSummaryText = string.Empty;
+                return;
+            }
+
+            int count = tileAuras != null ? tileAuras.Count : 0;
+            ActiveAuraBadgeCount = count;
+
+            if (count == 0)
+            {
+                AuraSummaryText = string.Empty;
+                for (int i = 0; i < auraBadgePool.Count; i++)
+                {
+                    if (auraBadgePool[i] != null)
+                    {
+                        auraBadgePool[i].SetActive(false);
+                    }
+                }
+
+                passiveSlotRoot.gameObject.SetActive(false);
+                return;
+            }
+
+            bool hasRestriction = restrictionObject != null && restrictionObject.activeSelf;
+            float startY = hasRestriction ? -156f : -118f;
+            passiveSlotRoot.anchoredPosition = new Vector2(0f, startY);
+
+            const float badgeHeight = 26f;
+            const float badgeGap = 4f;
+            float totalHeight = count * badgeHeight + (count - 1) * badgeGap;
+            passiveSlotRoot.sizeDelta = new Vector2(PanelWidth - 28f, totalHeight);
+
+            var summaryParts = new List<string>(count);
+            for (int i = 0; i < count; i++)
+            {
+                TileAuraEntry entry = tileAuras[i];
+                GameObject badgeGo = GetOrCreateAuraBadge(i);
+                badgeGo.SetActive(true);
+
+                RectTransform rect = badgeGo.GetComponent<RectTransform>();
+                rect.anchoredPosition = new Vector2(0f, -i * (badgeHeight + badgeGap));
+                rect.sizeDelta = new Vector2(PanelWidth - 28f, badgeHeight);
+
+                ResolveAuraVisuals(entry, out string prefix, out Color bgColor, out Color textColor);
+                string label = !string.IsNullOrEmpty(entry.ShortTag)
+                    ? $"{prefix} {entry.PassiveName} · {entry.ShortTag}"
+                    : $"{prefix} {entry.PassiveName}";
+                summaryParts.Add(label);
+
+                Image bg = badgeGo.GetComponent<Image>();
+                if (bg != null)
+                {
+                    bg.color = bgColor;
+                }
+
+                TMP_Text text = badgeGo.GetComponentInChildren<TMP_Text>(true);
+                if (text != null)
+                {
+                    text.text = label;
+                    text.color = textColor;
+                }
+            }
+
+            for (int i = count; i < auraBadgePool.Count; i++)
+            {
+                if (auraBadgePool[i] != null)
+                {
+                    auraBadgePool[i].SetActive(false);
+                }
+            }
+
+            AuraSummaryText = string.Join(" | ", summaryParts);
+            passiveSlotRoot.gameObject.SetActive(true);
+        }
+
+        private GameObject GetOrCreateAuraBadge(int index)
+        {
+            while (auraBadgePool.Count <= index)
+            {
+                GameObject badgeGo = CreateUiObject("AuraBadge_" + auraBadgePool.Count, passiveSlotRoot);
+                RectTransform rect = badgeGo.GetComponent<RectTransform>();
+                rect.anchorMin = new Vector2(0.5f, 1f);
+                rect.anchorMax = new Vector2(0.5f, 1f);
+                rect.pivot = new Vector2(0.5f, 1f);
+
+                Image bg = badgeGo.AddComponent<Image>();
+                bg.sprite = GetOrCreateBubbleSprite();
+                bg.type = Image.Type.Sliced;
+                bg.raycastTarget = false;
+
+                TMP_Text label = CreateTextObject(
+                    "Label",
+                    rect,
+                    string.Empty,
+                    fontSize: 16.5f,
+                    alignment: TextAlignmentOptions.Center,
+                    color: Color.white);
+                label.rectTransform.anchorMin = Vector2.zero;
+                label.rectTransform.anchorMax = Vector2.one;
+                label.rectTransform.offsetMin = new Vector2(10f, 0f);
+                label.rectTransform.offsetMax = new Vector2(-10f, 0f);
+                label.overflowMode = TextOverflowModes.Ellipsis;
+
+                auraBadgePool.Add(badgeGo);
+            }
+
+            return auraBadgePool[index];
+        }
+
+        private static void ResolveAuraVisuals(
+            TileAuraEntry entry,
+            out string prefix,
+            out Color bgColor,
+            out Color textColor)
+        {
+            if (entry.Scope == PassiveScope.AuraAll)
+            {
+                prefix = "[全]";
+                bgColor = new Color(0.24f, 0.16f, 0.30f, 0.92f);
+                textColor = new Color(0.98f, 0.88f, 0.56f, 1f);
+                return;
+            }
+
+            if (entry.SourceFaction == Faction.Player)
+            {
+                prefix = "[友]";
+                bgColor = new Color(0.10f, 0.22f, 0.34f, 0.92f);
+                textColor = new Color(0.76f, 0.93f, 1.0f, 1f);
+                return;
+            }
+
+            prefix = "[敌]";
+            bgColor = new Color(0.32f, 0.11f, 0.11f, 0.92f);
+            textColor = new Color(1.0f, 0.78f, 0.76f, 1f);
         }
 
         private void SetVisible(bool visible)

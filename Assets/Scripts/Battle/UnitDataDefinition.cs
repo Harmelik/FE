@@ -18,6 +18,9 @@ namespace FE.Battle
         [SerializeField] private WeaponDefinition equippedWeapon;
         [SerializeField] private List<WeaponDefinition> additionalWeapons = new List<WeaponDefinition>();
         [SerializeField] private List<ConsumableDefinition> startingConsumables = new List<ConsumableDefinition>();
+        [Header("Passives (Passive.xlsx IDs)")]
+        [SerializeField] private List<int> personalPassiveIds = new List<int>();
+        [SerializeField] private List<int> equippedPassiveIds = new List<int>();
         [SerializeField, Min(1)] private int maxHP = 25;
         [SerializeField, Min(0)] private int pAtk = 10;
         [SerializeField, Min(0)] private int phyDef = 3;
@@ -37,6 +40,8 @@ namespace FE.Battle
         public WeaponDefinition EquippedWeapon => equippedWeapon;
         public IReadOnlyList<WeaponDefinition> AdditionalWeapons => additionalWeapons;
         public IReadOnlyList<ConsumableDefinition> StartingConsumables => startingConsumables;
+        public IReadOnlyList<int> PersonalPassiveIds => personalPassiveIds;
+        public IReadOnlyList<int> EquippedPassiveIds => equippedPassiveIds;
         public int Speed => speed;
         public int Dexterity => dexterity;
         public int Luck => luck;
@@ -156,6 +161,14 @@ namespace FE.Battle
             {
                 Debug.LogWarning(
                     $"{name}: starting inventory has {totalCount} items, exceeding capacity {BattleUnit.MaxInventoryCapacity}; extra items will be truncated.",
+                    this);
+            }
+
+            if (equippedPassiveIds != null &&
+                equippedPassiveIds.Count > BattleUnit.DefaultMaxEquippedPassives)
+            {
+                Debug.LogWarning(
+                    $"{name}: equippedPassiveIds has {equippedPassiveIds.Count} entries, exceeding default cap {BattleUnit.DefaultMaxEquippedPassives}.",
                     this);
             }
         }

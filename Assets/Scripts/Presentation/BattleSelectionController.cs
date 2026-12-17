@@ -53,12 +53,17 @@ namespace FE.Presentation
             new BattleSkillTargetingController();
         private readonly List<int> forecastReachableWeaponSlots = new List<int>();
         private int? preMoveEquippedWeaponIndex;
+        private QuickEngagePlan? pendingQuickEngagePlan;
         private BattleUnit previewedForecastAttacker;
         private BattleUnit previewedForecastDefender;
         private BattleUnit hoveredUnit;
         private bool isExternalInputSuspended;
+        private bool isGlobalDangerZoneVisible;
 
         public event Action<BattleOutcomeResult> BattleEnded;
+        public event Action<bool> GlobalDangerZoneChanged;
+
+        public bool IsGlobalDangerZoneVisible => isGlobalDangerZoneVisible;
 
         public bool CanOpenBattleMenu =>
             !isExternalInputSuspended &&
@@ -142,12 +147,18 @@ namespace FE.Presentation
             || commandProcessor == null || resultView == null
             || combatPresentationController == null) return;
 
-            gridMapView = mapView;
+            this.gridMapView = mapView;
             this.context = context;
-            battlePath = battlePathView;
+            this.battlePath = battlePathView;
             this.battleUnitsViewController = battleUnitsViewController;
             this.actionMenuView = actionMenuView;
+            if (this.commandProcessor != null)
+            {
+                this.commandProcessor.StateChanged -= OnProcessorStateChanged;
+            }
+
             this.commandProcessor = commandProcessor;
+            this.commandProcessor.StateChanged += OnProcessorStateChanged;
             this.combatPresentationController = combatPresentationController;
             this.unitInfoView = unitInfoView;
             this.threatArrowPresenter = threatArrowPresenter;
@@ -172,6 +183,8 @@ namespace FE.Presentation
                     OnQPressed;
                 inputRouter.NextTargetRequested -=
                     OnEPressed;
+                inputRouter.DangerZoneToggleRequested -=
+                    OnDangerZoneToggleRequested;
             }
 
             if (gridCursor != null)
@@ -197,8 +210,11 @@ namespace FE.Presentation
                 OnQPressed;
             inputRouter.NextTargetRequested +=
                 OnEPressed;
+            inputRouter.DangerZoneToggleRequested +=
+                OnDangerZoneToggleRequested;
 
             this.resultView = resultView;
+            RefreshGlobalDangerZone();
         }
 
         public void OnClickGrid(GridCoord grid)
@@ -257,6 +273,31 @@ namespace FE.Presentation
                     {
                         OnClickPlayer(unitAtTile);
                     }
+                    else if (unitAtTile.Fac == Faction.Enemy &&
+                             !unitAtTile.IsDead &&
+                             curMovementRange != null)
+                    {
+                        CardProfile stagedSkillProfile =
+                            cardInteractionController != null &&
+                            cardInteractionController.StagedCasterUnitId == curSelectPlayer.Id &&
+                            cardInteractionController.StagedCard != null
+                                ? cardInteractionController.StagedCard.Profile
+                                : null;
+
+                        if (QuickEngageQuery.TryPlanQuickEngage(
+                                context,
+                                curSelectPlayer,
+                                unitAtTile,
+                                curMovementRange,
+                                stagedSkillProfile,
+                                out QuickEngagePlan engagePlan))
+                        {
+                            BeginMovePreviewToDestination(
+                                curSelectPlayer,
+                                engagePlan.Destination,
+                                engagePlan);
+                        }
+                    }
 
                     return;
                 }
@@ -267,44 +308,49 @@ namespace FE.Presentation
                     return;
                 }
 
-                if (!battleUnitsViewController.TryGetUnitViewById(
-                        curSelectPlayer.Id,
-                        out BattleUnitView unitView))
-                {
-                    return;
-                }
-
-                if (!curMovementRange.TryGetPath(
-                        grid,
-                        out IReadOnlyList<GridCoord> path))
-                {
-                    return;
-                }
-
-                GridCoord destination = grid;
-                BattleUnit selectedUnit = curSelectPlayer;
-
-                preMoveEquippedWeaponIndex = selectedUnit.EquippedWeaponIndex;
-                previewGrid = destination;
-                ChangeState(BattleStatus.MovePreviewing);
-                this.curOpUnitView = unitView;
-                targetSelection.Clear();
-                gridMapView.ClearAttackTargets();
-                gridMapView.ClearCardHighlights();
-                curMovementRange = null;
-                gridMapView.SetOffMovement(selectedUnit.Id);
-                gridMapView.SetOffAttackRange(selectedUnit.Id);
-                gridMapView.ClearSelected();
-                battlePath.HidePath();
-                battleCameraController?.FollowTarget(unitView.transform);
-
-                unitView.MoveToPreviewPositionByPath(
-                    path,
-                    () => OnMovePreviewCompleted(
-                        selectedUnit,
-                        destination,
-                        unitView));
+                BeginMovePreviewToDestination(curSelectPlayer, grid);
             }
+        }
+
+        private void BeginMovePreviewToDestination(
+            BattleUnit selectedUnit,
+            GridCoord destination,
+            QuickEngagePlan? quickEngage = null)
+        {
+            if (selectedUnit == null ||
+                curMovementRange == null ||
+                !curMovementRange.CanStopAt(destination) ||
+                !battleUnitsViewController.TryGetUnitViewById(
+                    selectedUnit.Id,
+                    out BattleUnitView unitView) ||
+                !curMovementRange.TryGetPath(
+                    destination,
+                    out IReadOnlyList<GridCoord> path))
+            {
+                return;
+            }
+
+            preMoveEquippedWeaponIndex = selectedUnit.EquippedWeaponIndex;
+            pendingQuickEngagePlan = quickEngage;
+            previewGrid = destination;
+            ChangeState(BattleStatus.MovePreviewing);
+            this.curOpUnitView = unitView;
+            targetSelection.Clear();
+            gridMapView.ClearAttackTargets();
+            gridMapView.ClearCardHighlights();
+            curMovementRange = null;
+            gridMapView.SetOffMovement(selectedUnit.Id);
+            gridMapView.SetOffAttackRange(selectedUnit.Id);
+            gridMapView.ClearSelected();
+            battlePath.HidePath();
+            battleCameraController?.FollowTarget(unitView.transform);
+
+            unitView.MoveToPreviewPositionByPath(
+                path,
+                () => OnMovePreviewCompleted(
+                    selectedUnit,
+                    destination,
+                    unitView));
         }
 
         private void OnMovePreviewCompleted(
@@ -321,7 +367,53 @@ namespace FE.Presentation
             }
 
             battleCameraController?.ClearTrackedTarget();
+
+            QuickEngagePlan? quickPlan = pendingQuickEngagePlan;
+            pendingQuickEngagePlan = null;
+
+            if (quickPlan.HasValue &&
+                quickPlan.Value.Kind == QuickEngageKind.WeaponAttack &&
+                quickPlan.Value.WeaponSlotIndex.HasValue)
+            {
+                selectedUnit.TryEquipWeaponAt(quickPlan.Value.WeaponSlotIndex.Value);
+            }
+
             RefreshPostMoveAttackTargets(selectedUnit, destination);
+
+            if (quickPlan.HasValue)
+            {
+                BattleUnit targetEnemy = context.Units.GetUnitById(quickPlan.Value.TargetEnemyId);
+                if (quickPlan.Value.Kind == QuickEngageKind.StagedCardSkill &&
+                    cardInteractionController != null &&
+                    cardInteractionController.TryGetStagedSkillForUnit(
+                        selectedUnit,
+                        destination,
+                        out CardInstance stagedCard,
+                        out List<BattleUnit> skillTargets) &&
+                    skillTargets.Count > 0)
+                {
+                    BeginCardSkillTargeting(
+                        selectedUnit,
+                        stagedCard,
+                        skillTargets,
+                        targetEnemy,
+                        quickPlan.Value.SkillDirection);
+                    return;
+                }
+
+                if (quickPlan.Value.Kind == QuickEngageKind.WeaponAttack &&
+                    targetSelection.HasTargets)
+                {
+                    if (targetEnemy != null)
+                    {
+                        targetSelection.TryHover(targetEnemy);
+                    }
+
+                    CommitMoveAndAttack(selectedUnit);
+                    return;
+                }
+            }
+
             ShowMoveActionMenu();
         }
 
@@ -353,10 +445,24 @@ namespace FE.Presentation
 
             if (attackTargets.Count > 0)
             {
+                BattleUnit preferredTarget = null;
+                for (int i = 0; i < attackTargets.Count; i++)
+                {
+                    BattleUnit candidate = attackTargets[i];
+                    int dist =
+                        Math.Abs(destination.x - candidate.CurGrid.x) +
+                        Math.Abs(destination.y - candidate.CurGrid.y);
+                    if (unit.EquippedWeapon.CanAttackAtDistance(dist))
+                    {
+                        preferredTarget = candidate;
+                        break;
+                    }
+                }
+
                 gridMapView.SetInAttackRange(
                     exactAttackRange,
                     unit.Id);
-                targetSelection.Begin(attackTargets, null);
+                targetSelection.Begin(attackTargets, preferredTarget);
             }
             else
             {
@@ -418,6 +524,14 @@ namespace FE.Presentation
                 return;
             }
 
+            if (previewGrid.HasValue)
+            {
+                EnsureEquippableWeaponForTarget(
+                    curSelectPlayer,
+                    previewGrid.Value,
+                    target);
+            }
+
             if (previewGrid == null ||
                 !CombatForecastQuery.TryCalculate(
                     context,
@@ -457,6 +571,31 @@ namespace FE.Presentation
                 targetSelection.Targets,
                 target.Id);
             ApplyForecastHealthPreviews(forecast, curSelectPlayer, target);
+        }
+
+        private void EnsureEquippableWeaponForTarget(
+            BattleUnit attacker,
+            GridCoord origin,
+            BattleUnit target)
+        {
+            if (attacker == null || target == null)
+            {
+                return;
+            }
+
+            int distance =
+                Math.Abs(origin.x - target.CurGrid.x) +
+                Math.Abs(origin.y - target.CurGrid.y);
+            if (attacker.EquippedWeapon.CanAttackAtDistance(distance))
+            {
+                return;
+            }
+
+            List<int> validSlots = attacker.GetEquippableWeaponSlotsForDistance(distance);
+            if (validSlots.Count > 0)
+            {
+                attacker.TryEquipWeaponAt(validSlots[0]);
+            }
         }
 
         private void CycleForecastWeapon(int delta)
@@ -992,7 +1131,9 @@ namespace FE.Presentation
         private void BeginCardSkillTargeting(
             BattleUnit caster,
             CardInstance card,
-            List<BattleUnit> targets)
+            List<BattleUnit> targets,
+            BattleUnit preselectedTarget = null,
+            CardinalDirection? prelockedDirection = null)
         {
             if (caster == null || card == null || !previewGrid.HasValue)
             {
@@ -1004,9 +1145,17 @@ namespace FE.Presentation
             battlePath?.HidePath();
             HideHoverInfoPanels();
             threatArrowPresenter?.Hide();
+            gridMapView.SetOffAttackRange(caster.Id);
 
-            if (!skillTargetingController.Begin(caster, card, previewGrid.Value, targets))
+            if (!skillTargetingController.Begin(
+                    caster,
+                    card,
+                    previewGrid.Value,
+                    targets,
+                    preselectedTarget,
+                    prelockedDirection))
             {
+                RefreshPostMoveAttackTargets(caster, previewGrid.Value);
                 ShowMoveActionMenu();
                 return;
             }
@@ -1126,18 +1275,7 @@ namespace FE.Presentation
 
             if (curSelectPlayer != null && previewGrid.HasValue)
             {
-                HashSet<GridCoord> exactAttackRange =
-                    AttackRangeQuery.TryCalculateAttackRangesByGrid(
-                        curSelectPlayer,
-                        context.Map,
-                        previewGrid.Value);
-                List<BattleUnit> attackTargets = exactAttackRange != null
-                    ? AttackTargetQuery.FindTargetsInRange(
-                        context,
-                        curSelectPlayer,
-                        exactAttackRange)
-                    : new List<BattleUnit>();
-                targetSelection.Begin(attackTargets, null);
+                RefreshPostMoveAttackTargets(curSelectPlayer, previewGrid.Value);
             }
             else
             {
@@ -1276,6 +1414,7 @@ namespace FE.Presentation
             }
 
             forecastReachableWeaponSlots.Clear();
+            pendingQuickEngagePlan = null;
             battleCameraController?.ClearTrackedTarget();
             unitView.ClearHealthPreview();
             inventoryView?.Hide();
@@ -1307,10 +1446,7 @@ namespace FE.Presentation
             }
 
             HashSet<GridCoord> attackRange =
-                AttackRangeQuery.CalculateCoverage(
-                    unit,
-                    context.Map,
-                    movement);
+                CalculateSelectedUnitAttackCoverage(unit, movement);
             if (attackRange == null)
             {
                 ClearAllSelectionStatus(unit);
@@ -1471,6 +1607,7 @@ namespace FE.Presentation
             ClearForecastHealthPreviews();
             forecastReachableWeaponSlots.Clear();
             preMoveEquippedWeaponIndex = null;
+            pendingQuickEngagePlan = null;
             battleCameraController?.ClearTrackedTarget();
             curOpUnitView?.ClearHealthPreview();
             curOpUnitView = null;
@@ -1522,7 +1659,7 @@ namespace FE.Presentation
                     return;
                 }
 
-                var range = AttackRangeQuery.CalculateCoverage(unit, context.Map, result);
+                var range = CalculateSelectedUnitAttackCoverage(unit, result);
                 if (range == null) return;
 
                 ChangeState(BattleStatus.UnitSelected);
@@ -1535,6 +1672,28 @@ namespace FE.Presentation
                 RefreshStagedDestinationHighlights(unit);
                 battleCameraController?.EnsureGridVisible(unit.CurGrid);
             //}
+        }
+
+        private HashSet<GridCoord> CalculateSelectedUnitAttackCoverage(
+            BattleUnit unit,
+            MovementRange movement)
+        {
+            HashSet<GridCoord> range =
+                AttackRangeQuery.CalculateCoverage(unit, context.Map, movement);
+            if (range != null &&
+                cardInteractionController != null &&
+                cardInteractionController.StagedCasterUnitId == unit.Id &&
+                cardInteractionController.StagedCard != null)
+            {
+                range.UnionWith(
+                    QuickEngageQuery.CalculateStagedSkillCoverage(
+                        context,
+                        unit,
+                        movement,
+                        cardInteractionController.StagedCard.Profile));
+            }
+
+            return range;
         }
 
         public void OnClickEnemies(BattleUnit unit)
@@ -1561,9 +1720,65 @@ namespace FE.Presentation
                 var range = AttackRangeQuery.CalculateCoverage(unit, context.Map, result1);
                 if(range == null) return;
 
-                gridMapView.SetInMovement(result1, unit.Id);
                 gridMapView.SetInAttackRange(range, unit.Id);
             }
+        }
+
+        public void ToggleGlobalDangerZone()
+        {
+            SetGlobalDangerZoneVisible(!isGlobalDangerZoneVisible);
+        }
+
+        public void SetGlobalDangerZoneVisible(bool visible)
+        {
+            if (isGlobalDangerZoneVisible == visible)
+            {
+                RefreshGlobalDangerZone();
+                return;
+            }
+
+            isGlobalDangerZoneVisible = visible;
+            RefreshGlobalDangerZone();
+            GlobalDangerZoneChanged?.Invoke(isGlobalDangerZoneVisible);
+        }
+
+        private void OnDangerZoneToggleRequested()
+        {
+            if (isExternalInputSuspended ||
+                context == null ||
+                battleStatus == BattleStatus.BattleEnded ||
+                battleStatus == BattleStatus.PhaseTransition)
+            {
+                return;
+            }
+
+            ToggleGlobalDangerZone();
+        }
+
+        private void OnProcessorStateChanged(BattleContext _)
+        {
+            RefreshGlobalDangerZone();
+        }
+
+        private void RefreshGlobalDangerZone()
+        {
+            if (gridMapView == null)
+            {
+                return;
+            }
+
+            if (!isGlobalDangerZoneVisible ||
+                context == null ||
+                battleStatus == BattleStatus.BattleEnded ||
+                battleStatus == BattleStatus.PhaseTransition)
+            {
+                gridMapView.ClearDangerZone();
+                return;
+            }
+
+            HashSet<GridCoord> dangerGrids =
+                AttackRangeQuery.CalculateGlobalEnemyDangerZone(context);
+            gridMapView.SetDangerZone(dangerGrids);
         }
 
         public void RefreshAfterRewind(BattleContext context)
@@ -1598,6 +1813,7 @@ namespace FE.Presentation
             ClearForecastHealthPreviews();
             forecastReachableWeaponSlots.Clear();
             preMoveEquippedWeaponIndex = null;
+            pendingQuickEngagePlan = null;
             curSelectPlayer = null;
             curMovementRange = null;
             previewGrid = null;
@@ -1614,6 +1830,7 @@ namespace FE.Presentation
             HideHoverInfoPanels();
             cardInteractionController?.HidePrompt();
             ChangeState(BattleStatus.Idle);
+            RefreshGlobalDangerZone();
         }
 
         public bool TryBeginPhaseTransition()
@@ -1632,6 +1849,7 @@ namespace FE.Presentation
             HideEnemyRangeVisuals();
             threatArrowPresenter?.Hide();
             ChangeState(BattleStatus.PhaseTransition);
+            RefreshGlobalDangerZone();
             return true;
         }
 
@@ -1649,6 +1867,7 @@ namespace FE.Presentation
                 RestoreTrackedEnemyRanges();
             }
 
+            RefreshGlobalDangerZone();
             battleUnitsViewController.RefreshActionStates(context);
         }
 
@@ -1681,6 +1900,7 @@ namespace FE.Presentation
             HideHoverInfoPanels();
             threatArrowPresenter?.Hide();
             ChangeState(BattleStatus.BattleEnded);
+            RefreshGlobalDangerZone();
             inputRouter?.SetWorldInputEnabled(false);
             gridCursor?.SetNavigationEnabled(false);
             battleUnitsViewController.RefreshActionStates(context);
@@ -1873,11 +2093,13 @@ namespace FE.Presentation
             TileOverlayInstance? overlay = context.Map.TryGetOverlay(coord, out TileOverlayInstance foundOverlay)
                 ? (TileOverlayInstance?)foundOverlay
                 : null;
+            IReadOnlyList<TileAuraEntry> tileAuras = PassiveRuleEvaluator.QueryTileAuras(context, coord);
             terrainInfoView?.Show(
                 context.Map.GetTerrain(coord),
                 hasUnitAbove,
                 unitInfoView != null ? unitInfoView.PanelRect : null,
-                overlay);
+                overlay,
+                tileAuras);
         }
 
         private void HideHoverInfoPanels()
@@ -1961,7 +2183,6 @@ namespace FE.Presentation
                         enemy,
                         context.Map,
                         movement);
-                gridMapView.SetInMovement(movement, enemyId);
                 gridMapView.SetInAttackRange(
                     attackRange,
                     enemyId);
@@ -2003,9 +2224,13 @@ namespace FE.Presentation
                     hoveredUnit,
                     context.Map,
                     movement);
-            gridMapView.SetInHoverMovement(
-                movement,
-                hoveredUnit.Id);
+            if (hoveredUnit.Fac == Faction.Player)
+            {
+                gridMapView.SetInHoverMovement(
+                    movement,
+                    hoveredUnit.Id);
+            }
+
             gridMapView.SetInHoverAttackRange(
                 attackRange,
                 hoveredUnit.Id);
@@ -2066,7 +2291,14 @@ namespace FE.Presentation
                     OnQPressed;
                 inputRouter.NextTargetRequested -=
                     OnEPressed;
+                inputRouter.DangerZoneToggleRequested -=
+                    OnDangerZoneToggleRequested;
                 inputRouter.SetWorldInputEnabled(true);
+            }
+
+            if (commandProcessor != null)
+            {
+                commandProcessor.StateChanged -= OnProcessorStateChanged;
             }
 
             if (gridCursor != null)

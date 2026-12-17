@@ -137,6 +137,16 @@ namespace FE.Core
         public int Distance { get; }
         public CombatSideForecast AttackerForecast { get; }
         public CombatSideForecast DefenderForecast { get; }
+        public WeaponTriangleResult Triangle { get; }
+        public WeaponTriangleOutcome AttackerTriangleOutcome => Triangle.AttackerOutcome;
+        public WeaponTriangleOutcome DefenderTriangleOutcome => Triangle.DefenderOutcome;
+        public bool TriangleReversed => Triangle.IsReversed;
+        public bool WillBreakDefender { get; }
+        public bool DefenderAlreadyBroken { get; }
+        public bool DefenderCanCounterIfNotBroken { get; }
+        public CombatSideForecast DefenderCounterFallbackForecast { get; }
+        public CombatSideCalculationBasis AttackerCalculationBasis { get; }
+        public CombatSideCalculationBasis DefenderCalculationBasis { get; }
         public bool CanCounter => DefenderForecast.CanAttack;
         public int TotalAttackerRawDamage { get; }
         public int TotalDefenderRawDamage { get; }
@@ -148,7 +158,14 @@ namespace FE.Core
             CombatSideForecast attackerForecast,
             CombatSideForecast defenderForecast,
             int totalAttackerRawDamage = -1,
-            int totalDefenderRawDamage = -1)
+            int totalDefenderRawDamage = -1,
+            WeaponTriangleResult? triangle = null,
+            bool willBreakDefender = false,
+            bool defenderAlreadyBroken = false,
+            bool? defenderCanCounterIfNotBroken = null,
+            CombatSideForecast? defenderCounterFallbackForecast = null,
+            CombatSideCalculationBasis attackerCalculationBasis = default,
+            CombatSideCalculationBasis defenderCalculationBasis = default)
         {
             if (attackerId == defenderId)
             {
@@ -176,6 +193,13 @@ namespace FE.Core
             Distance = distance;
             AttackerForecast = attackerForecast;
             DefenderForecast = defenderForecast;
+            Triangle = triangle ?? WeaponTriangleResult.Neutral;
+            WillBreakDefender = willBreakDefender;
+            DefenderAlreadyBroken = defenderAlreadyBroken;
+            DefenderCanCounterIfNotBroken = defenderCanCounterIfNotBroken ?? defenderForecast.CanAttack;
+            DefenderCounterFallbackForecast = defenderCounterFallbackForecast ?? defenderForecast;
+            AttackerCalculationBasis = attackerCalculationBasis;
+            DefenderCalculationBasis = defenderCalculationBasis;
             TotalAttackerRawDamage = totalAttackerRawDamage >= 0
                 ? totalAttackerRawDamage
                 : attackerForecast.TotalForecastDamage;

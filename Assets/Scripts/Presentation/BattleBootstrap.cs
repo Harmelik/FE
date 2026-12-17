@@ -61,7 +61,8 @@ namespace FE.Presentation
                 commanderPreset);
             BattleCommandProcessor commandProcessor =
                 new BattleCommandProcessor(context);
-            BindObjectiveHud(context, commandProcessor);
+            BattleObjectiveHudView objectiveHudView =
+                BindObjectiveHud(context, commandProcessor);
             battleInputRouter =
                 GetComponent<BattleInputRouter>();
             if (battleInputRouter == null)
@@ -155,6 +156,14 @@ namespace FE.Presentation
                 threatArrowPresenter);
             battleSelectionController.BindTerrainInfoView(terrainInfoView);
             battleSelectionController.BindInventoryView(battleInventoryView);
+            if (objectiveHudView != null)
+            {
+                objectiveHudView.BindDangerZoneToggle(
+                    battleSelectionController.ToggleGlobalDangerZone,
+                    battleSelectionController.IsGlobalDangerZoneVisible);
+                battleSelectionController.GlobalDangerZoneChanged +=
+                    objectiveHudView.SetDangerZoneActive;
+            }
             battleCardInteractionController =
                 new BattleCardInteractionController();
             RewindCoordinator = new BattleRewindCoordinator(
@@ -260,7 +269,7 @@ namespace FE.Presentation
                 battleOutcomeView);
         }
 
-        private void BindObjectiveHud(
+        private BattleObjectiveHudView BindObjectiveHud(
             BattleContext context,
             BattleCommandProcessor commandProcessor)
         {
@@ -269,7 +278,7 @@ namespace FE.Presentation
                 BattleObjectiveHudView hud =
                     Instantiate(objectiveHudPrefab);
                 hud.Bind(context, commandProcessor);
-                return;
+                return hud;
             }
 
             BattleObjectiveHudView existingHud =
@@ -277,11 +286,12 @@ namespace FE.Presentation
             if (existingHud != null)
             {
                 existingHud.Bind(context, commandProcessor);
-                return;
+                return existingHud;
             }
 
             Debug.LogWarning(
                 "BattleBootstrap: objectiveHudPrefab is not assigned.");
+            return null;
         }
 
         private void EnsureBattleMenu()

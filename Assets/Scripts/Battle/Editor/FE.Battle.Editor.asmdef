@@ -1,0 +1,19 @@
+{
+    "name": "FE.Battle.Editor",
+    "rootNamespace": "FE.Battle.Editor",
+    "references": [
+        "FE.Core",
+        "FE.Battle"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -18,6 +18,10 @@ namespace FE.Core
         public int Damage { get; }
         public int ShieldAbsorbed { get; }
         public int TargetRemainingHp { get; }
+        public IReadOnlyList<PassiveTriggerRecord> TriggeredPassives { get; }
+        public int LifestealHeal { get; }
+        public bool LethalEvaded { get; }
+        public int LethalHealAmount { get; }
         public bool TargetDefeated => TargetRemainingHp <= 0;
 
         public CombatStrikeResult(
@@ -33,7 +37,11 @@ namespace FE.Core
             bool isCrit,
             int damage,
             int shieldAbsorbed,
-            int targetRemainingHp)
+            int targetRemainingHp,
+            IReadOnlyList<PassiveTriggerRecord> triggeredPassives = null,
+            int lifestealHeal = 0,
+            bool lethalEvaded = false,
+            int lethalHealAmount = 0)
         {
             StrikerId = strikerId;
             TargetId = targetId;
@@ -48,6 +56,10 @@ namespace FE.Core
             Damage = damage;
             ShieldAbsorbed = shieldAbsorbed;
             TargetRemainingHp = targetRemainingHp;
+            TriggeredPassives = triggeredPassives ?? Array.Empty<PassiveTriggerRecord>();
+            LifestealHeal = lifestealHeal;
+            LethalEvaded = lethalEvaded;
+            LethalHealAmount = lethalHealAmount;
         }
     }
 
@@ -77,6 +89,8 @@ namespace FE.Core
         public bool DefenderFollowedUp { get; }
         public bool AttackerCritted { get; }
         public bool DefenderCritted { get; }
+        public bool DefenderBroken { get; }
+        public IReadOnlyList<PassiveCombatEvent> PostCombatEvents { get; }
         public bool AttackerDefeated => AttackerRemainingHp <= 0;
         public bool DefenderDefeated => DefenderRemainingHp <= 0;
 
@@ -145,7 +159,9 @@ namespace FE.Core
             int defenderRemainingHp,
             GridCoord attackerGrid,
             GridCoord defenderGrid,
-            IReadOnlyList<CombatStrikeResult> strikes)
+            IReadOnlyList<CombatStrikeResult> strikes,
+            bool defenderBroken = false,
+            IReadOnlyList<PassiveCombatEvent> postCombatEvents = null)
         {
             if (attackerId == defenderId)
             {
@@ -247,6 +263,8 @@ namespace FE.Core
             DefenderFollowedUp = defenderFollowedUp;
             AttackerCritted = attackerCritted;
             DefenderCritted = defenderCritted;
+            DefenderBroken = defenderBroken;
+            PostCombatEvents = postCombatEvents ?? Array.Empty<PassiveCombatEvent>();
         }
 
         private static List<CombatStrikeResult> BuildLegacyStrikes(

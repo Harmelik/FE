@@ -16,3 +16,5 @@ MonoBehaviour:
   equippableWeaponCategories: 2
   movement: 5
   movementType: 1
+  classPassiveIds:
+  - 3

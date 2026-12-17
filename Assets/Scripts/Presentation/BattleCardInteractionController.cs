@@ -335,11 +335,17 @@ namespace FE.Presentation
 
             if (stagedCard.Profile.TargetKind == CardTargetKind.Self)
             {
-                List<BattleUnit> shapeTargets = CardTargetQuery.GetAffectedEnemyTargetsInShape(
-                    context,
-                    stagedCard.Profile,
-                    unit,
-                    destination);
+                List<BattleUnit> shapeTargets = CardTargetQuery.IsAllyHealingCard(stagedCard.Profile)
+                    ? CardTargetQuery.GetAffectedAllyTargetsInShape(
+                        context,
+                        stagedCard.Profile,
+                        unit,
+                        destination)
+                    : CardTargetQuery.GetAffectedEnemyTargetsInShape(
+                        context,
+                        stagedCard.Profile,
+                        unit,
+                        destination);
                 for (int i = 0; i < shapeTargets.Count; i++)
                 {
                     if (!validTargets.Contains(shapeTargets[i]))
@@ -955,17 +961,24 @@ namespace FE.Presentation
                 playResult.TargetUnitId == null)
             {
                 GridCoord grid = playResult.TargetGrid.Value;
+                if (playResult.PreviousTerrain != playResult.NewTerrain)
+                {
+                    gridMapView?.RefreshTile(context.Map, grid);
+                }
+
                 gridMapView?.RefreshOverlay(context.Map, grid);
                 if (gridMapView != null)
                 {
-                    string feedbackLabel = playResult.CardName;
+                    string feedbackLabel = playResult.NewTerrain == TerrainType.Wall
+                        ? "筑起城墙"
+                        : playResult.CardName;
                     if (context.Map.TryGetOverlay(grid, out TileOverlayInstance overlay))
                     {
                         feedbackLabel = overlay.Type switch
                         {
                             TileOverlayType.Trap => "已埋设暗置陷阱",
                             TileOverlayType.Mist => "迷雾笼罩",
-                            _ => playResult.CardName
+                            _ => feedbackLabel
                         };
                     }
 
@@ -1037,16 +1050,15 @@ namespace FE.Presentation
                             if (unitsViewController != null &&
                                 unitsViewController.TryGetUnitViewById(hit.UnitId, out BattleUnitView unitView))
                             {
-                                string label = hit.AppliedStatus switch
-                                {
-                                    UnitStatusType.Shield => $"+{playResult.AppliedAmount} 护盾",
-                                    UnitStatusType.MovementDelta => $"移动 +{playResult.AppliedAmount}",
-                                    _ => playResult.CardName
-                                };
+                                ResolveComposableHitFeedback(
+                                    playResult,
+                                    hit,
+                                    out string label,
+                                    out Color color);
                                 combatPresentationController?.ShowCardFeedback(
                                     unitView.transform.position,
                                     label,
-                                    new Color(0.55f, 0.94f, 1f, 1f));
+                                    color);
                             }
                         }
                     }
@@ -1132,14 +1144,77 @@ namespace FE.Presentation
                 }
             }
 
+            int healPower = CardTargetQuery.GetTotalHealPower(activeCard.Profile);
+
             if (shieldPower > 0)
             {
                 unitView.ShowShieldPreview(shieldPower);
+            }
+            else if (healPower > 0)
+            {
+                unitView.ShowHealPreview(healPower);
             }
             else
             {
                 ClearUnitHealthPreview();
             }
+        }
+
+        private static void ResolveComposableHitFeedback(
+            CardPlayResult playResult,
+            CardUnitHitResult hit,
+            out string label,
+            out Color color)
+        {
+            if (hit.HealApplied > 0)
+            {
+                label = $"+{hit.HealApplied} HP";
+                color = new Color(0.38f, 0.96f, 0.54f, 1f);
+                return;
+            }
+
+            if (hit.AppliedStatus.HasValue)
+            {
+                switch (hit.AppliedStatus.Value)
+                {
+                    case UnitStatusType.Shield:
+                        label = $"+{playResult.AppliedAmount} 护盾";
+                        color = new Color(0.55f, 0.94f, 1f, 1f);
+                        return;
+                    case UnitStatusType.MovementDelta:
+                        label = playResult.AppliedAmount >= 0
+                            ? $"移动 +{playResult.AppliedAmount}"
+                            : $"移动 {playResult.AppliedAmount}";
+                        color = playResult.AppliedAmount >= 0
+                            ? new Color(0.45f, 1f, 0.58f, 1f)
+                            : new Color(0.95f, 0.62f, 0.34f, 1f);
+                        return;
+                    case UnitStatusType.NextStrikeDamageBonus:
+                        label = $"下次攻击 +{playResult.AppliedAmount}";
+                        color = new Color(1f, 0.56f, 0.30f, 1f);
+                        return;
+                    case UnitStatusType.NextStrikeCritBonus:
+                        label = $"下次暴击 +{playResult.AppliedAmount}%";
+                        color = new Color(0.98f, 0.84f, 0.32f, 1f);
+                        return;
+                    case UnitStatusType.AttackSpeedBonus:
+                        label = $"攻速 +{playResult.AppliedAmount}";
+                        color = new Color(0.36f, 0.95f, 0.72f, 1f);
+                        return;
+                    case UnitStatusType.ApplyPoisonOnHit:
+                        label = "武器淬毒";
+                        color = new Color(0.62f, 0.94f, 0.32f, 1f);
+                        return;
+                }
+            }
+
+            label = playResult.EffectKind == CardEffectKind.Composable &&
+                    playResult.AppliedAmount == 0 &&
+                    hit.DamageDealt == 0 &&
+                    !hit.AppliedStatus.HasValue
+                ? "生命已满"
+                : playResult.CardName;
+            color = new Color(0.68f, 0.96f, 0.78f, 1f);
         }
 
         private void ClearUnitHealthPreview()

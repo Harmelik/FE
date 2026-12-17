@@ -222,11 +222,15 @@ namespace FE.Core
                     {
                         grids.Add(default);
                     }
-                    else if (caster != null &&
-                             castOrigin.HasValue &&
-                             GetAffectedEnemyTargetsInShape(context, card, caster, castOrigin.Value).Count > 0)
+                    else if (caster != null && castOrigin.HasValue)
                     {
-                        grids.Add(castOrigin.Value);
+                        bool hasTarget = IsAllyHealingCard(card)
+                            ? GetAffectedAllyTargetsInShape(context, card, caster, castOrigin.Value).Count > 0
+                            : GetAffectedEnemyTargetsInShape(context, card, caster, castOrigin.Value).Count > 0;
+                        if (hasTarget)
+                        {
+                            grids.Add(castOrigin.Value);
+                        }
                     }
 
                     break;
@@ -469,11 +473,21 @@ namespace FE.Core
                         return false;
                     }
 
-                    if (card.AreaShape.Kind == CardAreaShapeKind.SelfCenteredDiamond &&
-                        GetAffectedEnemyTargetsInShape(context, card, caster, castOrigin.Value).Count == 0)
+                    if (card.AreaShape.Kind == CardAreaShapeKind.SelfCenteredDiamond)
                     {
-                        error = "No enemy targets inside self-centered area.";
-                        return false;
+                        if (IsAllyHealingCard(card))
+                        {
+                            if (GetAffectedAllyTargetsInShape(context, card, caster, castOrigin.Value).Count == 0)
+                            {
+                                error = "No ally targets inside self-centered area.";
+                                return false;
+                            }
+                        }
+                        else if (GetAffectedEnemyTargetsInShape(context, card, caster, castOrigin.Value).Count == 0)
+                        {
+                            error = "No enemy targets inside self-centered area.";
+                            return false;
+                        }
                     }
 
                     return true;
@@ -841,6 +855,106 @@ namespace FE.Core
                 {
                     result.Add(unit);
                 }
+            }
+
+            GridCoord sortAnchor = anchorOverride ?? castOrigin;
+            SortAffectedEnemies(result, sortAnchor, castOrigin);
+            return result;
+        }
+
+        public static bool IsAllyHealingCard(CardProfile card)
+        {
+            if (card?.Effects == null || card.Effects.Count == 0)
+            {
+                return false;
+            }
+
+            bool hasHeal = false;
+            for (int i = 0; i < card.Effects.Count; i++)
+            {
+                CardEffectAtomKind kind = card.Effects[i].Kind;
+                if (kind == CardEffectAtomKind.DealPhysicalDamage ||
+                    kind == CardEffectAtomKind.DealMagicalDamage)
+                {
+                    return false;
+                }
+
+                if (kind == CardEffectAtomKind.Heal)
+                {
+                    hasHeal = true;
+                }
+            }
+
+            return hasHeal;
+        }
+
+        public static int GetTotalHealPower(CardProfile card)
+        {
+            if (card?.Effects == null)
+            {
+                return 0;
+            }
+
+            int total = 0;
+            for (int i = 0; i < card.Effects.Count; i++)
+            {
+                if (card.Effects[i].Kind == CardEffectAtomKind.Heal)
+                {
+                    total += card.Effects[i].Power;
+                }
+            }
+
+            return total;
+        }
+
+        public static List<BattleUnit> GetAffectedAllyTargetsInShape(
+            BattleContext context,
+            CardProfile card,
+            BattleUnit caster,
+            GridCoord castOrigin,
+            CardinalDirection? direction = null,
+            GridCoord? anchorOverride = null)
+        {
+            var result = new List<BattleUnit>();
+            if (context == null || card == null)
+            {
+                return result;
+            }
+
+            List<GridCoord> grids = card.AreaShape.ResolveAffectedGrids(
+                context.Map,
+                castOrigin,
+                direction,
+                anchorOverride,
+                card.AoeRadius);
+
+            bool casterIncludedInShape = false;
+            for (int i = 0; i < grids.Count; i++)
+            {
+                GridCoord grid = grids[i];
+                if (grid == castOrigin)
+                {
+                    casterIncludedInShape = true;
+                }
+
+                BattleUnit unit = context.Units.GetUnitByGrid(grid);
+                if (unit != null &&
+                    !unit.IsDead &&
+                    unit.Fac == Faction.Player &&
+                    (caster == null || unit.Id != caster.Id) &&
+                    !result.Contains(unit))
+                {
+                    result.Add(unit);
+                }
+            }
+
+            if (caster != null &&
+                !caster.IsDead &&
+                caster.Fac == Faction.Player &&
+                casterIncludedInShape &&
+                !result.Contains(caster))
+            {
+                result.Add(caster);
             }
 
             GridCoord sortAnchor = anchorOverride ?? castOrigin;

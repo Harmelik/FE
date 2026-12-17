@@ -201,13 +201,19 @@ namespace FE.Presentation
                     TurnStartStatusEvent statusEvent = transition.TurnStartStatusEvents[i];
                     if (unitsViewController.TryGetUnitViewById(statusEvent.UnitId, out BattleUnitView unitView))
                     {
+                        string dotKindLabel = statusEvent.StatusType == UnitStatusType.Poisoned
+                            ? "中毒"
+                            : "流血";
                         string label = statusEvent.DamageDealt > 0
-                            ? $"-{statusEvent.DamageDealt} 流血"
+                            ? $"-{statusEvent.DamageDealt} {dotKindLabel}"
                             : "护盾格挡";
+                        Color color = statusEvent.StatusType == UnitStatusType.Poisoned
+                            ? new Color(0.52f, 0.92f, 0.32f, 1f)
+                            : new Color(0.95f, 0.36f, 0.36f, 1f);
                         combatPresentationController?.ShowCardFeedback(
                             unitView.transform.position,
                             label,
-                            new Color(0.95f, 0.36f, 0.36f, 1f));
+                            color);
                     }
                 }
 

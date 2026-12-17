@@ -20,6 +20,8 @@ MonoBehaviour:
   startingConsumables:
   - {fileID: 11400000, guid: dbd67e87a5794073bb80eb2198d3b9be, type: 2}
   - {fileID: 11400000, guid: 9cf396604d9f4f308337b3b6e5515c40, type: 2}
+  personalPassiveIds:
+  - 11
   maxHP: 25
   pAtk: 10
   phyDef: 3

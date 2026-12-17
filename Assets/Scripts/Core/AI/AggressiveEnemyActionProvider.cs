@@ -38,45 +38,65 @@ namespace FE.Core
 
                 foreach (var target in targets)
                 {
-                    bool isSuccessForecast = CombatForecastQuery.TryCalculate(context, enemy, target, destination, out var result);
-                    if(!isSuccessForecast) continue;
+                    int dist = Math.Abs(destination.x - target.CurGrid.x) + Math.Abs(destination.y - target.CurGrid.y);
+                    var candidateSlots = enemy.GetEquippableWeaponSlotsForDistance(dist);
+                    int candidateCount = candidateSlots.Count > 0
+                        ? candidateSlots.Count
+                        : (enemy.Inventory.Count == 0 && enemy.EquippedWeapon != null && enemy.EquippedWeapon.CanAttackAtDistance(dist) ? 1 : 0);
 
-                    int damage = result.TotalAttackerRawDamage;
-                    int expectedDamage = damage * result.AttackerForecast.HitChance / 100;
-                    bool canKill =
-                        result.DefenderForecast.ProjectedHp <= 0;
-
-                    int expectedCounterDamage = 0;
-                    if (!canKill)
+                    for (int s = 0; s < candidateCount; s++)
                     {
-                        expectedCounterDamage = result.CanCounter
-                            ? result.TotalDefenderRawDamage * result.DefenderForecast.HitChance / 100
-                            : 0;
-                    }
-                    int score =
-                        (canKill ? 10000 : 0) +
-                        expectedDamage * 100 -
-                        expectedCounterDamage * 50 -
-                        moveCost;
+                        int? equipSlot = candidateSlots.Count > 0 ? candidateSlots[s] : (int?)null;
+                        WeaponProfile candidateWeapon = equipSlot.HasValue ? enemy.Inventory[equipSlot.Value].Weapon : null;
 
-                    var newPlan = EnemyActionPlan.Attack(
-                        enemy.Id,
-                        destination,
-                        target.Id,
-                        score,
-                        expectedDamage,
-                        canKill,
-                        expectedCounterDamage);
-                    if (!hasPlan ||
-                        IsBetterAttack(
-                            newPlan,
-                            target.CurGrid,
-                            bestPlan,
-                            bestTargetGrid))
-                    {
-                        bestPlan = newPlan;
-                        bestTargetGrid = target.CurGrid;
-                        hasPlan = true;
+                        bool isSuccessForecast = CombatForecastQuery.TryCalculate(
+                            context,
+                            enemy,
+                            target,
+                            destination,
+                            out var result,
+                            candidateWeapon);
+                        if (!isSuccessForecast) continue;
+
+                        int damage = result.TotalAttackerRawDamage;
+                        int expectedDamage = damage * result.AttackerForecast.HitChance / 100;
+                        bool canKill =
+                            result.DefenderForecast.ProjectedHp <= 0;
+
+                        int expectedCounterDamage = 0;
+                        if (!canKill)
+                        {
+                            expectedCounterDamage = result.CanCounter
+                                ? result.TotalDefenderRawDamage * result.DefenderForecast.HitChance / 100
+                                : 0;
+                        }
+                        int score =
+                            (canKill ? 10000 : 0) +
+                            (result.WillBreakDefender ? 250 : 0) +
+                            expectedDamage * 100 -
+                            expectedCounterDamage * 50 -
+                            moveCost;
+
+                        var newPlan = EnemyActionPlan.Attack(
+                            enemy.Id,
+                            destination,
+                            target.Id,
+                            score,
+                            expectedDamage,
+                            canKill,
+                            expectedCounterDamage,
+                            equipSlot);
+                        if (!hasPlan ||
+                            IsBetterAttack(
+                                newPlan,
+                                target.CurGrid,
+                                bestPlan,
+                                bestTargetGrid))
+                        {
+                            bestPlan = newPlan;
+                            bestTargetGrid = target.CurGrid;
+                            hasPlan = true;
+                        }
                     }
                 }
             }
@@ -199,6 +219,12 @@ namespace FE.Core
             if (candidate.Destination.y != current.Destination.y)
             {
                 return candidate.Destination.y < current.Destination.y;
+            }
+
+            if (candidate.EquipWeaponSlotIndex != current.EquipWeaponSlotIndex)
+            {
+                return (candidate.EquipWeaponSlotIndex ?? int.MaxValue) <
+                       (current.EquipWeaponSlotIndex ?? int.MaxValue);
             }
 
             return false;

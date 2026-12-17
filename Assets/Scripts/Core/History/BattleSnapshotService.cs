@@ -47,7 +47,8 @@ namespace FE.Core
                 context.Energy.CaptureState(),
                 context.Cards.CaptureState(),
                 context.Map.CaptureTemporaryTerrains(),
-                context.Map.CaptureOverlays());
+                context.Map.CaptureOverlays(),
+                context.Counters.CaptureState());
         }
 
         public static void Restore(
@@ -100,6 +101,8 @@ namespace FE.Core
                 snapshot.EnergyState);
             context.Cards.RestoreState(
                 snapshot.CardState);
+            context.Counters.RestoreState(
+                snapshot.CounterState);
         }
 
         private static void Validate(

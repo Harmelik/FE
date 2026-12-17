@@ -59,7 +59,7 @@ namespace FE.Tests
                 new UnitId(3),
                 Faction.Enemy,
                 "敌兵",
-                MakeStats(maxHp: 20, patk: 18),
+                MakeStats(maxHp: 20, patk: 18, dexterity: 120),
                 new GridCoord(2, 1));
 
             units.AddUnit(commander, map);

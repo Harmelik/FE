@@ -298,6 +298,7 @@ namespace FE.Presentation
                     battleUnit.CurHP,
                     battleUnit.BaseStats.MaxHP,
                     battleUnit.Shield);
+                overlayHealthBar.SetStatuses(battleUnit.Statuses);
                 return;
             }
 

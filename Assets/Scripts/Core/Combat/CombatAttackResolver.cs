@@ -31,20 +31,42 @@ namespace FE.Core
                     "Forecast participants do not match combat participants.");
             }
 
+            bool attackerWasBrokenBeforeCombat = attacker.IsBroken;
+            bool defenderWasBrokenBeforeCombat = defender.IsBroken;
             var strikes = new List<CombatStrikeResult>(4);
 
             // 1. Attacker initial strike (applies NextStrike modifiers)
             CombatStrikeResult firstStrike = ExecuteSingleStrike(
-                context.BattleRandom,
+                context,
                 attacker,
                 defender,
                 forecast.AttackerForecast,
+                forecast.AttackerCalculationBasis,
                 isCounterattack: false,
                 isFollowUp: false,
                 useFirstStrikeModifiers: true);
             strikes.Add(firstStrike);
 
+            bool defenderBrokenThisCombat = false;
+            if (!defender.IsDead &&
+                !defenderWasBrokenBeforeCombat &&
+                forecast.Triangle.CanBreakDefender &&
+                firstStrike.Hit &&
+                !firstStrike.LethalEvaded &&
+                (!WeaponTriangleResolver.RequireHpDamageForBreak || firstStrike.Damage > 0))
+            {
+                defenderBrokenThisCombat = true;
+                defender.AddStatus(new UnitStatusInstance(
+                    UnitStatusType.Broken,
+                    1,
+                    remainingTurns: 1,
+                    scope: StatusScope.FullTurn,
+                    stackMode: StatusStackMode.RefreshDuration,
+                    sourceId: "weapon_triangle_break"));
+            }
+
             if (firstStrike.Hit &&
+                !firstStrike.LethalEvaded &&
                 !defender.IsDead &&
                 attacker.HasApplyPoisonOnHit(out int poisonDamage))
             {
@@ -63,10 +85,16 @@ namespace FE.Core
             bool attackerHit = firstStrike.Hit;
             int attackerTotalDamage = firstStrike.Damage;
 
-            // 2. Defender counterattack (if alive and in range)
+            // 2. Defender counterattack (if alive, in range, and neither previously nor newly Broken)
+            CombatSideForecast counterForecast = forecast.DefenderForecast.CanAttack
+                ? forecast.DefenderForecast
+                : forecast.DefenderCounterFallbackForecast;
             bool countered =
                 !defender.IsDead &&
-                forecast.DefenderForecast.CanAttack;
+                !defenderWasBrokenBeforeCombat &&
+                !defenderBrokenThisCombat &&
+                forecast.DefenderCanCounterIfNotBroken &&
+                counterForecast.CanAttack;
 
             int defenderRoll = -1;
             bool defenderHit = false;
@@ -75,12 +103,13 @@ namespace FE.Core
 
             if (countered)
             {
-                defenderHitChance = forecast.DefenderForecast.HitChance;
+                defenderHitChance = counterForecast.HitChance;
                 CombatStrikeResult counterStrike = ExecuteSingleStrike(
-                    context.BattleRandom,
+                    context,
                     defender,
                     attacker,
-                    forecast.DefenderForecast,
+                    counterForecast,
+                    forecast.DefenderCalculationBasis,
                     isCounterattack: true,
                     isFollowUp: false);
                 strikes.Add(counterStrike);
@@ -96,10 +125,11 @@ namespace FE.Core
                 forecast.AttackerForecast.CanFollowUp)
             {
                 CombatStrikeResult followUp = ExecuteSingleStrike(
-                    context.BattleRandom,
+                    context,
                     attacker,
                     defender,
                     forecast.AttackerForecast,
+                    forecast.AttackerCalculationBasis,
                     isCounterattack: false,
                     isFollowUp: true);
                 strikes.Add(followUp);
@@ -108,16 +138,18 @@ namespace FE.Core
                 attackerTotalDamage += followUp.Damage;
             }
 
-            // 4. Defender follow-up strike (if both alive, in range, and defender AS >= attacker AS + 4)
+            // 4. Defender follow-up strike (if both alive, able to counter, and defender AS >= attacker AS + 4)
             if (!defender.IsDead &&
                 !attacker.IsDead &&
-                forecast.DefenderForecast.CanFollowUp)
+                countered &&
+                counterForecast.CanFollowUp)
             {
                 CombatStrikeResult followUpCounter = ExecuteSingleStrike(
-                    context.BattleRandom,
+                    context,
                     defender,
                     attacker,
-                    forecast.DefenderForecast,
+                    counterForecast,
+                    forecast.DefenderCalculationBasis,
                     isCounterattack: true,
                     isFollowUp: true);
                 strikes.Add(followUpCounter);
@@ -125,6 +157,23 @@ namespace FE.Core
                 defenderHit |= followUpCounter.Hit;
                 defenderTotalDamage += followUpCounter.Damage;
             }
+
+            if (!attacker.IsDead && attackerWasBrokenBeforeCombat)
+            {
+                attacker.ClearStatus(UnitStatusType.Broken);
+            }
+
+            if (!defender.IsDead && defenderWasBrokenBeforeCombat)
+            {
+                defender.ClearStatus(UnitStatusType.Broken);
+            }
+
+            List<PassiveCombatEvent> postCombatEvents = PassiveRuleEvaluator.ResolvePostCombat(
+                context,
+                attacker,
+                defender,
+                attackerHit,
+                defenderHit);
 
             if (defender.IsDead)
             {
@@ -152,18 +201,22 @@ namespace FE.Core
                 defender.CurHP,
                 attacker.CurGrid,
                 defender.CurGrid,
-                strikes);
+                strikes,
+                defenderBrokenThisCombat,
+                postCombatEvents);
         }
 
         private static CombatStrikeResult ExecuteSingleStrike(
-            IBattleRandom battleRandom,
+            BattleContext context,
             BattleUnit striker,
             BattleUnit target,
             CombatSideForecast sideForecast,
+            CombatSideCalculationBasis basis,
             bool isCounterattack,
             bool isFollowUp,
             bool useFirstStrikeModifiers = false)
         {
+            IBattleRandom battleRandom = context.BattleRandom;
             int strikeDamage = useFirstStrikeModifiers
                 ? sideForecast.FirstStrikeDamage
                 : sideForecast.Damage;
@@ -178,22 +231,87 @@ namespace FE.Core
             bool isCrit = false;
             int hpDamage = 0;
             int shieldAbsorbed = 0;
+            int lifestealHeal = 0;
+            bool lethalEvaded = false;
+            int lethalHealAmount = 0;
+            IReadOnlyList<PassiveTriggerRecord> triggeredPassives = null;
 
             if (hit)
             {
+                DamageType damageType = basis.IsValid
+                    ? basis.WeaponDamageType
+                    : (striker.EquippedWeapon != null ? striker.EquippedWeapon.DamageType : DamageType.Physical);
+
+                var strikeCtx = new StrikeProcContext(
+                    context,
+                    striker,
+                    target,
+                    damageType,
+                    basis.GuaranteedIgnoreDefensePct,
+                    basis.GuaranteedDamageReducePct);
+
+                PassiveRuleEvaluator.EvaluateStrikeOffenseProcs(strikeCtx, battleRandom);
+
                 if (strikeCritChance > 0)
                 {
                     critRoll = battleRandom.RollPercent();
                     isCrit = critRoll < strikeCritChance;
                 }
 
-                int rawDamage = isCrit
-                    ? strikeDamage * CombatForecastQuery.CritDamageMultiplier
-                    : strikeDamage;
-                target.ApplyDamageDetailed(
-                    rawDamage,
-                    out hpDamage,
-                    out shieldAbsorbed);
+                int firstStrikeExtra = useFirstStrikeModifiers
+                    ? striker.GetNextStrikeDamageBonus()
+                    : 0;
+
+                int preReductionFinal = basis.IsValid
+                    ? PassiveRuleEvaluator.ComputeStrikeDamage(
+                        basis,
+                        firstStrikeExtra,
+                        strikeCtx.IgnoreDefensePct,
+                        isCrit,
+                        0)
+                    : (isCrit
+                        ? strikeDamage * CombatForecastQuery.CritDamageMultiplier
+                        : strikeDamage);
+
+                PassiveRuleEvaluator.EvaluateStrikeDefenseProcs(strikeCtx, battleRandom, preReductionFinal);
+
+                int afterMitigationFinal = basis.IsValid
+                    ? PassiveRuleEvaluator.ComputeStrikeDamage(
+                        basis,
+                        firstStrikeExtra,
+                        strikeCtx.IgnoreDefensePct,
+                        isCrit,
+                        strikeCtx.DamageReducePct)
+                    : preReductionFinal * Math.Max(0, 100 - strikeCtx.DamageReducePct) / 100;
+
+                int projectedHpDamage = Math.Max(0, afterMitigationFinal - target.Shield);
+                PassiveRuleEvaluator.EvaluateStrikeLethalGuardProcs(strikeCtx, battleRandom, projectedHpDamage);
+
+                if (strikeCtx.LethalEvaded)
+                {
+                    lethalEvaded = true;
+                    lethalHealAmount = strikeCtx.LethalHealAmount;
+                    hpDamage = 0;
+                    shieldAbsorbed = 0;
+                }
+                else
+                {
+                    target.ApplyDamageDetailed(
+                        afterMitigationFinal,
+                        out hpDamage,
+                        out shieldAbsorbed);
+
+                    if (strikeCtx.LifestealPct > 0 && hpDamage > 0 && !striker.IsDead)
+                    {
+                        int healRequest = Math.Max(1, hpDamage * strikeCtx.LifestealPct / 100);
+                        lifestealHeal = striker.Heal(healRequest);
+                    }
+                }
+
+                if (strikeCtx.TriggeredPassives.Count > 0)
+                {
+                    triggeredPassives = strikeCtx.TriggeredPassives;
+                }
             }
 
             return new CombatStrikeResult(
@@ -209,7 +327,11 @@ namespace FE.Core
                 isCrit,
                 hpDamage,
                 shieldAbsorbed,
-                target.CurHP);
+                target.CurHP,
+                triggeredPassives,
+                lifestealHeal,
+                lethalEvaded,
+                lethalHealAmount);
         }
     }
 }

@@ -171,8 +171,12 @@ namespace FE.Core
                     BattleUnit battleUnit = units.GetUnitByGrid(destGrid);
                     if(battleUnit != null && battleUnit.Fac != unit.Fac) continue;
 
+                    int stepCost = PassiveRuleEvaluator.ModifyTerrainMoveCost(
+                        unit,
+                        map.GetTerrain(destGrid),
+                        map.GetMovementCost(destGrid));
                     int nextCost =
-                        curCost + map.GetMovementCost(destGrid);
+                        curCost + stepCost;
                     if (nextCost > movementLimit)
                     {
                         continue;

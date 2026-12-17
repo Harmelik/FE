@@ -20,12 +20,21 @@ namespace FE.Presentation
     /// </summary>
     public sealed class BattleSkillTargetingController
     {
-        private static readonly Color ValidDirectionHighlightColor =
-            new Color(0.96f, 0.36f, 0.24f, 0.72f);
-        private static readonly Color EmptyDirectionHighlightColor =
-            new Color(0.62f, 0.56f, 0.48f, 0.48f);
+        private static readonly Color ValidDirectionAnchorColor =
+            new Color(0.90f, 0.20f, 0.20f, 0.78f);
+        private static readonly Color ActiveDirectionAnchorBaseColor =
+            new Color(0.96f, 0.18f, 0.16f, 0.90f);
+        private static readonly Color ActiveDirectionAnchorPulseColor =
+            new Color(1.0f, 0.58f, 0.16f, 0.90f);
+        private static readonly Color AoePulseBaseColor =
+            new Color(1.0f, 0.56f, 0.14f, 0.06f);
+        private static readonly Color AoePulsePeakColor =
+            new Color(1.0f, 0.56f, 0.14f, 0.78f);
+        private const float AoePulseSpeed = 3.8f;
         private static readonly Color DiamondHighlightColor =
             new Color(0.69f, 0.42f, 0.96f, 0.68f);
+        private static readonly Color AllyHealDiamondHighlightColor =
+            new Color(0.28f, 0.88f, 0.52f, 0.66f);
 
         private BattleContext context;
         private GridMapView gridMapView;
@@ -36,7 +45,9 @@ namespace FE.Presentation
         private readonly BattleTargetSelection targetSelection = new();
         private readonly List<BattleUnit> previewedHealthTargets = new();
         private readonly List<CardinalDirection> validDirections = new();
+        private readonly List<GridCoord> validDirectionAdjacentGrids = new();
         private readonly List<BattleUnit> currentAffectedEnemies = new();
+        private readonly List<BattleUnit> currentAffectedAllies = new();
 
         public SkillTargetingMode Mode { get; private set; }
         public BattleUnit Caster { get; private set; }
@@ -46,7 +57,9 @@ namespace FE.Presentation
         public CardinalDirection LockedDirection { get; private set; }
         public BattleUnit PrimaryTarget { get; private set; }
         public IReadOnlyList<CardinalDirection> ValidDirections => validDirections;
+        public IReadOnlyList<GridCoord> ValidDirectionAdjacentGrids => validDirectionAdjacentGrids;
         public IReadOnlyList<BattleUnit> CurrentAffectedEnemies => currentAffectedEnemies;
+        public IReadOnlyList<BattleUnit> CurrentAffectedAllies => currentAffectedAllies;
         public bool IsActive => Mode != SkillTargetingMode.None;
 
         public void Bind(
@@ -67,7 +80,9 @@ namespace FE.Presentation
             BattleUnit caster,
             CardInstance card,
             GridCoord casterDestination,
-            List<BattleUnit> fallbackTargets)
+            List<BattleUnit> fallbackTargets,
+            BattleUnit preselectedTarget = null,
+            CardinalDirection? prelockedDirection = null)
         {
             ClearVisuals();
             ResetState();
@@ -98,6 +113,25 @@ namespace FE.Presentation
                     return false;
                 }
 
+                validDirectionAdjacentGrids.Clear();
+                for (int i = 0; i < validDirections.Count; i++)
+                {
+                    GridCoord adj = GetAdjacentGrid(casterDestination, validDirections[i]);
+                    if (context.Map.IsInside(adj))
+                    {
+                        validDirectionAdjacentGrids.Add(adj);
+                    }
+                }
+
+                if (prelockedDirection.HasValue && validDirections.Contains(prelockedDirection.Value))
+                {
+                    HoveredDirection = prelockedDirection.Value;
+                    LockedDirection = prelockedDirection.Value;
+                    Mode = SkillTargetingMode.DirectionalConfirming;
+                    RefreshDirectionalConfirmPreview(preselectedTarget);
+                    return true;
+                }
+
                 HoveredDirection = validDirections[0];
                 Mode = SkillTargetingMode.DirectionalAiming;
                 RefreshDirectionalAimPreview();
@@ -107,6 +141,26 @@ namespace FE.Presentation
             if (profile.TargetKind == CardTargetKind.Self &&
                 profile.AreaShape.Kind == CardAreaShapeKind.SelfCenteredDiamond)
             {
+                if (CardTargetQuery.IsAllyHealingCard(profile))
+                {
+                    currentAffectedAllies.Clear();
+                    currentAffectedAllies.AddRange(
+                        CardTargetQuery.GetAffectedAllyTargetsInShape(
+                            context,
+                            profile,
+                            caster,
+                            casterDestination));
+                    if (currentAffectedAllies.Count == 0)
+                    {
+                        ResetState();
+                        return false;
+                    }
+
+                    Mode = SkillTargetingMode.SelfDiamondConfirming;
+                    RefreshSelfDiamondAllyHealPreview();
+                    return true;
+                }
+
                 currentAffectedEnemies.Clear();
                 currentAffectedEnemies.AddRange(
                     CardTargetQuery.GetAffectedEnemyTargetsInShape(
@@ -121,7 +175,7 @@ namespace FE.Presentation
                 }
 
                 Mode = SkillTargetingMode.SelfDiamondConfirming;
-                RefreshSelfDiamondPreview();
+                RefreshSelfDiamondPreview(preselectedTarget);
                 return true;
             }
 
@@ -131,7 +185,7 @@ namespace FE.Presentation
                 return false;
             }
 
-            targetSelection.Begin(fallbackTargets, null);
+            targetSelection.Begin(fallbackTargets, preselectedTarget);
             Mode = SkillTargetingMode.SingleTarget;
             RefreshSingleTargetPreview();
             return true;
@@ -182,8 +236,20 @@ namespace FE.Presentation
 
             if (Mode == SkillTargetingMode.DirectionalAiming)
             {
-                HoveredDirection = StepCardinalDirection(HoveredDirection, delta >= 0 ? 1 : -1);
-                RefreshDirectionalAimPreview();
+                if (validDirections.Count > 0)
+                {
+                    int currentIndex = validDirections.IndexOf(HoveredDirection);
+                    int step = delta >= 0 ? 1 : -1;
+                    int nextIndex = currentIndex < 0
+                        ? 0
+                        : ((currentIndex + step) % validDirections.Count + validDirections.Count) % validDirections.Count;
+                    CardinalDirection nextDir = validDirections[nextIndex];
+                    if (nextDir != HoveredDirection || currentAffectedEnemies.Count == 0)
+                    {
+                        HoveredDirection = nextDir;
+                        RefreshDirectionalAimPreview();
+                    }
+                }
             }
             else if (Mode == SkillTargetingMode.SingleTarget && targetSelection.HasTargets)
             {
@@ -212,7 +278,7 @@ namespace FE.Presentation
                     GridDirection.Left => CardinalDirection.West,
                     _ => HoveredDirection
                 };
-                if (mapped != HoveredDirection)
+                if (mapped != HoveredDirection && validDirections.Contains(mapped))
                 {
                     HoveredDirection = mapped;
                     RefreshDirectionalAimPreview();
@@ -366,44 +432,80 @@ namespace FE.Presentation
             forecastView?.Hide();
             PrimaryTarget = null;
 
-            List<GridCoord> tiles = ActiveCard.Profile.AreaShape.ResolveAffectedGrids(
-                context.Map,
-                CasterDestination,
-                HoveredDirection);
-
+            var highlights = new Dictionary<GridCoord, GridMapView.CardTileHighlight>();
             currentAffectedEnemies.Clear();
-            currentAffectedEnemies.AddRange(
-                CardTargetQuery.GetAffectedEnemyTargetsInShape(
-                    context,
-                    ActiveCard.Profile,
-                    Caster,
+
+            bool isHoveredValid = validDirections.Contains(HoveredDirection);
+            if (isHoveredValid)
+            {
+                List<GridCoord> tiles = ActiveCard.Profile.AreaShape.ResolveAffectedGrids(
+                    context.Map,
                     CasterDestination,
-                    HoveredDirection));
+                    HoveredDirection);
+                for (int i = 0; i < tiles.Count; i++)
+                {
+                    highlights[tiles[i]] = new GridMapView.CardTileHighlight(
+                        AoePulseBaseColor,
+                        AoePulsePeakColor,
+                        AoePulseSpeed);
+                }
+
+                currentAffectedEnemies.AddRange(
+                    CardTargetQuery.GetAffectedEnemyTargetsInShape(
+                        context,
+                        ActiveCard.Profile,
+                        Caster,
+                        CasterDestination,
+                        HoveredDirection));
+            }
+
+            for (int i = 0; i < validDirections.Count; i++)
+            {
+                CardinalDirection dir = validDirections[i];
+                GridCoord adj = GetAdjacentGrid(CasterDestination, dir);
+                if (!context.Map.IsInside(adj))
+                {
+                    continue;
+                }
+
+                if (isHoveredValid && dir == HoveredDirection)
+                {
+                    highlights[adj] = highlights.ContainsKey(adj)
+                        ? new GridMapView.CardTileHighlight(
+                            ActiveDirectionAnchorBaseColor,
+                            ActiveDirectionAnchorPulseColor,
+                            AoePulseSpeed)
+                        : new GridMapView.CardTileHighlight(ActiveDirectionAnchorBaseColor);
+                }
+                else
+                {
+                    highlights[adj] = new GridMapView.CardTileHighlight(ValidDirectionAnchorColor);
+                }
+            }
 
             bool hasEnemies = currentAffectedEnemies.Count > 0;
-            gridMapView?.SetCardHighlights(
-                tiles,
-                hasEnemies ? ValidDirectionHighlightColor : EmptyDirectionHighlightColor);
+            gridMapView?.SetCardHighlights(highlights);
             gridMapView?.SetAttackTargets(
                 currentAffectedEnemies,
-                currentAffectedEnemies.Count > 0 ? currentAffectedEnemies[0].Id : (UnitId?)null);
+                hasEnemies ? currentAffectedEnemies[0].Id : (UnitId?)null);
 
             string dirLabel = FormatDirectionName(HoveredDirection);
             string msg = hasEnemies
                 ? $"【{ActiveCard.Profile.DisplayName}】朝向：{dirLabel}（可命中 {currentAffectedEnemies.Count} 名敌人），左键/空格锁定方向查看战报（右键取消）"
-                : $"【{ActiveCard.Profile.DisplayName}】朝向：{dirLabel}（无敌人，请切换方向，右键取消）";
+                : $"【{ActiveCard.Profile.DisplayName}】请指向/点击脚边红色有效方向格切换朝向（右键取消）";
             cardInteractionController?.ShowCustomPrompt(msg);
         }
 
-        private void RefreshDirectionalConfirmPreview()
+        private void RefreshDirectionalConfirmPreview(BattleUnit preferredPrimary = null)
         {
             ClearPreviewedHealth();
 
+            GridCoord focusGrid = preferredPrimary != null ? preferredPrimary.CurGrid : CasterDestination;
             if (!CardTargetQuery.TryCalculateSkillCombatForecast(
                     context,
                     ActiveCard.Profile,
                     Caster,
-                    CasterDestination,
+                    focusGrid,
                     CasterDestination,
                     LockedDirection,
                     anchorOverride: null,
@@ -423,21 +525,42 @@ namespace FE.Presentation
                 context.Map,
                 CasterDestination,
                 LockedDirection);
-            gridMapView?.SetCardHighlights(tiles, ValidDirectionHighlightColor);
+            var highlights = new Dictionary<GridCoord, GridMapView.CardTileHighlight>(tiles.Count + 1);
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                highlights[tiles[i]] = new GridMapView.CardTileHighlight(
+                    AoePulseBaseColor,
+                    AoePulsePeakColor,
+                    AoePulseSpeed);
+            }
+
+            GridCoord lockedAdj = GetAdjacentGrid(CasterDestination, LockedDirection);
+            if (context.Map.IsInside(lockedAdj))
+            {
+                highlights[lockedAdj] = highlights.ContainsKey(lockedAdj)
+                    ? new GridMapView.CardTileHighlight(
+                        ActiveDirectionAnchorBaseColor,
+                        ActiveDirectionAnchorPulseColor,
+                        AoePulseSpeed)
+                    : new GridMapView.CardTileHighlight(ActiveDirectionAnchorBaseColor);
+            }
+
+            gridMapView?.SetCardHighlights(highlights);
             gridMapView?.SetAttackTargets(affectedEnemies, primaryTarget.Id);
 
             ShowForecastAndEnemyPreviews(forecast, primaryTarget, affectedEnemies);
         }
 
-        private void RefreshSelfDiamondPreview()
+        private void RefreshSelfDiamondPreview(BattleUnit preferredPrimary = null)
         {
             ClearPreviewedHealth();
 
+            GridCoord focusGrid = preferredPrimary != null ? preferredPrimary.CurGrid : CasterDestination;
             if (!CardTargetQuery.TryCalculateSkillCombatForecast(
                     context,
                     ActiveCard.Profile,
                     Caster,
-                    CasterDestination,
+                    focusGrid,
                     CasterDestination,
                     direction: null,
                     anchorOverride: null,
@@ -460,6 +583,34 @@ namespace FE.Presentation
             gridMapView?.SetAttackTargets(affectedEnemies, primaryTarget.Id);
 
             ShowForecastAndEnemyPreviews(forecast, primaryTarget, affectedEnemies);
+        }
+
+        private void RefreshSelfDiamondAllyHealPreview()
+        {
+            ClearPreviewedHealth();
+            forecastView?.Hide();
+            PrimaryTarget = Caster;
+
+            List<GridCoord> tiles = ActiveCard.Profile.AreaShape.ResolveAffectedGrids(
+                context.Map,
+                CasterDestination);
+            gridMapView?.SetCardHighlights(tiles, AllyHealDiamondHighlightColor);
+            gridMapView?.ClearAttackTargets();
+
+            int healPower = CardTargetQuery.GetTotalHealPower(ActiveCard.Profile);
+            for (int i = 0; i < currentAffectedAllies.Count; i++)
+            {
+                BattleUnit ally = currentAffectedAllies[i];
+                if (unitsViewController != null &&
+                    unitsViewController.TryGetUnitViewById(ally.Id, out BattleUnitView allyView))
+                {
+                    allyView.ShowHealPreview(healPower);
+                    previewedHealthTargets.Add(ally);
+                }
+            }
+
+            cardInteractionController?.ShowCustomPrompt(
+                $"【{ActiveCard.Profile.DisplayName}】范围治疗 {currentAffectedAllies.Count} 名友军（回复 +{healPower} HP），左键或空格确认施放（右键取消）");
         }
 
         private void RefreshSingleTargetPreview()
@@ -571,7 +722,9 @@ namespace FE.Presentation
             ActiveCard = null;
             PrimaryTarget = null;
             validDirections.Clear();
+            validDirectionAdjacentGrids.Clear();
             currentAffectedEnemies.Clear();
+            currentAffectedAllies.Clear();
             targetSelection.Clear();
         }
 
@@ -595,6 +748,20 @@ namespace FE.Presentation
             return null;
         }
 
+        public static GridCoord GetAdjacentGrid(
+            GridCoord origin,
+            CardinalDirection direction)
+        {
+            return direction switch
+            {
+                CardinalDirection.North => new GridCoord(origin.x, origin.y + 1),
+                CardinalDirection.East => new GridCoord(origin.x + 1, origin.y),
+                CardinalDirection.South => new GridCoord(origin.x, origin.y - 1),
+                CardinalDirection.West => new GridCoord(origin.x - 1, origin.y),
+                _ => origin
+            };
+        }
+
         private static bool TryResolveDirectionFromOffset(
             GridCoord delta,
             out CardinalDirection direction)
@@ -615,13 +782,6 @@ namespace FE.Presentation
             }
 
             return true;
-        }
-
-        private static CardinalDirection StepCardinalDirection(CardinalDirection current, int delta)
-        {
-            int next = ((int)current + delta) % 4;
-            if (next < 0) next += 4;
-            return (CardinalDirection)next;
         }
 
         private static string FormatDirectionName(CardinalDirection dir)

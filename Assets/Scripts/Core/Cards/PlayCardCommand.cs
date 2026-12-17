@@ -148,6 +148,9 @@ namespace FE.Core
                 effectiveCost);
 
             context.Cards.RecordCardPlayed(card.Profile);
+            context.Counters.IncrementTurn(BattleCounterStore.CardPlayedTotalKey);
+            context.Counters.IncrementTurn(BattleCounterStore.CardPlayedColorKey(card.Profile.Color));
+            context.Counters.IncrementTurn(BattleCounterStore.CardPlayedColorModeKey(card.Profile.Color, card.Profile.CastMode));
 
             return BattleCommandResult.Success(playResult);
         }

@@ -22,9 +22,9 @@ namespace FE.Tests
         public void OverkillDamage_ExceedsTargetMaxHp_WhileHpClampsAtZero_AndShieldStillAbsorbs()
         {
             var swordClass = new UnitClassProfile("剑圣", WeaponCategory.Sword, 5);
-            var lanceClass = new UnitClassProfile("重甲", WeaponCategory.Lance, 4);
+            var enemySwordClass = new UnitClassProfile("重甲", WeaponCategory.Sword, 4);
             var killingEdge = new WeaponProfile("必杀剑", WeaponCategory.Sword, DamageType.Physical, 7, 100, 100, 1, 1);
-            var ironLance = new WeaponProfile("铁枪", WeaponCategory.Lance, DamageType.Physical, 4, 80, 0, 1, 1);
+            var enemySword = new WeaponProfile("铁剑", WeaponCategory.Sword, DamageType.Physical, 4, 80, 0, 1, 1);
 
             var hero = new BattleUnit(
                 new UnitId(1),
@@ -41,8 +41,8 @@ namespace FE.Tests
                 Faction.Enemy,
                 "脆弱敌兵",
                 1,
-                lanceClass,
-                ironLance,
+                enemySwordClass,
+                enemySword,
                 UnitStats.Create(15, 6, 2, 0, 2, speed: 6, dexterity: 8, luck: 0),
                 new GridCoord(1, 0));
 
@@ -104,8 +104,8 @@ namespace FE.Tests
                 Faction.Enemy,
                 "法师靶子",
                 1,
-                lanceClass,
-                ironLance,
+                enemySwordClass,
+                enemySword,
                 UnitStats.Create(10, 5, 2, 0, 2, speed: 6, dexterity: 8, luck: 0),
                 new GridCoord(2, 0));
             Assert.That(units.AddUnit(enemy2, map), Is.Not.Null);

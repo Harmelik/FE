@@ -22,6 +22,21 @@ namespace FE.Presentation
         private WorldCursorView selectedCursor;
         private readonly List<WorldCursorView> targetCursors = new();
 
+        public readonly struct CardTileHighlight
+        {
+            public Color BaseColor { get; }
+            public Color? PulseColor { get; }
+            public float PulseSpeed { get; }
+            public bool IsPulsing => PulseColor.HasValue;
+
+            public CardTileHighlight(Color baseColor, Color? pulseColor = null, float pulseSpeed = 3.8f)
+            {
+                BaseColor = baseColor;
+                PulseColor = pulseColor;
+                PulseSpeed = Mathf.Max(0.1f, pulseSpeed);
+            }
+        }
+
         private bool hasHoveredGrid;
         private bool hasSelectedGrid;
         private GridCoord curHoveredGrid;
@@ -30,7 +45,11 @@ namespace FE.Presentation
         private Dictionary<GridCoord, HashSet<UnitId>> inAttackGrids = new();
         private Dictionary<GridCoord, HashSet<UnitId>> inHoverMovementGrids = new();
         private Dictionary<GridCoord, HashSet<UnitId>> inHoverAttackGrids = new();
-        private readonly Dictionary<GridCoord, Color> cardHighlightGrids = new();
+        private readonly Dictionary<GridCoord, CardTileHighlight> cardHighlightGrids = new();
+        private readonly List<GridCoord> pulsingCardHighlightGrids = new();
+        private readonly HashSet<GridCoord> dangerZoneGrids = new();
+        private readonly HashSet<GridCoord> previewAttackGrids = new();
+        private float cardHighlightPulseElapsed;
         private readonly Dictionary<GridCoord, GameObject> overlayVisuals = new();
         private Material mistOverlayMaterial;
         private Material trapOverlayMaterial;
@@ -38,6 +57,8 @@ namespace FE.Presentation
         private Material burnOverlayMaterial;
 
         public event Action<BattleMap> MapVisualsRefreshed;
+
+        public int DangerZoneTileCount => dangerZoneGrids.Count;
 
         public bool TryGetTileView(GridCoord grid, out GridTileView tileView) =>
             TryGetTile(grid, out tileView);
@@ -345,6 +366,30 @@ namespace FE.Presentation
             inHoverMovementGrids.Clear();
             inHoverAttackGrids.Clear();
             cardHighlightGrids.Clear();
+            pulsingCardHighlightGrids.Clear();
+            dangerZoneGrids.Clear();
+            cardHighlightPulseElapsed = 0f;
+        }
+
+        private void Update()
+        {
+            if (pulsingCardHighlightGrids.Count == 0 || tileObjects == null)
+            {
+                return;
+            }
+
+            cardHighlightPulseElapsed += Time.unscaledDeltaTime;
+            for (int i = 0; i < pulsingCardHighlightGrids.Count; i++)
+            {
+                GridCoord grid = pulsingCardHighlightGrids[i];
+                if (cardHighlightGrids.TryGetValue(grid, out CardTileHighlight highlight) &&
+                    highlight.IsPulsing &&
+                    TryGetTile(grid, out GridTileView tileView) &&
+                    tileView != null)
+                {
+                    tileView.SetCardHighlight(true, EvaluateCardHighlightColor(highlight));
+                }
+            }
         }
 
         public void SetHovered(GridCoord grid)
@@ -489,11 +534,37 @@ namespace FE.Presentation
             Color color)
         {
             cardHighlightGrids.Clear();
+            pulsingCardHighlightGrids.Clear();
+            cardHighlightPulseElapsed = 0f;
+
             if (grids != null)
             {
+                var entry = new CardTileHighlight(color);
                 foreach (GridCoord grid in grids)
                 {
-                    cardHighlightGrids[grid] = color;
+                    cardHighlightGrids[grid] = entry;
+                }
+            }
+
+            RefreshRangeTiles();
+        }
+
+        public void SetCardHighlights(
+            IReadOnlyDictionary<GridCoord, CardTileHighlight> highlights)
+        {
+            cardHighlightGrids.Clear();
+            pulsingCardHighlightGrids.Clear();
+            cardHighlightPulseElapsed = 0f;
+
+            if (highlights != null)
+            {
+                foreach (KeyValuePair<GridCoord, CardTileHighlight> kvp in highlights)
+                {
+                    cardHighlightGrids[kvp.Key] = kvp.Value;
+                    if (kvp.Value.IsPulsing)
+                    {
+                        pulsingCardHighlightGrids.Add(kvp.Key);
+                    }
                 }
             }
 
@@ -502,12 +573,64 @@ namespace FE.Presentation
 
         public void ClearCardHighlights()
         {
-            if (cardHighlightGrids.Count == 0)
+            if (cardHighlightGrids.Count == 0 && pulsingCardHighlightGrids.Count == 0)
             {
                 return;
             }
 
             cardHighlightGrids.Clear();
+            pulsingCardHighlightGrids.Clear();
+            cardHighlightPulseElapsed = 0f;
+            RefreshRangeTiles();
+        }
+
+        public void SetDangerZone(IEnumerable<GridCoord> grids)
+        {
+            dangerZoneGrids.Clear();
+            if (grids != null)
+            {
+                foreach (GridCoord grid in grids)
+                {
+                    dangerZoneGrids.Add(grid);
+                }
+            }
+
+            RefreshRangeTiles();
+        }
+
+        public void ClearDangerZone()
+        {
+            if (dangerZoneGrids.Count == 0)
+            {
+                return;
+            }
+
+            dangerZoneGrids.Clear();
+            RefreshRangeTiles();
+        }
+
+        public void SetPreviewAttackRange(IEnumerable<GridCoord> grids)
+        {
+            previewAttackGrids.Clear();
+            if (grids != null)
+            {
+                foreach (GridCoord grid in grids)
+                {
+                    previewAttackGrids.Add(grid);
+                }
+            }
+
+            RefreshRangeTiles();
+        }
+
+        public void ClearPreviewAttackRange()
+        {
+            if (previewAttackGrids.Count == 0)
+            {
+                return;
+            }
+
+            previewAttackGrids.Clear();
             RefreshRangeTiles();
         }
 
@@ -700,8 +823,13 @@ namespace FE.Presentation
                     }
 
                     var grid = new GridCoord(x, y);
-                    bool hasCardHighlight = cardHighlightGrids.TryGetValue(grid, out Color cardColor);
+                    bool hasCardHighlight = cardHighlightGrids.TryGetValue(grid, out CardTileHighlight highlight);
+                    Color cardColor = hasCardHighlight
+                        ? EvaluateCardHighlightColor(highlight)
+                        : default;
                     tileView.SetCardHighlight(hasCardHighlight, cardColor);
+                    tileView.SetDangerZone(dangerZoneGrids.Contains(grid));
+                    tileView.SetPreviewAttack(previewAttackGrids.Contains(grid));
                     tileView.SetMovement(
                         HasRangeSource(inMovementGrids, grid));
                     tileView.SetAttack(
@@ -725,9 +853,20 @@ namespace FE.Presentation
             }
         }
 
+        private Color EvaluateCardHighlightColor(CardTileHighlight highlight)
+        {
+            if (!highlight.IsPulsing)
+            {
+                return highlight.BaseColor;
+            }
+
+            float t = 0.5f - 0.5f * Mathf.Cos(cardHighlightPulseElapsed * highlight.PulseSpeed);
+            return Color.Lerp(highlight.BaseColor, highlight.PulseColor.Value, t);
+        }
+
         private WorldCursorStyle GetHoverStyle(GridCoord grid)
         {
-            if (HasRangeSource(inAttackGrids, grid))
+            if (HasRangeSource(inAttackGrids, grid) || previewAttackGrids.Contains(grid))
             {
                 return WorldCursorStyle.Attack;
             }

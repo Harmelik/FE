@@ -29,6 +29,7 @@ namespace FE.Core
 
         public CardAreaShapeKind Kind { get; }
         public int Radius { get; }
+        public bool IncludeCenter { get; }
         public GridCoord PatternCenterOffset { get; }
         public IReadOnlyList<GridCoord> BaseEastOffsets => baseEastOffsetsView;
 
@@ -36,10 +37,12 @@ namespace FE.Core
             CardAreaShapeKind kind,
             int radius,
             GridCoord patternCenterOffset,
-            IList<GridCoord> baseEastOffsets)
+            IList<GridCoord> baseEastOffsets,
+            bool includeCenter = false)
         {
             Kind = kind;
             Radius = radius;
+            IncludeCenter = includeCenter;
             PatternCenterOffset = patternCenterOffset;
             baseEastOffsetsView = new ReadOnlyCollection<GridCoord>(
                 baseEastOffsets ?? Array.Empty<GridCoord>());
@@ -51,7 +54,7 @@ namespace FE.Core
         public static CardAreaShape UnoccupiedTile() =>
             new CardAreaShape(CardAreaShapeKind.UnoccupiedTile, 0, default, null);
 
-        public static CardAreaShape SelfDiamond(int radius)
+        public static CardAreaShape SelfDiamond(int radius, bool includeCenter = false)
         {
             if (radius < 0)
             {
@@ -65,7 +68,8 @@ namespace FE.Core
                 CardAreaShapeKind.SelfCenteredDiamond,
                 radius,
                 default,
-                null);
+                null,
+                includeCenter);
         }
 
         public static CardAreaShape Directional(
@@ -190,7 +194,7 @@ namespace FE.Core
                 {
                     GridCoord center = anchorOverride ?? origin;
                     int radius = Math.Max(Radius, aoeRadiusOverride);
-                    AddDiamondGrids(map, center, radius, includeCenter: false, grids);
+                    AddDiamondGrids(map, center, radius, includeCenter: IncludeCenter, grids);
                     break;
                 }
 

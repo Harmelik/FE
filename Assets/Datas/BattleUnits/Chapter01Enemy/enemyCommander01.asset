@@ -16,6 +16,10 @@ MonoBehaviour:
   level: 3
   unitClass: {fileID: 11400000, guid: ea9ad7106bf4427a9ad131e9dc4c2855, type: 2}
   equippedWeapon: {fileID: 11400000, guid: c85a1f69e3cc422d8bfba7b5e3167a82, type: 2}
+  personalPassiveIds:
+  - 24
+  equippedPassiveIds:
+  - 71
   maxHP: 32
   pAtk: 14
   phyDef: 6

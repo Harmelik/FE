@@ -19,6 +19,7 @@ namespace FE.Core
         public int ExpectedDamage { get; }
         public bool CanKill { get; }
         public int ExpectedCounterDamage { get; }
+        public int? EquipWeaponSlotIndex { get; }
 
         private EnemyActionPlan(
             EnemyActionType actionType,
@@ -28,7 +29,8 @@ namespace FE.Core
             int score,
             int expectedDamage,
             bool canKill,
-            int expectedCounterDamage)
+            int expectedCounterDamage,
+            int? equipWeaponSlotIndex = null)
         {
             ActionType = actionType;
             UnitId = unitId;
@@ -38,6 +40,7 @@ namespace FE.Core
             ExpectedDamage = expectedDamage;
             CanKill = canKill;
             ExpectedCounterDamage = expectedCounterDamage;
+            EquipWeaponSlotIndex = equipWeaponSlotIndex;
         }
 
         public static EnemyActionPlan Attack(
@@ -47,7 +50,8 @@ namespace FE.Core
             int score,
             int expectedDamage,
             bool canKill,
-            int expectedCounterDamage)
+            int expectedCounterDamage,
+            int? equipWeaponSlotIndex = null)
         {
             if (!targetUnitId.HasValue)
             {
@@ -55,7 +59,7 @@ namespace FE.Core
                     "Attack plan requires a target.",
                     nameof(targetUnitId));
             }
-            return new EnemyActionPlan(EnemyActionType.Attack, unitId, destination, targetUnitId, score, expectedDamage, canKill, expectedCounterDamage);
+            return new EnemyActionPlan(EnemyActionType.Attack, unitId, destination, targetUnitId, score, expectedDamage, canKill, expectedCounterDamage, equipWeaponSlotIndex);
         }
 
         public static EnemyActionPlan Move(

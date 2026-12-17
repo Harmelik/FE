@@ -95,6 +95,7 @@ namespace FE.Core
         public BattleRandomState RandomState { get; }
         public BattleEnergySnapshot EnergyState { get; }
         public BattleCardSnapshot CardState { get; }
+        public BattleCounterSnapshot CounterState { get; }
         public ReadOnlyCollection<BattleUnitState> UnitStates { get; }
 
         internal BattleSnapshot(
@@ -109,7 +110,8 @@ namespace FE.Core
             BattleEnergySnapshot energyState,
             BattleCardSnapshot cardState,
             TemporaryTerrainOverride[] temporaryTerrains = null,
-            TileOverlayInstance[] tileOverlays = null)
+            TileOverlayInstance[] tileOverlays = null,
+            BattleCounterSnapshot counterState = null)
         {
             MapWidth = mapWidth;
             MapHeight = mapHeight;
@@ -120,6 +122,7 @@ namespace FE.Core
             EnergyState = energyState;
             CardState = cardState ??
                 throw new ArgumentNullException(nameof(cardState));
+            CounterState = counterState ?? BattleCounterSnapshot.Empty;
             this.unitStates = unitStates ??
                 throw new ArgumentNullException(nameof(unitStates));
             this.terrainTypes = terrainTypes ??
