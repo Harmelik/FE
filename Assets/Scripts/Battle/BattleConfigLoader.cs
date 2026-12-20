@@ -39,7 +39,7 @@ namespace FE.Battle
             if (asset == null)
             {
                 throw new FileNotFoundException(
-                    "Missing exported config TextAsset at Resources/" + resourcePath + ".json. Run 'Tools/FE/Export Excel Configs' first.",
+                    "Missing exported config TextAsset at Resources/" + resourcePath + ".json. Run 'Tools/FE/Export Luban Configs' first.",
                     resourcePath);
             }
 

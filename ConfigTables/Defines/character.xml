@@ -1,0 +1,66 @@
+<module name="">
+    <bean name="LevelPassiveUnlock" sep=":" comment="等级解锁特技条目">
+        <var name="level" type="int" comment="解锁等级"/>
+        <var name="passiveId" type="int#ref=TbPassive" comment="特技编号"/>
+    </bean>
+
+    <bean name="ColorXpAllowanceConfig" sep=":" comment="指挥官色系XP权限">
+        <var name="color" type="CardColorCfg" comment="学派色系"/>
+        <var name="maxXpLevel" type="int" comment="最高XP等级"/>
+    </bean>
+
+    <bean name="ClassConfig" comment="职业配置">
+        <var name="id" type="int" comment="职业编号"/>
+        <var name="code" type="string" comment="程序标识"/>
+        <var name="name" type="string" comment="职业名称"/>
+        <var name="tier" type="int" comment="职业阶位"/>
+        <var name="movement" type="int" comment="基础移动力"/>
+        <var name="movementType" type="MovementTypeCfg" comment="移动类型"/>
+        <var name="equippableWeapons" type="(list#sep=|),WeaponCategoryCfg" comment="可装备武器"/>
+        <var name="baseStats" type="StatBlock9" comment="职业底板属性"/>
+        <var name="growthBonus" type="StatBlock9" comment="职业成长补正"/>
+        <var name="reqLevel" type="int" comment="转职等级门槛"/>
+        <var name="reqProfs" type="(list#sep=|),WeaponCategoryCfg" comment="转职资质要求"/>
+        <var name="reqSealItemId" type="int?#ref=TbItem" comment="所需转职证"/>
+        <var name="innatePassiveIds" type="(list#sep=|),int#ref=TbPassive" comment="在职特性"/>
+        <var name="masteryPassiveId" type="int?#ref=TbPassive" comment="精通可带走特技"/>
+        <var name="masteryReqExp" type="int" comment="精通所需经验"/>
+        <var name="badgeIconKey" type="string" comment="职业徽章图键"/>
+    </bean>
+
+    <table name="TbClass" value="ClassConfig" input="Class@Class.xlsx" output="tbclass" comment="职业表"/>
+
+    <bean name="CharacterConfig" comment="角色配置">
+        <var name="id" type="int" comment="角色编号"/>
+        <var name="code" type="string" comment="程序标识"/>
+        <var name="name" type="string" comment="角色名"/>
+        <var name="title" type="string" comment="称号"/>
+        <var name="isUnique" type="bool" comment="剧情唯一角色"/>
+        <var name="initLevel" type="int" comment="初始等级"/>
+        <var name="initClassId" type="int#ref=TbClass" comment="初始职业"/>
+        <var name="initWeaponIds" type="(list#sep=|),int#ref=TbWeapon" comment="初始武器"/>
+        <var name="initItemIds" type="(list#sep=|),int#ref=TbItem" comment="初始道具"/>
+        <var name="baseStats" type="StatBlock9" comment="初始9维属性"/>
+        <var name="growthRates" type="StatBlock9" comment="9维成长率"/>
+        <var name="innateProfs" type="(list#sep=|),WeaponCategoryCfg" comment="天生资质"/>
+        <var name="learnableProfs" type="(list#sep=|),WeaponCategoryCfg" comment="可习得资质"/>
+        <var name="forbiddenProfs" type="(list#sep=|),WeaponCategoryCfg" comment="禁修资质"/>
+        <var name="personalPassives" type="(list#sep=|),LevelPassiveUnlock" comment="个人特技解锁"/>
+        <var name="signatureCardIds" type="(list#sep=|),int#ref=TbCard" comment="角色专属卡"/>
+        <var name="spriteKey" type="string" comment="像素小人资源键"/>
+        <var name="portraitKey" type="string" comment="立绘头像资源键"/>
+    </bean>
+
+    <table name="TbCharacter" value="CharacterConfig" input="Character@Character.xlsx" output="tbcharacter" comment="角色表"/>
+
+    <bean name="CommanderConfig" comment="指挥官候选扩展">
+        <var name="id" type="int#ref=TbCharacter" comment="角色编号"/>
+        <var name="allowances" type="(list#sep=|),ColorXpAllowanceConfig" comment="色系XP权限"/>
+        <var name="commanderPassiveId" type="int?#ref=TbPassive" comment="指挥官全局被动"/>
+        <var name="signatureCardId" type="int#ref=TbCard" comment="强制指挥官专属卡"/>
+        <var name="weaknessCardId" type="int#ref=TbCard" comment="强制指挥官弱点卡"/>
+        <var name="tacticStyleDesc" type="string" comment="指挥风格说明"/>
+    </bean>
+
+    <table name="TbCommander" value="CommanderConfig" input="Commander@Character.xlsx" output="tbcommander" comment="指挥官候选表"/>
+</module>

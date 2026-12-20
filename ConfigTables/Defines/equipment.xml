@@ -1,0 +1,52 @@
+<module name="">
+    <enum name="ItemType" comment="道具分类">
+        <var name="BattleConsumable" alias="战中消耗" value="1"/>
+        <var name="ClassSeal" alias="转职证" value="2"/>
+        <var name="ProfManual" alias="资质教材" value="3"/>
+        <var name="TraumaCure" alias="创伤治愈" value="4"/>
+        <var name="StatBooster" alias="永久属性药" value="5"/>
+    </enum>
+
+    <bean name="WeaponConfig" comment="武器配置（无限耐久）">
+        <var name="id" type="int" comment="武器编号"/>
+        <var name="code" type="string" comment="程序标识"/>
+        <var name="name" type="string" comment="名称"/>
+        <var name="category" type="WeaponCategoryCfg" comment="武器类别"/>
+        <var name="damageType" type="DamageTypeCfg" comment="伤害类型"/>
+        <var name="tier" type="int" comment="武器品阶"/>
+        <var name="might" type="int" comment="威力"/>
+        <var name="hit" type="int" comment="命中"/>
+        <var name="crit" type="int" comment="必杀"/>
+        <var name="avoid" type="int" comment="回避补正"/>
+        <var name="weight" type="int" comment="武器重量"/>
+        <var name="minRange" type="int" comment="最小射程"/>
+        <var name="maxRange" type="int" comment="最大射程"/>
+        <var name="reversesTriangle" type="bool" comment="逆转克制"/>
+        <var name="effectiveMoves" type="(list#sep=|),MovementTypeCfg" comment="特攻移动类型"/>
+        <var name="effectiveMult" type="int" comment="特攻倍率"/>
+        <var name="exclusiveCharacterIds" type="(list#sep=|),int#ref=TbCharacter" comment="专属角色限定"/>
+        <var name="weaponPassiveIds" type="(list#sep=|),int#ref=TbPassive" comment="武器自带特技"/>
+        <var name="price" type="int" comment="商店价格"/>
+        <var name="iconKey" type="string" comment="图标资源键"/>
+        <var name="desc" type="string" comment="说明文本"/>
+    </bean>
+
+    <table name="TbWeapon" value="WeaponConfig" input="Weapon@Weapon.xlsx" output="tbweapon" comment="武器表"/>
+
+    <bean name="ItemConfig" comment="道具配置">
+        <var name="id" type="int" comment="道具编号"/>
+        <var name="code" type="string" comment="程序标识"/>
+        <var name="name" type="string" comment="名称"/>
+        <var name="itemType" type="ItemType" comment="道具分类"/>
+        <var name="usableInBattle" type="bool" comment="可带入战斗"/>
+        <var name="maxUses" type="int" comment="使用次数"/>
+        <var name="effectKind" type="string" comment="效果标识"/>
+        <var name="power" type="int" comment="效果数值"/>
+        <var name="strParam" type="string" comment="附带参数"/>
+        <var name="price" type="int" comment="商店价格"/>
+        <var name="iconKey" type="string" comment="图标资源键"/>
+        <var name="desc" type="string" comment="说明文本"/>
+    </bean>
+
+    <table name="TbItem" value="ItemConfig" input="Item@Item.xlsx" output="tbitem" comment="道具表"/>
+</module>

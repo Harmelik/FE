@@ -1,0 +1,15 @@
+[
+  {
+    "baseDeckSize": 10,
+    "basicCardMaxCopies": 3,
+    "nonBasicCardMaxCopies": 1,
+    "charSigMaxCopies": 1,
+    "maxFieldConstructs": 3,
+    "openingHandSize": 4,
+    "turnStartDrawCount": 1,
+    "moraleBonusDrawCount": 1,
+    "maxHandSize": 6,
+    "minLevelUpStatGains": 2,
+    "maxCrossClassPassives": 2
+  }
+]

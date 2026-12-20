@@ -241,6 +241,11 @@ namespace FE.Presentation
 
         public void Hide()
         {
+            if (this == null)
+            {
+                return;
+            }
+
             EnsureBuilt();
             boundUnit = null;
             boundContext = null;

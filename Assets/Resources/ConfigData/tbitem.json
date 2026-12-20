@@ -1,0 +1,58 @@
+[
+  {
+    "id": 1,
+    "code": "vulnerary",
+    "name": "伤药",
+    "itemType": 1,
+    "usableInBattle": true,
+    "maxUses": 3,
+    "effectKind": "HealSelf",
+    "power": 10,
+    "strParam": "",
+    "price": 300,
+    "iconKey": "icon_item_vulnerary",
+    "desc": "使用后回复自身10点生命（3次）。"
+  },
+  {
+    "id": 101,
+    "code": "master_seal",
+    "name": "进阶大师证",
+    "itemType": 2,
+    "usableInBattle": false,
+    "maxUses": 1,
+    "effectKind": "Promote",
+    "power": 0,
+    "strParam": "",
+    "price": 2000,
+    "iconKey": "icon_item_master_seal",
+    "desc": "满足等级与武器资质时用于转职进阶职业。"
+  },
+  {
+    "id": 102,
+    "code": "bow_manual",
+    "name": "弓术教材",
+    "itemType": 3,
+    "usableInBattle": false,
+    "maxUses": 1,
+    "effectKind": "GrantProficiency",
+    "power": 0,
+    "strParam": "Bow",
+    "price": 1200,
+    "iconKey": "icon_item_bow_manual",
+    "desc": "为非禁修角色解锁弓武器资质。"
+  },
+  {
+    "id": 201,
+    "code": "trauma_salve",
+    "name": "安神药膏",
+    "itemType": 4,
+    "usableInBattle": false,
+    "maxUses": 1,
+    "effectKind": "CureTrauma",
+    "power": 1,
+    "strParam": "",
+    "price": 600,
+    "iconKey": "icon_item_trauma_salve",
+    "desc": "立即治愈1名队员的创伤/重伤状态。"
+  }
+]

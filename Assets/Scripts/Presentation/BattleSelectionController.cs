@@ -991,7 +991,10 @@ namespace FE.Presentation
             }
 
             inspectedDetailUnit = null;
-            unitDetailView?.Hide();
+            if (unitDetailView != null)
+            {
+                unitDetailView.Hide();
+            }
             ClearHoveredUnitRange();
             ChangeState(detailReturnStatus == BattleStatus.UnitSelected && curSelectPlayer != null
                 ? BattleStatus.UnitSelected
@@ -2000,11 +2003,17 @@ namespace FE.Presentation
             {
                 if (direction == GridDirection.Left)
                 {
-                    unitDetailView?.SwitchRightTab(-1);
+                    if (unitDetailView != null)
+                    {
+                        unitDetailView.SwitchRightTab(-1);
+                    }
                 }
                 else if (direction == GridDirection.Right)
                 {
-                    unitDetailView?.SwitchRightTab(1);
+                    if (unitDetailView != null)
+                    {
+                        unitDetailView.SwitchRightTab(1);
+                    }
                 }
 
                 return;
@@ -2890,7 +2899,10 @@ namespace FE.Presentation
                 inventoryView.Hide();
             }
 
-            unitDetailView?.Hide();
+            if (unitDetailView != null)
+            {
+                unitDetailView.Hide();
+            }
 
         }
     }

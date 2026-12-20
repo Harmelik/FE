@@ -1,0 +1,44 @@
+[
+  {
+    "id": 1,
+    "code": "siege_cannon",
+    "name": "攻城重炮",
+    "isDestructible": true,
+    "maxHp": 15,
+    "canMove": false,
+    "movement": 0,
+    "blocksEnemyPass": true,
+    "maxUses": 3,
+    "durationTurns": 0,
+    "operatorWeaponReq": 4,
+    "interactAdjacent": true,
+    "actionMinRange": 2,
+    "actionMaxRange": 6,
+    "actionAreaShape": 1,
+    "actionEffectIds": [
+      201
+    ],
+    "desc": "弓武器友军相邻消耗行动发射，2-6格重炮打击（共3发）"
+  },
+  {
+    "id": 2,
+    "code": "iron_golem",
+    "name": "魔导铁傀儡",
+    "isDestructible": true,
+    "maxHp": 25,
+    "canMove": true,
+    "movement": 4,
+    "blocksEnemyPass": true,
+    "maxUses": 0,
+    "durationTurns": 3,
+    "operatorWeaponReq": 0,
+    "interactAdjacent": false,
+    "actionMinRange": 1,
+    "actionMaxRange": 1,
+    "actionAreaShape": 1,
+    "actionEffectIds": [
+      202
+    ],
+    "desc": "可独立移动的魔导傀儡，存在3回合"
+  }
+]

@@ -1,0 +1,26 @@
+[
+  {
+    "id": 1,
+    "name": "普通",
+    "rewindLimit": 8,
+    "fixedGrowthDefault": true,
+    "enableTraumaWeakness": false,
+    "enemyStatBonus": 0
+  },
+  {
+    "id": 2,
+    "name": "困难",
+    "rewindLimit": 5,
+    "fixedGrowthDefault": true,
+    "enableTraumaWeakness": true,
+    "enemyStatBonus": 1
+  },
+  {
+    "id": 3,
+    "name": "疯狂",
+    "rewindLimit": 3,
+    "fixedGrowthDefault": true,
+    "enableTraumaWeakness": true,
+    "enemyStatBonus": 2
+  }
+]

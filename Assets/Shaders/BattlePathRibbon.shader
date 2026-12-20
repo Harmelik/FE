@@ -10,7 +10,13 @@ Shader "FE/BattlePathRibbon"
 
     SubShader
     {
-        Tags { "Queue" = "Transparent+25" "RenderType" = "Transparent" "IgnoreProjector" = "True" }
+        Tags
+        {
+            "RenderPipeline" = "UniversalPipeline"
+            "Queue" = "Transparent+25"
+            "RenderType" = "Transparent"
+            "IgnoreProjector" = "True"
+        }
         Cull Off
         ZWrite Off
         Blend SrcAlpha OneMinusSrcAlpha
@@ -18,54 +24,59 @@ Shader "FE/BattlePathRibbon"
 
         Pass
         {
-            CGPROGRAM
+            Name "PathRibbonForward"
+            Tags { "LightMode" = "UniversalForward" }
+
+            HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #include "UnityCG.cginc"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            fixed4 _Color;
-            fixed4 _FlowColor;
-            float _FlowStrength;
-            float _ScrollSpeed;
+            CBUFFER_START(UnityPerMaterial)
+                half4 _Color;
+                half4 _FlowColor;
+                half _FlowStrength;
+                half _ScrollSpeed;
+            CBUFFER_END
 
-            struct appdata
+            struct Attributes
             {
-                float4 vertex : POSITION;
-                fixed4 color : COLOR;
+                float4 positionOS : POSITION;
+                half4 color : COLOR;
                 float2 uv : TEXCOORD0;
                 float2 uv2 : TEXCOORD1;
             };
 
-            struct v2f
+            struct Varyings
             {
-                float4 pos : SV_POSITION;
-                fixed4 color : COLOR;
+                float4 positionCS : SV_POSITION;
+                half4 color : COLOR;
                 float2 uv : TEXCOORD0;
-                float isFill : TEXCOORD1;
+                half isFill : TEXCOORD1;
             };
 
-            v2f vert(appdata v)
+            Varyings vert(Attributes IN)
             {
-                v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
-                o.color = v.color * _Color;
-                o.uv = v.uv;
-                o.isFill = v.uv2.x;
-                return o;
+                Varyings OUT;
+                OUT.positionCS = TransformObjectToHClip(IN.positionOS.xyz);
+                OUT.color = IN.color * _Color;
+                OUT.uv = IN.uv;
+                OUT.isFill = IN.uv2.x;
+                return OUT;
             }
 
-            fixed4 frag(v2f i) : SV_Target
+            half4 frag(Varyings IN) : SV_Target
             {
-                fixed4 col = i.color;
-                if (i.isFill > 0.5)
+                half4 col = IN.color;
+                if (IN.isFill > 0.5h)
                 {
-                    float chevron = frac(i.uv.y * 1.2 - _Time.y * _ScrollSpeed + abs(i.uv.x - 0.5) * 0.55);
+                    float chevron = frac(IN.uv.y * 1.2 - _Time.y * _ScrollSpeed + abs(IN.uv.x - 0.5) * 0.55);
                     float band = smoothstep(0.60, 0.85, chevron) * (1.0 - smoothstep(0.88, 1.0, chevron));
-                    col.rgb = lerp(col.rgb, _FlowColor.rgb, band * _FlowStrength);
+                    col.rgb = lerp(col.rgb, _FlowColor.rgb, (half)(band * _FlowStrength));
                 }
                 return col;
             }
-            ENDCG
+            ENDHLSL
         }
     }
 }

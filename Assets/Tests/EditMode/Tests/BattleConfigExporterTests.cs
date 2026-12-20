@@ -21,7 +21,7 @@ namespace FE.Tests
         }
 
         [Test]
-        public void ExportRealSkillWorkbook_SucceedsAndLoadsAll29PassivesIntoConfig()
+        public void ExportRealSkillWorkbook_SucceedsAndProduces29PassivesJson()
         {
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             string designDataDir = Path.Combine(projectRoot, "DesignData");
@@ -41,43 +41,82 @@ namespace FE.Tests
                 Assert.AreEqual(29, result.TotalRowCount);
                 Assert.IsTrue(File.Exists(Path.Combine(jsonOutDir, "Passive.json")));
                 Assert.IsTrue(File.Exists(csOutPath));
-
-                Config.LoadAll(name => File.ReadAllText(Path.Combine(jsonOutDir, name + ".json"), Encoding.UTF8));
-
-                Assert.IsTrue(Config.IsLoaded);
-                Assert.AreEqual(29, Config.Passive.List.Count);
-                Assert.AreEqual(29, Config.Passive.Map.Count);
-
-                PassiveConfig p1 = Config.Passive.Map[1];
-                Assert.AreEqual("不动如山", p1.Name);
-                Assert.AreEqual(PassiveCategory.Class, p1.Category);
-                Assert.AreEqual("职业", p1.Category.GetDisplayName());
-                Assert.AreEqual(PassiveScope.Self, p1.Scope);
-                Assert.AreEqual(PassiveProcMode.Always, p1.ProcMode);
-                Assert.AreEqual("ImmuneToBreak", p1.Behavior);
-
-                PassiveConfig p21 = Config.Passive.Get(21);
-                Assert.AreEqual("援护阵型", p21.Name);
-                Assert.AreEqual(PassiveScope.AuraAllies, p21.Scope);
-                Assert.AreEqual("友军光环", p21.Scope.GetDisplayName());
-                Assert.AreEqual(1, p21.MinRange);
-                Assert.AreEqual(1, p21.MaxRange);
-                Assert.AreEqual(2, p21.Args["phyDef"]);
-                Assert.AreEqual(2, p21.Args["magicDef"]);
-
-                PassiveConfig p51 = Config.Passive.Get(51);
-                Assert.AreEqual("月光", p51.Name);
-                Assert.AreEqual(PassiveProcMode.Dex, p51.ProcMode);
-                Assert.AreEqual("技巧", p51.ProcMode.GetDisplayName());
-
-                PassiveConfig p72 = Config.Passive.Get(72);
-                Assert.AreEqual("戏法", p72.Name);
-                Assert.AreEqual("Custom_TrickEqualizeAtk", p72.Behavior);
             }
             finally
             {
                 DeleteDirSafe(tempDir);
             }
+        }
+
+        [Test]
+        public void LubanConfig_LoadsAllCoreTablesAndCrossReferencesFromResources()
+        {
+            Config.Clear();
+            Assert.IsFalse(Config.IsLoaded);
+
+            BattleConfigLoader.Reload();
+
+            Assert.IsTrue(Config.IsLoaded);
+            Assert.IsNotNull(Config.GlobalConst);
+            Assert.AreEqual(10, Config.GlobalConst.BaseDeckSize);
+            Assert.AreEqual(3, Config.GlobalConst.BasicCardMaxCopies);
+            Assert.AreEqual(1, Config.GlobalConst.NonBasicCardMaxCopies);
+            Assert.AreEqual(3, Config.GlobalConst.MaxFieldConstructs);
+            Assert.AreEqual(2, Config.GlobalConst.MinLevelUpStatGains);
+            Assert.AreEqual(2, Config.GlobalConst.MaxCrossClassPassives);
+
+            Assert.AreEqual(3, Config.Difficulty.Count);
+            Assert.AreEqual(8, Config.Difficulty.Get(1).RewindLimit);
+            Assert.AreEqual(3, Config.Difficulty.Get(3).RewindLimit);
+
+            Assert.AreEqual(29, Config.Passive.Count);
+            PassiveConfig p1 = Config.Passive.Get(1);
+            Assert.AreEqual("不动如山", p1.Name);
+            Assert.AreEqual(PassiveCategory.Class, p1.Category);
+            Assert.AreEqual("职业", p1.Category.GetDisplayName());
+            Assert.AreEqual("ImmuneToBreak", p1.Behavior);
+
+            PassiveConfig p21 = Config.Passive.Get(21);
+            Assert.AreEqual("援护阵型", p21.Name);
+            Assert.AreEqual(PassiveScope.AuraAllies, p21.Scope);
+            Assert.AreEqual("友军光环", p21.Scope.GetDisplayName());
+            Assert.AreEqual(2, p21.Args["phyDef"]);
+            Assert.AreEqual(2, p21.Args["magicDef"]);
+
+            Assert.AreEqual(16, Config.CardEffect.Count);
+            Assert.AreEqual(2, Config.FieldConstruct.Count);
+            FieldConstructConfig cannon = Config.FieldConstruct.Get(1);
+            Assert.AreEqual("攻城重炮", cannon.Name);
+            Assert.AreEqual(3, cannon.MaxUses);
+            Assert.IsFalse(cannon.CanMove);
+            Assert.IsTrue(cannon.IsDestructible);
+
+            Assert.AreEqual(17, Config.Card.Count);
+            CardConfig shield0 = Config.Card.Get(2001);
+            CardConfig shield2 = Config.Card.Get(2002);
+            Assert.AreEqual(shield0.UpgradeGroup, shield2.UpgradeGroup);
+            Assert.AreEqual(2, shield2.XpLevel);
+            CardConfig cannonCard = Config.Card.Get(2003);
+            Assert.AreEqual(1, cannonCard.ConstructId);
+            Assert.AreSame(cannon, cannonCard.ConstructId_Ref);
+            Assert.IsTrue(cannonCard.ExhaustOnPlay);
+
+            Assert.AreEqual(4, Config.Class.Count);
+            Assert.AreEqual(3, Config.Character.Count);
+            CharacterConfig hero = Config.Character.Get(1001);
+            Assert.AreEqual(8, hero.BaseStats.Build);
+            Assert.AreEqual(2, Config.Commander.Count);
+            CommanderConfig cmd2 = Config.Commander.Get(1002);
+            Assert.AreEqual(CardColorCfg.Red, cmd2.Allowances[0].Color);
+            Assert.AreEqual(3, cmd2.Allowances[0].MaxXpLevel);
+            Assert.AreEqual(CardColorCfg.Green, cmd2.Allowances[1].Color);
+            Assert.AreEqual(3, cmd2.Allowances[1].MaxXpLevel);
+
+            Assert.AreEqual(6, Config.Weapon.Count);
+            WeaponConfig prf = Config.Weapon.Get(1099);
+            Assert.AreEqual(6, prf.Weight);
+            Assert.Contains(1001, prf.ExclusiveCharacterIds);
+            Assert.AreEqual(4, Config.Item.Count);
         }
 
         [Test]

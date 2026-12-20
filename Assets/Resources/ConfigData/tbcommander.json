@@ -1,0 +1,36 @@
+[
+  {
+    "id": 1001,
+    "allowances": [
+      {
+        "color": 1,
+        "maxXpLevel": 5
+      },
+      {
+        "color": 2,
+        "maxXpLevel": 2
+      }
+    ],
+    "commanderPassiveId": 21,
+    "signatureCardId": 7001,
+    "weaknessCardId": 9001,
+    "tacticStyleDesc": "擅长红烈锋攻坚与蓝坚盾防线推进。"
+  },
+  {
+    "id": 1002,
+    "allowances": [
+      {
+        "color": 1,
+        "maxXpLevel": 3
+      },
+      {
+        "color": 3,
+        "maxXpLevel": 3
+      }
+    ],
+    "commanderPassiveId": 11,
+    "signatureCardId": 7002,
+    "weaknessCardId": 9002,
+    "tacticStyleDesc": "擅长红绿双修游击与陷阱控场。"
+  }
+]

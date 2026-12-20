@@ -1,0 +1,181 @@
+[
+  {
+    "id": 101,
+    "atomKind": 1,
+    "strParam": "",
+    "power": 2,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "基础打击：物攻+2"
+  },
+  {
+    "id": 102,
+    "atomKind": 4,
+    "strParam": "Shield",
+    "power": 3,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "基础防御：护盾+3"
+  },
+  {
+    "id": 103,
+    "atomKind": 4,
+    "strParam": "NextStrikeDamageBonus",
+    "power": 6,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [
+      [
+        "scope",
+        2
+      ]
+    ],
+    "note": "重斩蓄力：首击伤害+6"
+  },
+  {
+    "id": 104,
+    "atomKind": 4,
+    "strParam": "Shield",
+    "power": 5,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "铁壁护盾Lv0：护盾+5"
+  },
+  {
+    "id": 105,
+    "atomKind": 4,
+    "strParam": "Shield",
+    "power": 8,
+    "secondaryPower": 0,
+    "durationTurns": 2,
+    "args": [],
+    "note": "铁壁护盾Lv2：护盾+8"
+  },
+  {
+    "id": 106,
+    "atomKind": 5,
+    "strParam": "Trap",
+    "power": 2,
+    "secondaryPower": 20,
+    "durationTurns": 0,
+    "args": [],
+    "note": "捕兽陷阱：禁足2回合/每回合20%HP"
+  },
+  {
+    "id": 107,
+    "atomKind": 2,
+    "strParam": "",
+    "power": 3,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "奥术飞弹：魔攻+3无反击"
+  },
+  {
+    "id": 108,
+    "atomKind": 3,
+    "strParam": "",
+    "power": 10,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "治愈之光：回复10HP"
+  },
+  {
+    "id": 109,
+    "atomKind": 5,
+    "strParam": "Mist",
+    "power": 0,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "迷雾：物理闪避+30%"
+  },
+  {
+    "id": 110,
+    "atomKind": 1,
+    "strParam": "",
+    "power": 4,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [
+      [
+        "effectiveMove",
+        3
+      ],
+      [
+        "effMult",
+        3
+      ]
+    ],
+    "note": "一齐射击：对飞行3倍特攻"
+  },
+  {
+    "id": 111,
+    "atomKind": 1,
+    "strParam": "",
+    "power": 5,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "星辉盾击：物攻+5"
+  },
+  {
+    "id": 112,
+    "atomKind": 4,
+    "strParam": "MovementDelta",
+    "power": -1,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [
+      [
+        "targetAllAllies",
+        1
+      ]
+    ],
+    "note": "陷入泥潭：全军移动-1"
+  },
+  {
+    "id": 113,
+    "atomKind": 7,
+    "strParam": "",
+    "power": 0,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "法力短缺：打出解除"
+  },
+  {
+    "id": 114,
+    "atomKind": 1,
+    "strParam": "",
+    "power": 3,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "游影伏击：物攻+3"
+  },
+  {
+    "id": 201,
+    "atomKind": 1,
+    "strParam": "",
+    "power": 10,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "攻城重炮：2-6格重炮轰击"
+  },
+  {
+    "id": 202,
+    "atomKind": 1,
+    "strParam": "",
+    "power": 4,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "魔导铁傀儡：近战拍击"
+  }
+]

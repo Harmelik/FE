@@ -1,0 +1,176 @@
+[
+  {
+    "id": 101,
+    "code": "squire",
+    "name": "见习骑士",
+    "tier": 1,
+    "movement": 5,
+    "movementType": 1,
+    "equippableWeapons": [
+      1,
+      2
+    ],
+    "baseStats": {
+      "hp": 22,
+      "patk": 8,
+      "matk": 2,
+      "pdef": 6,
+      "mdef": 3,
+      "spd": 7,
+      "dex": 8,
+      "lck": 5,
+      "build": 7
+    },
+    "growthBonus": {
+      "hp": 5,
+      "patk": 5,
+      "matk": 0,
+      "pdef": 5,
+      "mdef": 0,
+      "spd": 5,
+      "dex": 5,
+      "lck": 0,
+      "build": 2
+    },
+    "reqLevel": 1,
+    "reqProfs": [],
+    "innatePassiveIds": [],
+    "masteryPassiveId": 2,
+    "masteryReqExp": 60,
+    "badgeIconKey": "badge_squire"
+  },
+  {
+    "id": 102,
+    "code": "ranger",
+    "name": "翡翠游侠",
+    "tier": 1,
+    "movement": 5,
+    "movementType": 1,
+    "equippableWeapons": [
+      4,
+      1
+    ],
+    "baseStats": {
+      "hp": 20,
+      "patk": 7,
+      "matk": 2,
+      "pdef": 4,
+      "mdef": 4,
+      "spd": 9,
+      "dex": 9,
+      "lck": 6,
+      "build": 6
+    },
+    "growthBonus": {
+      "hp": 0,
+      "patk": 5,
+      "matk": 0,
+      "pdef": 0,
+      "mdef": 5,
+      "spd": 10,
+      "dex": 10,
+      "lck": 5,
+      "build": 0
+    },
+    "reqLevel": 1,
+    "reqProfs": [],
+    "innatePassiveIds": [
+      4
+    ],
+    "masteryPassiveId": 13,
+    "masteryReqExp": 60,
+    "badgeIconKey": "badge_ranger"
+  },
+  {
+    "id": 201,
+    "code": "general",
+    "name": "重装将领",
+    "tier": 2,
+    "movement": 4,
+    "movementType": 4,
+    "equippableWeapons": [
+      2,
+      3
+    ],
+    "baseStats": {
+      "hp": 32,
+      "patk": 12,
+      "matk": 2,
+      "pdef": 14,
+      "mdef": 4,
+      "spd": 4,
+      "dex": 8,
+      "lck": 5,
+      "build": 12
+    },
+    "growthBonus": {
+      "hp": 20,
+      "patk": 10,
+      "matk": 0,
+      "pdef": 20,
+      "mdef": 0,
+      "spd": -5,
+      "dex": 0,
+      "lck": 0,
+      "build": 5
+    },
+    "reqLevel": 10,
+    "reqProfs": [
+      2,
+      3
+    ],
+    "reqSealItemId": 101,
+    "innatePassiveIds": [
+      1
+    ],
+    "masteryPassiveId": 2,
+    "masteryReqExp": 100,
+    "badgeIconKey": "badge_general"
+  },
+  {
+    "id": 205,
+    "code": "mage_knight",
+    "name": "魔导骑士",
+    "tier": 2,
+    "movement": 6,
+    "movementType": 2,
+    "equippableWeapons": [
+      1,
+      5
+    ],
+    "baseStats": {
+      "hp": 26,
+      "patk": 9,
+      "matk": 10,
+      "pdef": 7,
+      "mdef": 8,
+      "spd": 9,
+      "dex": 9,
+      "lck": 6,
+      "build": 8
+    },
+    "growthBonus": {
+      "hp": 5,
+      "patk": 5,
+      "matk": 10,
+      "pdef": 0,
+      "mdef": 5,
+      "spd": 5,
+      "dex": 5,
+      "lck": 0,
+      "build": 0
+    },
+    "reqLevel": 10,
+    "reqProfs": [
+      1,
+      5
+    ],
+    "reqSealItemId": 101,
+    "innatePassiveIds": [
+      4
+    ],
+    "masteryPassiveId": 11,
+    "masteryReqExp": 100,
+    "badgeIconKey": "badge_mage_knight"
+  }
+]

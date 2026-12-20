@@ -1,0 +1,34 @@
+<module name="">
+    <enum name="WeaponCategoryCfg" comment="武器类别">
+        <var name="Sword" alias="剑" value="1"/>
+        <var name="Lance" alias="枪" value="2"/>
+        <var name="Axe" alias="斧" value="3"/>
+        <var name="Bow" alias="弓" value="4"/>
+        <var name="Tome" alias="魔导书" value="5"/>
+        <var name="Fist" alias="拳套" value="6"/>
+    </enum>
+
+    <enum name="DamageTypeCfg" comment="伤害类型">
+        <var name="Physical" alias="物理" value="1"/>
+        <var name="Magical" alias="魔法" value="2"/>
+    </enum>
+
+    <enum name="MovementTypeCfg" comment="移动类型">
+        <var name="Foot" alias="步行" value="1"/>
+        <var name="Cavalry" alias="骑马" value="2"/>
+        <var name="Flying" alias="飞行" value="3"/>
+        <var name="Armored" alias="重甲" value="4"/>
+    </enum>
+
+    <bean name="StatBlock9" sep="," comment="9维属性块（含体格）">
+        <var name="hp" type="int" comment="生命"/>
+        <var name="patk" type="int" comment="力量/物攻"/>
+        <var name="matk" type="int" comment="魔力/魔攻"/>
+        <var name="pdef" type="int" comment="物防"/>
+        <var name="mdef" type="int" comment="魔防"/>
+        <var name="spd" type="int" comment="速度"/>
+        <var name="dex" type="int" comment="技巧"/>
+        <var name="lck" type="int" comment="幸运"/>
+        <var name="build" type="int" comment="体格"/>
+    </bean>
+</module>

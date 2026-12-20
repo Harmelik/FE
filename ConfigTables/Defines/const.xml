@@ -1,0 +1,28 @@
+<module name="">
+    <bean name="GlobalConst" comment="全局常量配置">
+        <var name="baseDeckSize" type="int" comment="基础自选牌数（实际自选=基础+上场人数）"/>
+        <var name="basicCardMaxCopies" type="int" comment="基础卡同名上限"/>
+        <var name="nonBasicCardMaxCopies" type="int" comment="非基础卡同名上限"/>
+        <var name="charSigMaxCopies" type="int" comment="角色专属卡上限"/>
+        <var name="maxFieldConstructs" type="int" comment="场上同阵营设施/召唤物上限"/>
+        <var name="openingHandSize" type="int" comment="开局手牌数"/>
+        <var name="turnStartDrawCount" type="int" comment="每回合基础抽牌数"/>
+        <var name="moraleBonusDrawCount" type="int" comment="士气额外抽牌数"/>
+        <var name="maxHandSize" type="int" comment="手牌上限"/>
+        <var name="minLevelUpStatGains" type="int" comment="升级最低跳点保底"/>
+        <var name="maxCrossClassPassives" type="int" comment="跨职业可装备特技槽上限"/>
+    </bean>
+
+    <table name="TbGlobalConst" value="GlobalConst" mode="one" input="GlobalConst@Const.xlsx" output="tbglobalconst" comment="全局常量表"/>
+
+    <bean name="DifficultyConfig" comment="难度配置">
+        <var name="id" type="int" comment="难度编号"/>
+        <var name="name" type="string" comment="难度名称"/>
+        <var name="rewindLimit" type="int" comment="每关回溯次数"/>
+        <var name="fixedGrowthDefault" type="bool" comment="是否默认固定成长"/>
+        <var name="enableTraumaWeakness" type="bool" comment="是否启用创伤弱点"/>
+        <var name="enemyStatBonus" type="int" comment="敌方全局属性补正"/>
+    </bean>
+
+    <table name="TbDifficulty" value="DifficultyConfig" input="Difficulty@Const.xlsx" output="tbdifficulty" comment="难度配置表"/>
+</module>

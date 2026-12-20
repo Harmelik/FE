@@ -23,12 +23,18 @@ namespace FE.Presentation
         [SerializeField] private Material enemyMaterial;
         [SerializeField] private float offsetY;
         [SerializeField, Min(0f)] private float threatAnchorHeight = 0.75f;
+        [Header("HD-2D Billboard Sprite")]
+        [SerializeField] private bool useHd2dSpritePresentation = true;
+        [SerializeField] private HD2DUnitSpriteSet spriteSetOverride;
         private Sequence previewTween;
         private Tween combatTween;
         private Vector3 defaultScale;
         private MaterialPropertyBlock propertyBlock;
         private Color baseMaterialColor;
         private BattleUnitHealthBarView overlayHealthBar;
+        private HD2DUnitSpritePresenter spritePresenter;
+
+        public HD2DUnitSpritePresenter SpritePresenter => spritePresenter;
 
         public Vector3 HealthBarAnchorWorldPosition =>
             new Vector3(transform.position.x, transform.position.y - 0.58f, transform.position.z);
@@ -69,9 +75,44 @@ namespace FE.Presentation
                 } break;
             }
 
-            baseMaterialColor = mesh.sharedMaterial.color;
+            baseMaterialColor = mesh != null && mesh.sharedMaterial != null
+                ? mesh.sharedMaterial.color
+                : Color.white;
             transform.position = GetUnitWorldPosition(battleUnit.CurGrid);
+            ConfigureHd2dSpriteIfEnabled();
             RefreshHealth();
+        }
+
+        private void ConfigureHd2dSpriteIfEnabled()
+        {
+            if (!useHd2dSpritePresentation || battleUnit == null)
+            {
+                return;
+            }
+
+            if (spritePresenter == null)
+            {
+                Transform existing = transform.Find("HD2DSpriteRoot");
+                GameObject spriteGo = existing != null
+                    ? existing.gameObject
+                    : new GameObject("HD2DSpriteRoot");
+                if (existing == null)
+                {
+                    spriteGo.transform.SetParent(transform, false);
+                }
+
+                spritePresenter = spriteGo.GetComponent<HD2DUnitSpritePresenter>();
+                if (spritePresenter == null)
+                {
+                    spritePresenter = spriteGo.AddComponent<HD2DUnitSpritePresenter>();
+                }
+            }
+
+            spritePresenter.Bind(battleUnit, offsetY, spriteSetOverride);
+            if (mesh != null)
+            {
+                mesh.enabled = false;
+            }
         }
 
         public Vector3 ThreatAnchorPosition =>
@@ -82,15 +123,20 @@ namespace FE.Presentation
         {
             previewTween?.Kill();
 
+            Vector3 destination = GetUnitWorldPosition(grid);
+            UpdateFacingToward(destination - transform.position);
+            spritePresenter?.SetMoving(true);
+
             previewTween = DOTween.Sequence();
 
             previewTween.Append(
                 DOTween.To(
                     () => transform.position,
                     value => transform.position = value,
-                    GetUnitWorldPosition(grid),
+                    destination,
                     0.2f));
 
+            previewTween.OnComplete(() => spritePresenter?.SetMoving(false));
             previewTween.Play();
         }
 
@@ -122,19 +168,30 @@ namespace FE.Presentation
 
             Sequence sequence = DOTween.Sequence();
             previewTween = sequence;
+            spritePresenter?.SetMoving(true);
 
+            Vector3 prevPos = transform.position;
             foreach (GridCoord grid in path)
             {
+                Vector3 nextPos = GetUnitWorldPosition(grid);
+                Vector3 stepDir = nextPos - prevPos;
+                if (stepDir.sqrMagnitude > 0.0001f)
+                {
+                    sequence.AppendCallback(() => UpdateFacingToward(stepDir));
+                }
+
                 sequence.Append(
                     DOTween.To(
                         () => transform.position,
                         value => transform.position = value,
-                        GetUnitWorldPosition(grid),
+                        nextPos,
                         0.06f));
+                prevPos = nextPos;
             }
 
             sequence.OnComplete(() =>
             {
+                spritePresenter?.SetMoving(false);
                 if (ReferenceEquals(previewTween, sequence))
                 {
                     previewTween = null;
@@ -166,22 +223,33 @@ namespace FE.Presentation
             float safeStepDuration = Mathf.Max(0.02f, stepDuration);
             Sequence sequence = DOTween.Sequence();
             previewTween = sequence;
+            spritePresenter?.SetMoving(true);
 
+            Vector3 prevPos = transform.position;
             for (int i = 1; i < path.Count; i++)
             {
                 GridCoord destination = path[i];
+                Vector3 nextPos = GetUnitWorldPosition(destination);
+                Vector3 stepDir = nextPos - prevPos;
+                if (stepDir.sqrMagnitude > 0.0001f)
+                {
+                    sequence.AppendCallback(() => UpdateFacingToward(stepDir));
+                }
+
                 sequence.Append(
                     DOTween.To(
                         () => transform.position,
                         value => transform.position = value,
-                        GetUnitWorldPosition(destination),
+                        nextPos,
                         safeStepDuration));
+                prevPos = nextPos;
             }
 
             yield return sequence
                 .Play()
                 .WaitForCompletion();
 
+            spritePresenter?.SetMoving(false);
             if (ReferenceEquals(previewTween, sequence))
             {
                 previewTween = null;
@@ -197,7 +265,22 @@ namespace FE.Presentation
             combatTween = null;
 
             transform.position = GetUnitWorldPosition(battleUnit.CurGrid);
-            modelRoot.localScale = defaultScale;
+            if (modelRoot != null)
+            {
+                modelRoot.localScale = defaultScale;
+            }
+
+            spritePresenter?.SetMoving(false);
+            spritePresenter?.ResetScale();
+        }
+
+        private void UpdateFacingToward(Vector3 worldDelta)
+        {
+            if (spritePresenter != null &&
+                (worldDelta.x * worldDelta.x + worldDelta.z * worldDelta.z) > 0.0001f)
+            {
+                spritePresenter.SetLogicalFacing(worldDelta);
+            }
         }
 
 
@@ -216,6 +299,7 @@ namespace FE.Presentation
                 return null;
             }
 
+            UpdateFacingToward(direction);
             combatTween = transform
                 .DOMove(
                     transform.position + direction.normalized * 0.25f,
@@ -227,6 +311,7 @@ namespace FE.Presentation
         public Tween PlayHitReaction()
         {
             CancelCombatAnimation();
+            spritePresenter?.TriggerHitFlash(0.20f);
             combatTween = transform
                 .DOShakePosition(
                     0.16f,
@@ -254,7 +339,10 @@ namespace FE.Presentation
         public Tween PlayDefeat()
         {
             CancelCombatAnimation();
-            combatTween = modelRoot
+            Transform scaleTarget = spritePresenter != null
+                ? spritePresenter.transform
+                : modelRoot;
+            combatTween = scaleTarget
                 .DOScale(0f, 0.25f)
                 .SetEase(Ease.InQuad);
             return combatTween;
@@ -275,6 +363,7 @@ namespace FE.Presentation
 
         public void SetGrayed(bool isGrayed)
         {
+            spritePresenter?.SetGrayed(isGrayed);
             if (mesh == null || mesh.sharedMaterial == null)
             {
                 return;
@@ -292,6 +381,14 @@ namespace FE.Presentation
 
         public void RefreshHealth()
         {
+            if (spritePresenter != null && battleUnit != null)
+            {
+                WeaponCategory cat = battleUnit.EquippedWeapon != null
+                    ? battleUnit.EquippedWeapon.Category
+                    : WeaponCategory.Sword;
+                spritePresenter.RefreshWeaponVisual(cat);
+            }
+
             if (overlayHealthBar != null && battleUnit != null)
             {
                 overlayHealthBar.SetUnitIdentity(

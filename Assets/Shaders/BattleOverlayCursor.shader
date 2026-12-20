@@ -7,67 +7,77 @@ Shader "FE/BattleOverlayCursor"
 
     SubShader
     {
-        Tags { "Queue" = "Transparent+50" "RenderType" = "Transparent" "IgnoreProjector" = "True" }
+        Tags
+        {
+            "RenderPipeline" = "UniversalPipeline"
+            "Queue" = "Transparent+50"
+            "RenderType" = "Transparent"
+            "IgnoreProjector" = "True"
+        }
         Cull Off
         ZWrite Off
         Blend SrcAlpha OneMinusSrcAlpha
 
-        CGINCLUDE
-        #include "UnityCG.cginc"
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-        fixed4 _Color;
+        CBUFFER_START(UnityPerMaterial)
+            half4 _Color;
+        CBUFFER_END
 
-        struct appdata
+        struct Attributes
         {
-            float4 vertex : POSITION;
-            fixed4 color : COLOR;
+            float4 positionOS : POSITION;
+            half4 color : COLOR;
         };
 
-        struct v2f
+        struct Varyings
         {
-            float4 pos : SV_POSITION;
-            fixed4 color : COLOR;
+            float4 positionCS : SV_POSITION;
+            half4 color : COLOR;
         };
 
-        v2f vert(appdata v)
+        Varyings vert(Attributes IN)
         {
-            v2f o;
-            o.pos = UnityObjectToClipPos(v.vertex);
-            o.color = v.color * _Color;
-            return o;
+            Varyings OUT;
+            OUT.positionCS = TransformObjectToHClip(IN.positionOS.xyz);
+            OUT.color = IN.color * _Color;
+            return OUT;
         }
-        ENDCG
+        ENDHLSL
 
         Pass
         {
             Name "VisibleCursor"
+            Tags { "LightMode" = "UniversalForward" }
             ZTest LEqual
 
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment fragVisible
 
-            fixed4 fragVisible(v2f i) : SV_Target
+            half4 fragVisible(Varyings IN) : SV_Target
             {
-                return i.color;
+                return IN.color;
             }
-            ENDCG
+            ENDHLSL
         }
 
         Pass
         {
             Name "OccludedCursor"
+            Tags { "LightMode" = "SRPDefaultUnlit" }
             ZTest Greater
 
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment fragOccluded
 
-            fixed4 fragOccluded(v2f i) : SV_Target
+            half4 fragOccluded(Varyings IN) : SV_Target
             {
-                return fixed4(i.color.rgb, i.color.a * 0.48);
+                return half4(IN.color.rgb, IN.color.a * 0.48h);
             }
-            ENDCG
+            ENDHLSL
         }
     }
 }

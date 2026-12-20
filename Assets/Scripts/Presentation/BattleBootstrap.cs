@@ -51,6 +51,7 @@ namespace FE.Presentation
         private BattleInventoryView battleInventoryView;
         private BattleAttackWeaponSelectView attackWeaponSelectView;
         private BattleUnitDetailView unitDetailView;
+        private HD2DAtmosphereController hd2dAtmosphereController;
         public BattleRewindCoordinator RewindCoordinator { get; private set; }
 
         public void Start()
@@ -114,6 +115,7 @@ namespace FE.Presentation
                 gridCursorController,
                 battleInputRouter);
             gridCursorController.BindCameraYawProvider(() => battleCameraController.CurrentYaw);
+            EnsureHD2DAtmosphere(battleCameraController, gridMap);
             battlePathView.Init(gg, gridMap);
             EnsureUnitHudOverlay();
             unitHudOverlay?.Init(Camera.main);
@@ -273,6 +275,19 @@ namespace FE.Presentation
                 battleTurnPresentationController,
                 battleSelectionController,
                 battleOutcomeView);
+        }
+
+        private void EnsureHD2DAtmosphere(
+            BattleCameraController camController,
+            GridMapView mapView)
+        {
+            hd2dAtmosphereController = GetComponent<HD2DAtmosphereController>();
+            if (hd2dAtmosphereController == null)
+            {
+                hd2dAtmosphereController = gameObject.AddComponent<HD2DAtmosphereController>();
+            }
+
+            hd2dAtmosphereController.Init(camController, mapView, Camera.main);
         }
 
         private BattleObjectiveHudView BindObjectiveHud(

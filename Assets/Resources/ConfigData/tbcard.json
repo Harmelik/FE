@@ -1,0 +1,492 @@
+[
+  {
+    "id": 1,
+    "code": "basic_strike",
+    "name": "基础打击",
+    "upgradeGroup": 1,
+    "color": 0,
+    "castMode": 2,
+    "role": 1,
+    "xpLevel": 0,
+    "energyCost": 1,
+    "maxCopiesOverride": 0,
+    "minRange": 1,
+    "maxRange": 1,
+    "targetKind": 3,
+    "areaShape": 1,
+    "weaponReq": 8,
+    "tags": [
+      "Basic"
+    ],
+    "effectIds": [
+      101
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "基础单位技：造成物攻+2伤害。"
+  },
+  {
+    "id": 2,
+    "code": "basic_guard",
+    "name": "基础防御",
+    "upgradeGroup": 2,
+    "color": 0,
+    "castMode": 1,
+    "role": 1,
+    "xpLevel": 0,
+    "energyCost": 1,
+    "maxCopiesOverride": 0,
+    "minRange": 0,
+    "maxRange": 0,
+    "targetKind": 2,
+    "areaShape": 1,
+    "weaponReq": 0,
+    "tags": [
+      "Basic",
+      "Buff"
+    ],
+    "effectIds": [
+      102
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "基础战术：为1名友军附加3点护盾。"
+  },
+  {
+    "id": 1001,
+    "code": "power_strike",
+    "name": "重斩蓄力",
+    "upgradeGroup": 1001,
+    "color": 1,
+    "castMode": 1,
+    "role": 2,
+    "xpLevel": 0,
+    "energyCost": 1,
+    "maxCopiesOverride": 0,
+    "minRange": 0,
+    "maxRange": 0,
+    "targetKind": 2,
+    "areaShape": 1,
+    "weaponReq": 0,
+    "tags": [
+      "Buff"
+    ],
+    "effectIds": [
+      103
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "使1名友军下次攻击首击伤害+6。"
+  },
+  {
+    "id": 2001,
+    "code": "iron_shield_0",
+    "name": "铁壁护盾",
+    "upgradeGroup": 2001,
+    "color": 2,
+    "castMode": 1,
+    "role": 2,
+    "xpLevel": 0,
+    "energyCost": 1,
+    "maxCopiesOverride": 0,
+    "minRange": 0,
+    "maxRange": 0,
+    "targetKind": 2,
+    "areaShape": 1,
+    "weaponReq": 0,
+    "tags": [
+      "Buff"
+    ],
+    "effectIds": [
+      104
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "为1名友军附加5点护盾（1回合）。"
+  },
+  {
+    "id": 2002,
+    "code": "iron_shield_2",
+    "name": "铁壁护盾+",
+    "upgradeGroup": 2001,
+    "color": 2,
+    "castMode": 1,
+    "role": 2,
+    "xpLevel": 2,
+    "energyCost": 1,
+    "maxCopiesOverride": 0,
+    "minRange": 0,
+    "maxRange": 0,
+    "targetKind": 2,
+    "areaShape": 1,
+    "weaponReq": 0,
+    "tags": [
+      "Buff"
+    ],
+    "effectIds": [
+      105
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "为1名友军附加8点护盾（2回合）。"
+  },
+  {
+    "id": 2003,
+    "code": "siege_cannon_card",
+    "name": "攻城重炮",
+    "upgradeGroup": 2003,
+    "color": 2,
+    "castMode": 3,
+    "role": 2,
+    "xpLevel": 2,
+    "energyCost": 2,
+    "maxCopiesOverride": 0,
+    "minRange": 1,
+    "maxRange": 3,
+    "targetKind": 1,
+    "areaShape": 2,
+    "weaponReq": 0,
+    "tags": [
+      "Construct"
+    ],
+    "effectIds": [],
+    "constructId": 1,
+    "exhaustOnPlay": true,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "在1-3格空地部署1座攻城重炮（3发，弓武器可操控）。"
+  },
+  {
+    "id": 3001,
+    "code": "snare_trap",
+    "name": "捕兽陷阱",
+    "upgradeGroup": 3001,
+    "color": 3,
+    "castMode": 1,
+    "role": 2,
+    "xpLevel": 0,
+    "energyCost": 1,
+    "maxCopiesOverride": 0,
+    "minRange": 1,
+    "maxRange": 5,
+    "targetKind": 1,
+    "areaShape": 2,
+    "weaponReq": 0,
+    "tags": [
+      "Trap",
+      "Terrain"
+    ],
+    "effectIds": [
+      106
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "在1-5格空地埋设暗置陷阱。"
+  },
+  {
+    "id": 4001,
+    "code": "arcane_bolt",
+    "name": "奥术飞弹",
+    "upgradeGroup": 4001,
+    "color": 4,
+    "castMode": 2,
+    "role": 2,
+    "xpLevel": 0,
+    "energyCost": 2,
+    "maxCopiesOverride": 0,
+    "minRange": 1,
+    "maxRange": 3,
+    "targetKind": 3,
+    "areaShape": 1,
+    "weaponReq": 5,
+    "tags": [
+      "Projectile"
+    ],
+    "effectIds": [
+      107
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "魔导书1-3格魔法伤害（魔攻+3，无反击）。"
+  },
+  {
+    "id": 4002,
+    "code": "healing_light",
+    "name": "治愈之光",
+    "upgradeGroup": 4002,
+    "color": 4,
+    "castMode": 1,
+    "role": 2,
+    "xpLevel": 0,
+    "energyCost": 1,
+    "maxCopiesOverride": 0,
+    "minRange": 0,
+    "maxRange": 0,
+    "targetKind": 2,
+    "areaShape": 1,
+    "weaponReq": 0,
+    "tags": [
+      "Heal"
+    ],
+    "effectIds": [
+      108
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "立即为1名友军回复10点生命。"
+  },
+  {
+    "id": 4003,
+    "code": "summon_golem",
+    "name": "唤灵铁傀儡",
+    "upgradeGroup": 4003,
+    "color": 4,
+    "castMode": 3,
+    "role": 2,
+    "xpLevel": 3,
+    "energyCost": 2,
+    "maxCopiesOverride": 0,
+    "minRange": 1,
+    "maxRange": 2,
+    "targetKind": 1,
+    "areaShape": 2,
+    "weaponReq": 0,
+    "tags": [
+      "Construct",
+      "Summon"
+    ],
+    "effectIds": [],
+    "constructId": 2,
+    "exhaustOnPlay": true,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "召唤1具可移动的魔导铁傀儡（3回合）。"
+  },
+  {
+    "id": 5001,
+    "code": "mist_veil",
+    "name": "迷雾",
+    "upgradeGroup": 5001,
+    "color": 5,
+    "castMode": 1,
+    "role": 2,
+    "xpLevel": 0,
+    "energyCost": 1,
+    "maxCopiesOverride": 0,
+    "minRange": 0,
+    "maxRange": 0,
+    "targetKind": 1,
+    "areaShape": 1,
+    "weaponReq": 0,
+    "tags": [
+      "Terrain"
+    ],
+    "effectIds": [
+      109
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "在目标可行走地块覆写1回合迷雾。"
+  },
+  {
+    "id": 6001,
+    "code": "volley_1x3",
+    "name": "一齐射击",
+    "upgradeGroup": 6001,
+    "color": 3,
+    "castMode": 2,
+    "role": 3,
+    "xpLevel": 0,
+    "energyCost": 2,
+    "maxCopiesOverride": 0,
+    "minRange": 0,
+    "maxRange": 0,
+    "targetKind": 4,
+    "areaShape": 3,
+    "weaponReq": 4,
+    "tags": [
+      "AoE",
+      "Projectile"
+    ],
+    "effectIds": [
+      110
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "角色专属（弓）：向1x3横排齐射，对飞行3倍特攻。"
+  },
+  {
+    "id": 6002,
+    "code": "starlight_bash",
+    "name": "星辉盾击",
+    "upgradeGroup": 6002,
+    "color": 2,
+    "castMode": 2,
+    "role": 3,
+    "xpLevel": 0,
+    "energyCost": 2,
+    "maxCopiesOverride": 0,
+    "minRange": 1,
+    "maxRange": 1,
+    "targetKind": 3,
+    "areaShape": 1,
+    "weaponReq": 7,
+    "tags": [
+      "Buff"
+    ],
+    "effectIds": [
+      111,
+      104
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "角色专属（近战）：打击敌人并获得5点护盾。"
+  },
+  {
+    "id": 7001,
+    "code": "royal_command",
+    "name": "圣剑号令",
+    "upgradeGroup": 7001,
+    "color": 1,
+    "castMode": 1,
+    "role": 4,
+    "xpLevel": 0,
+    "energyCost": 1,
+    "maxCopiesOverride": 0,
+    "minRange": 0,
+    "maxRange": 0,
+    "targetKind": 2,
+    "areaShape": 1,
+    "weaponReq": 0,
+    "tags": [
+      "Buff"
+    ],
+    "effectIds": [
+      103,
+      104
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "指挥官专属：目标友军首击伤害+6并获5点护盾。"
+  },
+  {
+    "id": 7002,
+    "code": "shadow_ambush",
+    "name": "游影伏击",
+    "upgradeGroup": 7002,
+    "color": 3,
+    "castMode": 2,
+    "role": 4,
+    "xpLevel": 0,
+    "energyCost": 1,
+    "maxCopiesOverride": 0,
+    "minRange": 1,
+    "maxRange": 2,
+    "targetKind": 3,
+    "areaShape": 1,
+    "weaponReq": 4,
+    "tags": [
+      "Projectile"
+    ],
+    "effectIds": [
+      114
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "指挥官专属：快速伏击射击（物攻+3）。"
+  },
+  {
+    "id": 9001,
+    "code": "bogged_down",
+    "name": "陷入泥潭",
+    "upgradeGroup": 9001,
+    "color": 0,
+    "castMode": 1,
+    "role": 5,
+    "xpLevel": 0,
+    "energyCost": 0,
+    "maxCopiesOverride": 0,
+    "minRange": 0,
+    "maxRange": 0,
+    "targetKind": 5,
+    "areaShape": 1,
+    "weaponReq": 0,
+    "tags": [
+      "Revelation",
+      "Debuff"
+    ],
+    "effectIds": [
+      112
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": true,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "弱点（揭示）：抽到自动触发，全体友军移动-1。"
+  },
+  {
+    "id": 9002,
+    "code": "mana_shortage",
+    "name": "法力短缺",
+    "upgradeGroup": 9002,
+    "color": 0,
+    "castMode": 1,
+    "role": 5,
+    "xpLevel": 0,
+    "energyCost": 2,
+    "maxCopiesOverride": 0,
+    "minRange": 0,
+    "maxRange": 0,
+    "targetKind": 5,
+    "areaShape": 1,
+    "weaponReq": 0,
+    "tags": [
+      "Debuff"
+    ],
+    "effectIds": [
+      113
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "BlockHandCard",
+    "customArgs": [
+      [
+        "blockColor",
+        4
+      ],
+      [
+        "blockMode",
+        2
+      ]
+    ],
+    "desc": "弱点：在手牌时封锁紫色单位技，花2费打出解除。"
+  }
+]

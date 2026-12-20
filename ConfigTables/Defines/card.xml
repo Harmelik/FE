@@ -1,0 +1,126 @@
+<module name="">
+    <enum name="CardColorCfg" comment="卡牌五色学派">
+        <var name="Neutral" alias="中立" value="0"/>
+        <var name="Red" alias="红烈锋" value="1"/>
+        <var name="Blue" alias="蓝坚盾" value="2"/>
+        <var name="Green" alias="绿游影" value="3"/>
+        <var name="Purple" alias="紫秘术" value="4"/>
+        <var name="Yellow" alias="黄运筹" value="5"/>
+    </enum>
+
+    <enum name="CardCastModeCfg" comment="卡牌施放类型">
+        <var name="CommanderTactic" alias="指挥官战术" value="1"/>
+        <var name="UnitSkill" alias="单位技" value="2"/>
+        <var name="FieldConstruct" alias="战地设施" value="3"/>
+    </enum>
+
+    <enum name="CardRoleCfg" comment="卡牌构筑身份">
+        <var name="Basic" alias="基础卡" value="1"/>
+        <var name="Normal" alias="普通卡" value="2"/>
+        <var name="CharacterSignature" alias="角色专属" value="3"/>
+        <var name="CommanderSignature" alias="指挥官专属" value="4"/>
+        <var name="Weakness" alias="弱点" value="5"/>
+    </enum>
+
+    <enum name="CardTargetKindCfg" comment="卡牌目标类型">
+        <var name="Tile" alias="地块" value="1"/>
+        <var name="AllyUnit" alias="友军" value="2"/>
+        <var name="EnemyUnit" alias="敌军" value="3"/>
+        <var name="Direction" alias="方向" value="4"/>
+        <var name="Self" alias="自身" value="5"/>
+    </enum>
+
+    <enum name="CardWeaponReq" comment="武器使用条件">
+        <var name="Any" alias="不限" value="0"/>
+        <var name="Sword" alias="剑" value="1"/>
+        <var name="Lance" alias="枪" value="2"/>
+        <var name="Axe" alias="斧" value="3"/>
+        <var name="Bow" alias="弓" value="4"/>
+        <var name="Tome" alias="魔导书" value="5"/>
+        <var name="Fist" alias="拳套" value="6"/>
+        <var name="Melee" alias="近战" value="7"/>
+        <var name="Physical" alias="物理" value="8"/>
+    </enum>
+
+    <enum name="CardAreaShape" comment="作用范围形状">
+        <var name="Single" alias="单格" value="1"/>
+        <var name="UnoccupiedTile" alias="空地单格" value="2"/>
+        <var name="Volley1x3" alias="横排1x3" value="3"/>
+        <var name="Hammer3x3" alias="重锤3x3" value="4"/>
+        <var name="Line4" alias="直线4格" value="5"/>
+        <var name="SelfDiamond2" alias="自身菱形2格" value="6"/>
+    </enum>
+
+    <enum name="CardEffectAtom" comment="原子效果类型">
+        <var name="PhysicalDamage" alias="物理伤害" value="1"/>
+        <var name="MagicalDamage" alias="魔法伤害" value="2"/>
+        <var name="Heal" alias="治疗" value="3"/>
+        <var name="ApplyStatus" alias="附加状态" value="4"/>
+        <var name="PlaceOverlay" alias="铺覆盖层" value="5"/>
+        <var name="ReplaceTerrain" alias="改变地形" value="6"/>
+        <var name="ClearSelf" alias="消除自身" value="7"/>
+    </enum>
+
+    <bean name="CardEffectConfig" comment="可组合原子效果">
+        <var name="id" type="int" comment="效果编号"/>
+        <var name="atomKind" type="CardEffectAtom" comment="效果类型"/>
+        <var name="strParam" type="string" comment="状态或地形名"/>
+        <var name="power" type="int" comment="主数值"/>
+        <var name="secondaryPower" type="int" comment="副数值"/>
+        <var name="durationTurns" type="int" comment="持续回合"/>
+        <var name="args" type="(map#sep=|:),string,int" comment="扩展参数"/>
+        <var name="note" type="string" comment="策划备注"/>
+    </bean>
+
+    <table name="TbCardEffect" value="CardEffectConfig" input="CardEffect@Card.xlsx" output="tbcardeffect" comment="原子效果表"/>
+
+    <bean name="FieldConstructConfig" comment="战地设施与召唤物">
+        <var name="id" type="int" comment="设施编号"/>
+        <var name="code" type="string" comment="程序标识"/>
+        <var name="name" type="string" comment="名称"/>
+        <var name="isDestructible" type="bool" comment="可否被破坏"/>
+        <var name="maxHp" type="int" comment="最大生命"/>
+        <var name="canMove" type="bool" comment="能否独立移动"/>
+        <var name="movement" type="int" comment="移动力"/>
+        <var name="blocksEnemyPass" type="bool" comment="阻挡敌军通行"/>
+        <var name="maxUses" type="int" comment="最大使用次数"/>
+        <var name="durationTurns" type="int" comment="存在回合上限"/>
+        <var name="operatorWeaponReq" type="CardWeaponReq" comment="操作武器要求"/>
+        <var name="interactAdjacent" type="bool" comment="相邻格可操作"/>
+        <var name="actionMinRange" type="int" comment="设施最小射程"/>
+        <var name="actionMaxRange" type="int" comment="设施最大射程"/>
+        <var name="actionAreaShape" type="CardAreaShape" comment="设施作用形状"/>
+        <var name="actionEffectIds" type="(list#sep=|),int#ref=TbCardEffect" comment="触发效果列表"/>
+        <var name="desc" type="string" comment="悬停说明"/>
+    </bean>
+
+    <table name="TbFieldConstruct" value="FieldConstructConfig" input="FieldConstruct@Card.xlsx" output="tbfieldconstruct" comment="战地设施与召唤物表"/>
+
+    <bean name="CardConfig" comment="卡牌主配置">
+        <var name="id" type="int" comment="卡牌编号"/>
+        <var name="code" type="string" comment="程序标识"/>
+        <var name="name" type="string" comment="名称"/>
+        <var name="upgradeGroup" type="int" comment="同系升级编号"/>
+        <var name="color" type="CardColorCfg" comment="所属色系"/>
+        <var name="castMode" type="CardCastModeCfg" comment="施放类型"/>
+        <var name="role" type="CardRoleCfg" comment="卡牌身份"/>
+        <var name="xpLevel" type="int" comment="XP等级"/>
+        <var name="energyCost" type="int" comment="能量消耗"/>
+        <var name="maxCopiesOverride" type="int" comment="携带上限覆盖"/>
+        <var name="minRange" type="int" comment="最小射程"/>
+        <var name="maxRange" type="int" comment="最大射程"/>
+        <var name="targetKind" type="CardTargetKindCfg" comment="目标类型"/>
+        <var name="areaShape" type="CardAreaShape" comment="作用形状"/>
+        <var name="weaponReq" type="CardWeaponReq" comment="武器要求"/>
+        <var name="tags" type="(list#sep=|),string" comment="机制标签"/>
+        <var name="effectIds" type="(list#sep=|),int#ref=TbCardEffect" comment="原子效果列表"/>
+        <var name="constructId" type="int?#ref=TbFieldConstruct" comment="召唤设施ID"/>
+        <var name="exhaustOnPlay" type="bool" comment="打出后消耗"/>
+        <var name="triggerOnDraw" type="bool" comment="抽到即触发"/>
+        <var name="customHandler" type="string" comment="自定义逻辑名"/>
+        <var name="customArgs" type="(map#sep=|:),string,int" comment="自定义参数"/>
+        <var name="desc" type="string" comment="卡面描述"/>
+    </bean>
+
+    <table name="TbCard" value="CardConfig" input="Card@Card.xlsx" output="tbcard" comment="卡牌主表"/>
+</module>

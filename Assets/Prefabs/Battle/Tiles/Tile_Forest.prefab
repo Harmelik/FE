@@ -60,7 +60,7 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 0.92, y: 0.62, z: 0.92}
+  m_Size: {x: 1, y: 0.62, z: 1}
   m_Center: {x: 0, y: 0.31, z: 0}
 --- !u!114 &1003
 MonoBehaviour:
@@ -72,8 +72,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e3f30352d8f08d2428a222585cdd8460, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   highlightRenderer: {fileID: 3003}
   movementColor: {r: 0, g: 0.7196212, b: 1, a: 0.38}
   attackColor: {r: 1, g: 0, b: 0, a: 0.34}
@@ -108,7 +108,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.92, y: 0.1, z: 0.92}
+  m_LocalScale: {x: 1, y: 0.1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1001}
@@ -307,7 +307,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 25bb9f07433c4e67af49bfc18912d152, type: 2}
+  - {fileID: 2100000, guid: 82252fb25c26e5d43bdfafc9cdcc0fec, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -473,7 +473,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 25bb9f07433c4e67af49bfc18912d152, type: 2}
+  - {fileID: 2100000, guid: 82252fb25c26e5d43bdfafc9cdcc0fec, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -639,7 +639,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 25bb9f07433c4e67af49bfc18912d152, type: 2}
+  - {fileID: 2100000, guid: 82252fb25c26e5d43bdfafc9cdcc0fec, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

@@ -1,0 +1,39 @@
+<module name="">
+    <enum name="PassiveCategory" comment="被动特技分类">
+        <var name="Personal" alias="个人" value="1"/>
+        <var name="Class" alias="职业" value="2"/>
+        <var name="Equippable" alias="可装备" value="3"/>
+    </enum>
+
+    <enum name="PassiveProcMode" comment="触发概率模式">
+        <var name="Always" alias="必触发" value="1"/>
+        <var name="Fixed" alias="固定概率" value="2"/>
+        <var name="Dex" alias="技巧" value="3"/>
+        <var name="Spd" alias="速度" value="4"/>
+        <var name="Luck" alias="幸运" value="5"/>
+    </enum>
+
+    <enum name="PassiveScope" comment="作用范围">
+        <var name="Self" alias="仅自身" value="1"/>
+        <var name="AuraAllies" alias="友军光环" value="2"/>
+        <var name="AuraEnemies" alias="敌军光环" value="3"/>
+        <var name="AuraAll" alias="全体光环" value="4"/>
+    </enum>
+
+    <bean name="PassiveConfig" comment="被动特技配置">
+        <var name="id" type="int" comment="编号"/>
+        <var name="name" type="string" comment="名称"/>
+        <var name="category" type="PassiveCategory" comment="特技分类"/>
+        <var name="scope" type="PassiveScope" comment="作用范围"/>
+        <var name="minRange" type="int" comment="最小距离"/>
+        <var name="maxRange" type="int" comment="最大距离"/>
+        <var name="procMode" type="PassiveProcMode" comment="概率模式"/>
+        <var name="procValue" type="int" comment="概率参数"/>
+        <var name="behavior" type="string" comment="逻辑标识"/>
+        <var name="args" type="(map#sep=|:),string,int" comment="数值参数"/>
+        <var name="shortTag" type="string" comment="简短标签"/>
+        <var name="desc" type="string" comment="详细描述"/>
+    </bean>
+
+    <table name="TbPassive" value="PassiveConfig" input="Passive@Skill.xlsx" output="tbpassive" comment="被动特技表"/>
+</module>

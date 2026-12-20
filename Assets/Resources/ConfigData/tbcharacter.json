@@ -1,0 +1,179 @@
+[
+  {
+    "id": 1001,
+    "code": "hero_knight",
+    "name": "示例骑士",
+    "title": "王都见习骑士",
+    "isUnique": true,
+    "initLevel": 1,
+    "initClassId": 101,
+    "initWeaponIds": [
+      1001,
+      1099
+    ],
+    "initItemIds": [
+      1
+    ],
+    "baseStats": {
+      "hp": 24,
+      "patk": 9,
+      "matk": 2,
+      "pdef": 7,
+      "mdef": 4,
+      "spd": 8,
+      "dex": 9,
+      "lck": 6,
+      "build": 8
+    },
+    "growthRates": {
+      "hp": 65,
+      "patk": 45,
+      "matk": 15,
+      "pdef": 40,
+      "mdef": 25,
+      "spd": 45,
+      "dex": 50,
+      "lck": 35,
+      "build": 10
+    },
+    "innateProfs": [
+      1,
+      2
+    ],
+    "learnableProfs": [
+      3,
+      4
+    ],
+    "forbiddenProfs": [
+      5
+    ],
+    "personalPassives": [
+      {
+        "level": 1,
+        "passiveId": 21
+      }
+    ],
+    "signatureCardIds": [
+      6002
+    ],
+    "spriteKey": "sprite_unit_player_knight",
+    "portraitKey": "portrait_hero_knight"
+  },
+  {
+    "id": 1002,
+    "code": "emerald_ranger",
+    "name": "示例游侠",
+    "title": "边境哨兵",
+    "isUnique": true,
+    "initLevel": 1,
+    "initClassId": 102,
+    "initWeaponIds": [
+      1003
+    ],
+    "initItemIds": [
+      1
+    ],
+    "baseStats": {
+      "hp": 21,
+      "patk": 8,
+      "matk": 2,
+      "pdef": 5,
+      "mdef": 5,
+      "spd": 10,
+      "dex": 10,
+      "lck": 7,
+      "build": 6
+    },
+    "growthRates": {
+      "hp": 55,
+      "patk": 40,
+      "matk": 15,
+      "pdef": 25,
+      "mdef": 30,
+      "spd": 55,
+      "dex": 55,
+      "lck": 40,
+      "build": 5
+    },
+    "innateProfs": [
+      4,
+      1
+    ],
+    "learnableProfs": [
+      2,
+      3
+    ],
+    "forbiddenProfs": [
+      6
+    ],
+    "personalPassives": [
+      {
+        "level": 1,
+        "passiveId": 11
+      }
+    ],
+    "signatureCardIds": [
+      6001
+    ],
+    "spriteKey": "sprite_unit_player_archer",
+    "portraitKey": "portrait_emerald_ranger"
+  },
+  {
+    "id": 1003,
+    "code": "arcane_scholar",
+    "name": "示例法师",
+    "title": "星塔学徒",
+    "isUnique": true,
+    "initLevel": 1,
+    "initClassId": 101,
+    "initWeaponIds": [
+      1004
+    ],
+    "initItemIds": [
+      1
+    ],
+    "baseStats": {
+      "hp": 19,
+      "patk": 3,
+      "matk": 10,
+      "pdef": 3,
+      "mdef": 8,
+      "spd": 8,
+      "dex": 8,
+      "lck": 7,
+      "build": 5
+    },
+    "growthRates": {
+      "hp": 45,
+      "patk": 10,
+      "matk": 60,
+      "pdef": 15,
+      "mdef": 45,
+      "spd": 40,
+      "dex": 45,
+      "lck": 40,
+      "build": 5
+    },
+    "innateProfs": [
+      5
+    ],
+    "learnableProfs": [
+      1,
+      2
+    ],
+    "forbiddenProfs": [
+      3
+    ],
+    "personalPassives": [
+      {
+        "level": 1,
+        "passiveId": 22
+      }
+    ],
+    "signatureCardIds": [
+      6002
+    ],
+    "spriteKey": "sprite_unit_player_mage",
+    "portraitKey": "portrait_arcane_scholar"
+  }
+]
