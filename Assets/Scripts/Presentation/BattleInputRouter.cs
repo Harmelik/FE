@@ -28,6 +28,8 @@ namespace FE.Presentation
         public event Action HistoryRequested;
         public event Action PreviousTargetRequested;
         public event Action NextTargetRequested;
+        public event Action<int> CycleUnitRequested;
+        public event Action UnitDetailRequested;
         public event Action<float> ScrollRequested;
         public event Action<CameraPanRequest> CameraPanRequested;
         public event Action<CameraOrbitRequest> CameraOrbitRequested;
@@ -247,6 +249,22 @@ namespace FE.Presentation
                 NextTargetRequested?.Invoke();
             }
 
+            if (Input.GetKeyDown(KeyCode.LeftBracket))
+            {
+                CycleUnitRequested?.Invoke(-1);
+            }
+
+            if (Input.GetKeyDown(KeyCode.RightBracket))
+            {
+                CycleUnitRequested?.Invoke(1);
+            }
+
+            if (Input.GetKeyDown(KeyCode.I) ||
+                Input.GetKeyDown(KeyCode.JoystickButton3))
+            {
+                UnitDetailRequested?.Invoke();
+            }
+
             float scroll = Input.mouseScrollDelta.y;
             if (Mathf.Abs(scroll) > 0.01f)
             {
@@ -394,6 +412,10 @@ namespace FE.Presentation
                    Input.GetKey(KeyCode.E) ||
                    Input.GetKey(KeyCode.R) ||
                    Input.GetKey(KeyCode.T) ||
+                   Input.GetKey(KeyCode.X) ||
+                   Input.GetKey(KeyCode.I) ||
+                   Input.GetKey(KeyCode.LeftBracket) ||
+                   Input.GetKey(KeyCode.RightBracket) ||
                    Input.GetKey(KeyCode.Space) ||
                    Input.GetKey(KeyCode.Escape);
         }

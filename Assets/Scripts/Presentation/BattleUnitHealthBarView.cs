@@ -8,8 +8,9 @@ using UnityEngine.UI;
 namespace FE.Presentation
 {
     /// <summary>
-    /// Updates a prefab-authored health bar with a Slay the Spire-style shield badge
-    /// and Fire Emblem-style cross-flashing preview segments.
+    /// Updates a unit health bar with a Slay the Spire-style shield badge,
+    /// Fire Emblem Engage-style colored weapon diamond + Reaver rim + Break slash overlay,
+    /// compact Poison/Rooted markers, and Buff/Debuff status arrows.
     /// </summary>
     public class BattleUnitHealthBarView : MonoBehaviour
     {
@@ -30,29 +31,52 @@ namespace FE.Presentation
         [SerializeField] private Color shieldBreakPreviewColor =
             new Color(1f, 0.42f, 0.34f, 0.96f);
         [SerializeField, Min(0.1f)] private float flashHalfPeriod = 0.38f;
+        [SerializeField, Min(0.25f)] private float arrowAlternateInterval = 0.65f;
 
-        private const int MaxDisplayedStatusBadges = 3;
-        private const float StatusBadgeSize = 14f;
-        private static Sprite cachedCircleBadgeSprite;
+        private const float WeaponBadgeSize = 38f;
+        private const float SpecialIconSize = 22f;
 
-        private struct StatusBadgeSlot
-        {
-            public GameObject Root;
-            public Image Background;
-            public TMP_Text GlyphText;
-        }
-
-        private readonly List<StatusBadgeSlot> statusBadgeSlots = new();
         private readonly List<string> visibleStatusLabels = new();
-        private RectTransform statusBadgeRow;
+
+        private Image rootBarBackground;
+        private Image engageFrameOverlay;
+        private RectTransform weaponBadgeRoot;
+        private Image weaponDiamondImage;
+        private Image breakSlashImage;
+        private Image commanderCrownImage;
+
+        private RectTransform breakPreviewRoot;
+        private Image breakPreviewBg;
+        private TMP_Text breakPreviewText;
+
+        private Image statusArrowImage;
+        private RectTransform specialStatusRow;
+        private Image poisonIconImage;
+        private Image rootedIconImage;
+
         private Tween previewTween;
         private Tween shieldTween;
+        private Tween breakPreviewTween;
         private int cachedCurrentHp;
         private int cachedMaxHp;
         private int cachedShield;
+        private bool showingAlternatingBuff = true;
+        private float nextArrowToggleTime;
 
         public int VisibleStatusBadgeCount { get; private set; }
         public IReadOnlyList<string> VisibleStatusLabels => visibleStatusLabels;
+
+        public WeaponCategory DisplayedWeaponCategory { get; private set; }
+        public WeaponTriangleColor DisplayedWeaponColor { get; private set; }
+        public bool DisplayedWeaponIsReaver { get; private set; }
+        public bool IsCommanderCrownVisible { get; private set; }
+        public bool IsBrokenSlashVisible { get; private set; }
+        public bool IsBreakPreviewVisible { get; private set; }
+        public bool HasBuffArrow { get; private set; }
+        public bool HasDebuffArrow { get; private set; }
+        public bool IsAlternatingBuffDebuff => HasBuffArrow && HasDebuffArrow;
+        public bool IsPoisonIconVisible { get; private set; }
+        public bool IsRootedIconVisible { get; private set; }
 
         private void Awake()
         {
@@ -60,9 +84,27 @@ namespace FE.Presentation
             ClearPreview();
         }
 
+        private void Update()
+        {
+            if (!IsAlternatingBuffDebuff || statusArrowImage == null || !statusArrowImage.gameObject.activeSelf)
+            {
+                return;
+            }
+
+            if (Time.unscaledTime >= nextArrowToggleTime)
+            {
+                showingAlternatingBuff = !showingAlternatingBuff;
+                nextArrowToggleTime = Time.unscaledTime + arrowAlternateInterval;
+                statusArrowImage.sprite = showingAlternatingBuff
+                    ? BattleHudIconCatalog.GetBuffArrowSprite()
+                    : BattleHudIconCatalog.GetDebuffArrowSprite();
+            }
+        }
+
         public void Init(Faction faction)
         {
             ResolveReferences();
+            EnsureEngageVisuals();
 
             if (fillImage != null)
             {
@@ -70,6 +112,59 @@ namespace FE.Presentation
             }
 
             ClearPreview();
+        }
+
+        public void SetUnitIdentity(WeaponProfile equippedWeapon, bool isCommanderOrBoss, Faction faction)
+        {
+            ResolveReferences();
+            EnsureEngageVisuals();
+
+            if (equippedWeapon != null && equippedWeapon.Category != WeaponCategory.None)
+            {
+                BattleHudIconCatalog.ResolveWeaponDisplayInfo(
+                    equippedWeapon,
+                    out WeaponTriangleColor displayColor,
+                    out bool isReaver);
+
+                DisplayedWeaponCategory = equippedWeapon.Category;
+                DisplayedWeaponColor = displayColor;
+                DisplayedWeaponIsReaver = isReaver;
+
+                if (weaponBadgeRoot != null)
+                {
+                    weaponBadgeRoot.gameObject.SetActive(true);
+                }
+
+                if (weaponDiamondImage != null)
+                {
+                    weaponDiamondImage.sprite = BattleHudIconCatalog.GetWeaponDiamondSprite(
+                        equippedWeapon.Category,
+                        displayColor,
+                        isReaver);
+                }
+            }
+            else
+            {
+                DisplayedWeaponCategory = WeaponCategory.None;
+                DisplayedWeaponColor = WeaponTriangleColor.None;
+                DisplayedWeaponIsReaver = false;
+
+                if (weaponBadgeRoot != null)
+                {
+                    weaponBadgeRoot.gameObject.SetActive(false);
+                }
+            }
+
+            IsCommanderCrownVisible = isCommanderOrBoss;
+            if (commanderCrownImage != null)
+            {
+                commanderCrownImage.gameObject.SetActive(isCommanderOrBoss);
+                if (isCommanderOrBoss)
+                {
+                    commanderCrownImage.sprite = BattleHudIconCatalog.GetCommanderCrownSprite(
+                        faction == Faction.Enemy);
+                }
+            }
         }
 
         public void SetHealth(int currentHp, int maxHp, int shield = 0)
@@ -92,81 +187,147 @@ namespace FE.Presentation
         public void SetStatuses(IReadOnlyList<UnitStatusInstance> statuses)
         {
             ResolveReferences();
+            EnsureEngageVisuals();
+
             visibleStatusLabels.Clear();
-            VisibleStatusBadgeCount = 0;
+            bool hasBuff = false;
+            bool hasDebuff = false;
+            bool isBroken = false;
+            bool isPoisoned = false;
+            bool isRooted = false;
 
-            if (statuses == null || statuses.Count == 0)
+            if (statuses != null)
             {
-                if (statusBadgeRow != null)
+                for (int i = 0; i < statuses.Count; i++)
                 {
-                    statusBadgeRow.gameObject.SetActive(false);
-                }
-
-                return;
-            }
-
-            var badges = new List<(string glyph, Color color)>();
-            var seenGlyphs = new HashSet<string>();
-
-            for (int i = 0; i < statuses.Count; i++)
-            {
-                if (!TryMapStatusBadge(statuses[i], out string glyph, out Color color))
-                {
-                    continue;
-                }
-
-                if (seenGlyphs.Add(glyph))
-                {
-                    badges.Add((glyph, color));
+                    ClassifyActiveStatus(
+                        statuses[i],
+                        ref hasBuff,
+                        ref hasDebuff,
+                        ref isBroken,
+                        ref isPoisoned,
+                        ref isRooted);
                 }
             }
 
-            if (badges.Count == 0)
-            {
-                if (statusBadgeRow != null)
-                {
-                    statusBadgeRow.gameObject.SetActive(false);
-                }
+            HasBuffArrow = hasBuff;
+            HasDebuffArrow = hasDebuff;
+            IsBrokenSlashVisible = isBroken;
+            IsPoisonIconVisible = isPoisoned;
+            IsRootedIconVisible = isRooted;
 
-                return;
+            // Order matches FE Engage icon priority + preserves single-"破" test assertion
+            if (IsRootedIconVisible)
+            {
+                visibleStatusLabels.Add("禁");
             }
 
-            EnsureStatusBadgeRow();
-            statusBadgeRow.gameObject.SetActive(true);
-
-            bool hasOverflow = badges.Count > MaxDisplayedStatusBadges;
-            int visibleDirectCount = hasOverflow ? MaxDisplayedStatusBadges : badges.Count;
-            int slotCount = hasOverflow ? MaxDisplayedStatusBadges + 1 : visibleDirectCount;
-            EnsureStatusBadgeSlotCount(slotCount);
-
-            for (int i = 0; i < statusBadgeSlots.Count; i++)
+            if (IsPoisonIconVisible)
             {
-                StatusBadgeSlot slot = statusBadgeSlots[i];
-                if (i < visibleDirectCount)
+                visibleStatusLabels.Add("毒");
+            }
+
+            if (IsBrokenSlashVisible)
+            {
+                visibleStatusLabels.Add("破");
+            }
+
+            if (HasBuffArrow && HasDebuffArrow)
+            {
+                visibleStatusLabels.Add("↑↓");
+            }
+            else if (HasBuffArrow)
+            {
+                visibleStatusLabels.Add("↑");
+            }
+            else if (HasDebuffArrow)
+            {
+                visibleStatusLabels.Add("↓");
+            }
+
+            if (breakSlashImage != null)
+            {
+                breakSlashImage.gameObject.SetActive(IsBrokenSlashVisible);
+                if (IsBrokenSlashVisible)
                 {
-                    slot.Root.SetActive(true);
-                    slot.Background.color = badges[i].color;
-                    slot.GlyphText.text = badges[i].glyph;
-                    slot.GlyphText.fontSize = 9.5f;
-                    visibleStatusLabels.Add(badges[i].glyph);
+                    breakSlashImage.sprite = BattleHudIconCatalog.GetBreakSlashSprite();
                 }
-                else if (hasOverflow && i == MaxDisplayedStatusBadges)
+            }
+
+            if (statusArrowImage != null)
+            {
+                bool showArrow = HasBuffArrow || HasDebuffArrow;
+                statusArrowImage.gameObject.SetActive(showArrow);
+                if (showArrow)
                 {
-                    int overflow = badges.Count - MaxDisplayedStatusBadges;
-                    string overflowLabel = $"+{overflow}";
-                    slot.Root.SetActive(true);
-                    slot.Background.color = new Color(0.23f, 0.26f, 0.32f, 1f);
-                    slot.GlyphText.text = overflowLabel;
-                    slot.GlyphText.fontSize = 8f;
-                    visibleStatusLabels.Add(overflowLabel);
+                    if (HasBuffArrow && HasDebuffArrow)
+                    {
+                        showingAlternatingBuff = true;
+                        nextArrowToggleTime = Time.unscaledTime + arrowAlternateInterval;
+                        statusArrowImage.sprite = BattleHudIconCatalog.GetBuffArrowSprite();
+                    }
+                    else
+                    {
+                        statusArrowImage.sprite = HasBuffArrow
+                            ? BattleHudIconCatalog.GetBuffArrowSprite()
+                            : BattleHudIconCatalog.GetDebuffArrowSprite();
+                    }
                 }
-                else
+            }
+
+            bool showSpecialRow = IsPoisonIconVisible || IsRootedIconVisible;
+            if (specialStatusRow != null)
+            {
+                specialStatusRow.gameObject.SetActive(showSpecialRow);
+            }
+
+            if (rootedIconImage != null)
+            {
+                rootedIconImage.gameObject.SetActive(IsRootedIconVisible);
+                if (IsRootedIconVisible)
                 {
-                    slot.Root.SetActive(false);
+                    rootedIconImage.sprite = BattleHudIconCatalog.GetRootedIconSprite();
+                }
+            }
+
+            if (poisonIconImage != null)
+            {
+                poisonIconImage.gameObject.SetActive(IsPoisonIconVisible);
+                if (IsPoisonIconVisible)
+                {
+                    poisonIconImage.sprite = BattleHudIconCatalog.GetPoisonIconSprite();
                 }
             }
 
             VisibleStatusBadgeCount = visibleStatusLabels.Count;
+        }
+
+        public void ShowBreakPreview(bool willBreak)
+        {
+            ResolveReferences();
+            EnsureEngageVisuals();
+
+            breakPreviewTween?.Kill();
+            breakPreviewTween = null;
+
+            IsBreakPreviewVisible = willBreak;
+            if (breakPreviewRoot == null)
+            {
+                return;
+            }
+
+            breakPreviewRoot.gameObject.SetActive(willBreak);
+            if (!willBreak || breakPreviewBg == null)
+            {
+                return;
+            }
+
+            breakPreviewBg.color = new Color(0.95f, 0.36f, 0.14f, 0.96f);
+            breakPreviewTween = breakPreviewBg
+                .DOFade(0.50f, flashHalfPeriod)
+                .SetLoops(-1, LoopType.Yoyo)
+                .SetEase(Ease.InOutSine)
+                .SetUpdate(true);
         }
 
         public void ShowDamagePreview(
@@ -267,6 +428,14 @@ namespace FE.Presentation
             previewTween = null;
             shieldTween?.Kill();
             shieldTween = null;
+            breakPreviewTween?.Kill();
+            breakPreviewTween = null;
+
+            IsBreakPreviewVisible = false;
+            if (breakPreviewRoot != null)
+            {
+                breakPreviewRoot.gameObject.SetActive(false);
+            }
 
             if (previewFillImage != null)
             {
@@ -279,8 +448,51 @@ namespace FE.Presentation
         public static Color GetFactionColor(Faction faction)
         {
             return faction == Faction.Player
-                ? new Color(0.20f, 0.66f, 1.0f, 1f)
-                : new Color(0.95f, 0.24f, 0.20f, 1f);
+                ? new Color(0.20f, 0.72f, 1.0f, 1f)
+                : new Color(0.95f, 0.24f, 0.22f, 1f);
+        }
+
+        private static void ClassifyActiveStatus(
+            UnitStatusInstance status,
+            ref bool hasBuff,
+            ref bool hasDebuff,
+            ref bool isBroken,
+            ref bool isPoisoned,
+            ref bool isRooted)
+        {
+            switch (status.Type)
+            {
+                case UnitStatusType.Shield:
+                    return;
+                case UnitStatusType.Broken:
+                    isBroken = true;
+                    return;
+                case UnitStatusType.Poisoned:
+                case UnitStatusType.PercentMaxHpDot:
+                    isPoisoned = true;
+                    return;
+                case UnitStatusType.Rooted:
+                    isRooted = true;
+                    return;
+                case UnitStatusType.NextStrikeDamageBonus:
+                case UnitStatusType.NextStrikeCritBonus:
+                    if (status.Value > 0) hasBuff = true;
+                    else if (status.Value < 0) hasDebuff = true;
+                    return;
+                case UnitStatusType.ApplyPoisonOnHit:
+                    hasBuff = true;
+                    return;
+                case UnitStatusType.AttackSpeedBonus:
+                case UnitStatusType.MovementDelta:
+                case UnitStatusType.PAtkDelta:
+                case UnitStatusType.MAtkDelta:
+                case UnitStatusType.PhyDefDelta:
+                case UnitStatusType.MagicDefDelta:
+                case UnitStatusType.AllStatsDelta:
+                    if (status.Value > 0) hasBuff = true;
+                    else if (status.Value < 0) hasDebuff = true;
+                    return;
+            }
         }
 
         private void StartSegmentFlash(
@@ -462,192 +674,267 @@ namespace FE.Presentation
             }
         }
 
-        private void EnsureStatusBadgeRow()
+        private void EnsureEngageVisuals()
         {
-            if (statusBadgeRow != null)
+            rootBarBackground ??= GetComponent<Image>();
+            if (rootBarBackground != null)
+            {
+                rootBarBackground.color = new Color(0.08f, 0.11f, 0.14f, 0.94f);
+            }
+
+            if (engageFrameOverlay == null)
+            {
+                Transform existingFrame = transform.Find("EngageBarFrame");
+                if (existingFrame != null)
+                {
+                    engageFrameOverlay = existingFrame.GetComponent<Image>();
+                }
+                else
+                {
+                    var frameGo = new GameObject("EngageBarFrame", typeof(RectTransform), typeof(Image));
+                    var frameRect = frameGo.GetComponent<RectTransform>();
+                    frameRect.SetParent(transform, false);
+                    frameRect.anchorMin = Vector2.zero;
+                    frameRect.anchorMax = Vector2.one;
+                    frameRect.offsetMin = new Vector2(-1f, -1f);
+                    frameRect.offsetMax = new Vector2(1f, 1f);
+                    frameGo.transform.SetAsFirstSibling();
+
+                    engageFrameOverlay = frameGo.GetComponent<Image>();
+                    engageFrameOverlay.sprite = BattleHudIconCatalog.GetHpBarFrameSprite();
+                    engageFrameOverlay.type = Image.Type.Sliced;
+                    engageFrameOverlay.color = Color.white;
+                    engageFrameOverlay.raycastTarget = false;
+                }
+            }
+
+            EnsureWeaponBadge();
+            EnsureCommanderCrown();
+            EnsureBreakPreviewPill();
+            EnsureStatusArrow();
+            EnsureSpecialStatusRow();
+        }
+
+        private void EnsureWeaponBadge()
+        {
+            if (weaponBadgeRoot != null)
             {
                 return;
             }
 
-            Transform existing = transform.Find("StatusBadgeRow");
+            Transform existing = transform.Find("EngageWeaponBadge");
             if (existing is RectTransform existingRect)
             {
-                statusBadgeRow = existingRect;
+                weaponBadgeRoot = existingRect;
+                weaponDiamondImage = existingRect.GetComponent<Image>();
+                Transform slash = existingRect.Find("BreakSlashOverlay");
+                if (slash != null)
+                {
+                    breakSlashImage = slash.GetComponent<Image>();
+                }
+                return;
+            }
+
+            var badgeGo = new GameObject("EngageWeaponBadge", typeof(RectTransform), typeof(Image));
+            weaponBadgeRoot = badgeGo.GetComponent<RectTransform>();
+            weaponBadgeRoot.SetParent(transform, false);
+            weaponBadgeRoot.anchorMin = new Vector2(0f, 1f);
+            weaponBadgeRoot.anchorMax = new Vector2(0f, 1f);
+            weaponBadgeRoot.pivot = new Vector2(0f, 0f);
+            weaponBadgeRoot.anchoredPosition = new Vector2(-6f, 6f);
+            weaponBadgeRoot.sizeDelta = new Vector2(WeaponBadgeSize, WeaponBadgeSize);
+
+            weaponDiamondImage = badgeGo.GetComponent<Image>();
+            weaponDiamondImage.preserveAspect = true;
+            weaponDiamondImage.raycastTarget = false;
+
+            var slashGo = new GameObject("BreakSlashOverlay", typeof(RectTransform), typeof(Image));
+            var slashRect = slashGo.GetComponent<RectTransform>();
+            slashRect.SetParent(weaponBadgeRoot, false);
+            slashRect.anchorMin = Vector2.zero;
+            slashRect.anchorMax = Vector2.one;
+            slashRect.offsetMin = new Vector2(-2f, -2f);
+            slashRect.offsetMax = new Vector2(2f, 2f);
+
+            breakSlashImage = slashGo.GetComponent<Image>();
+            breakSlashImage.sprite = BattleHudIconCatalog.GetBreakSlashSprite();
+            breakSlashImage.preserveAspect = true;
+            breakSlashImage.raycastTarget = false;
+            slashGo.SetActive(false);
+
+            badgeGo.SetActive(false);
+        }
+
+        private void EnsureCommanderCrown()
+        {
+            if (commanderCrownImage != null)
+            {
+                return;
+            }
+
+            Transform existing = transform.Find("CommanderCrown");
+            if (existing != null)
+            {
+                commanderCrownImage = existing.GetComponent<Image>();
+                return;
+            }
+
+            var crownGo = new GameObject("CommanderCrown", typeof(RectTransform), typeof(Image));
+            var crownRect = crownGo.GetComponent<RectTransform>();
+            crownRect.SetParent(transform, false);
+            crownRect.anchorMin = new Vector2(0f, 1f);
+            crownRect.anchorMax = new Vector2(0f, 1f);
+            crownRect.pivot = new Vector2(0f, 0f);
+            crownRect.anchoredPosition = new Vector2(34f, 10f);
+            crownRect.sizeDelta = new Vector2(22f, 22f);
+
+            commanderCrownImage = crownGo.GetComponent<Image>();
+            commanderCrownImage.preserveAspect = true;
+            commanderCrownImage.raycastTarget = false;
+            crownGo.SetActive(false);
+        }
+
+        private void EnsureBreakPreviewPill()
+        {
+            if (breakPreviewRoot != null)
+            {
+                return;
+            }
+
+            Transform existing = transform.Find("BreakPreviewBadge");
+            if (existing is RectTransform existingRect)
+            {
+                breakPreviewRoot = existingRect;
+                breakPreviewBg = existingRect.GetComponent<Image>();
+                breakPreviewText = existingRect.GetComponentInChildren<TMP_Text>(true);
+                return;
+            }
+
+            var pillGo = new GameObject("BreakPreviewBadge", typeof(RectTransform), typeof(Image));
+            breakPreviewRoot = pillGo.GetComponent<RectTransform>();
+            breakPreviewRoot.SetParent(transform, false);
+            breakPreviewRoot.anchorMin = new Vector2(0.5f, 1f);
+            breakPreviewRoot.anchorMax = new Vector2(0.5f, 1f);
+            breakPreviewRoot.pivot = new Vector2(0.5f, 0f);
+            breakPreviewRoot.anchoredPosition = new Vector2(4f, 44f);
+            breakPreviewRoot.sizeDelta = new Vector2(64f, 20f);
+
+            breakPreviewBg = pillGo.GetComponent<Image>();
+            breakPreviewBg.color = new Color(0.95f, 0.36f, 0.14f, 0.96f);
+            breakPreviewBg.raycastTarget = false;
+
+            var textGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var textRect = textGo.GetComponent<RectTransform>();
+            textRect.SetParent(breakPreviewRoot, false);
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = Vector2.zero;
+            textRect.offsetMax = Vector2.zero;
+
+            breakPreviewText = textGo.GetComponent<TextMeshProUGUI>();
+            TMP_FontAsset font = BattleHudIconCatalog.ResolveSafeFont(
+                shieldValueText != null ? shieldValueText.font : null);
+            if (font != null)
+            {
+                breakPreviewText.font = font;
+            }
+
+            breakPreviewText.text = "BREAK!";
+            breakPreviewText.fontSize = 11.5f;
+            breakPreviewText.fontStyle = FontStyles.Bold;
+            breakPreviewText.alignment = TextAlignmentOptions.Center;
+            breakPreviewText.color = Color.white;
+            breakPreviewText.enableWordWrapping = false;
+            breakPreviewText.raycastTarget = false;
+
+            pillGo.SetActive(false);
+        }
+
+        private void EnsureStatusArrow()
+        {
+            if (statusArrowImage != null)
+            {
+                return;
+            }
+
+            Transform existing = transform.Find("EngageStatusArrow");
+            if (existing != null)
+            {
+                statusArrowImage = existing.GetComponent<Image>();
+                return;
+            }
+
+            var arrowGo = new GameObject("EngageStatusArrow", typeof(RectTransform), typeof(Image));
+            var arrowRect = arrowGo.GetComponent<RectTransform>();
+            arrowRect.SetParent(transform, false);
+            arrowRect.anchorMin = new Vector2(1f, 1f);
+            arrowRect.anchorMax = new Vector2(1f, 1f);
+            arrowRect.pivot = new Vector2(1f, 0f);
+            arrowRect.anchoredPosition = new Vector2(2f, 5f);
+            arrowRect.sizeDelta = new Vector2(22f, 22f);
+
+            statusArrowImage = arrowGo.GetComponent<Image>();
+            statusArrowImage.preserveAspect = true;
+            statusArrowImage.raycastTarget = false;
+            arrowGo.SetActive(false);
+        }
+
+        private void EnsureSpecialStatusRow()
+        {
+            if (specialStatusRow != null)
+            {
+                return;
+            }
+
+            Transform existing = transform.Find("SpecialStatusRow");
+            if (existing is RectTransform existingRect)
+            {
+                specialStatusRow = existingRect;
+                Transform rooted = existingRect.Find("RootedIcon");
+                if (rooted != null) rootedIconImage = rooted.GetComponent<Image>();
+                Transform poison = existingRect.Find("PoisonIcon");
+                if (poison != null) poisonIconImage = poison.GetComponent<Image>();
                 return;
             }
 
             var rowGo = new GameObject(
-                "StatusBadgeRow",
+                "SpecialStatusRow",
                 typeof(RectTransform),
                 typeof(HorizontalLayoutGroup));
-            statusBadgeRow = rowGo.GetComponent<RectTransform>();
-            statusBadgeRow.SetParent(transform, false);
-            statusBadgeRow.anchorMin = new Vector2(1f, 0.5f);
-            statusBadgeRow.anchorMax = new Vector2(1f, 0.5f);
-            statusBadgeRow.pivot = new Vector2(0f, 0.5f);
-            statusBadgeRow.anchoredPosition = new Vector2(4f, 0f);
-            statusBadgeRow.sizeDelta = new Vector2(72f, StatusBadgeSize);
+            specialStatusRow = rowGo.GetComponent<RectTransform>();
+            specialStatusRow.SetParent(transform, false);
+            specialStatusRow.anchorMin = new Vector2(1f, 0.5f);
+            specialStatusRow.anchorMax = new Vector2(1f, 0.5f);
+            specialStatusRow.pivot = new Vector2(0f, 0.5f);
+            specialStatusRow.anchoredPosition = new Vector2(5f, 0f);
+            specialStatusRow.sizeDelta = new Vector2(52f, SpecialIconSize);
 
             HorizontalLayoutGroup layout = rowGo.GetComponent<HorizontalLayoutGroup>();
-            layout.spacing = 2f;
+            layout.spacing = 3f;
             layout.childAlignment = TextAnchor.MiddleLeft;
             layout.childControlWidth = false;
             layout.childControlHeight = false;
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = false;
+
+            rootedIconImage = CreateSpecialStatusIcon("RootedIcon", specialStatusRow);
+            poisonIconImage = CreateSpecialStatusIcon("PoisonIcon", specialStatusRow);
+
+            rowGo.SetActive(false);
         }
 
-        private void EnsureStatusBadgeSlotCount(int targetCount)
+        private static Image CreateSpecialStatusIcon(string objectName, Transform parent)
         {
-            TMP_FontAsset sharedFont = shieldValueText != null && shieldValueText.font != null
-                ? shieldValueText.font
-                : TMP_Settings.defaultFontAsset;
-            Sprite circleSprite = GetCircleBadgeSprite();
+            var go = new GameObject(objectName, typeof(RectTransform), typeof(Image));
+            var rect = go.GetComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            rect.sizeDelta = new Vector2(SpecialIconSize, SpecialIconSize);
 
-            while (statusBadgeSlots.Count < targetCount)
-            {
-                int index = statusBadgeSlots.Count;
-                var badgeGo = new GameObject(
-                    $"StatusBadge_{index}",
-                    typeof(RectTransform),
-                    typeof(Image));
-                var badgeRect = badgeGo.GetComponent<RectTransform>();
-                badgeRect.SetParent(statusBadgeRow, false);
-                badgeRect.sizeDelta = new Vector2(StatusBadgeSize, StatusBadgeSize);
-
-                Image bg = badgeGo.GetComponent<Image>();
-                bg.sprite = circleSprite;
-                bg.type = Image.Type.Simple;
-                bg.raycastTarget = false;
-
-                var textGo = new GameObject("Glyph", typeof(RectTransform), typeof(TextMeshProUGUI));
-                var textRect = textGo.GetComponent<RectTransform>();
-                textRect.SetParent(badgeRect, false);
-                textRect.anchorMin = Vector2.zero;
-                textRect.anchorMax = Vector2.one;
-                textRect.offsetMin = Vector2.zero;
-                textRect.offsetMax = Vector2.zero;
-
-                var label = textGo.GetComponent<TextMeshProUGUI>();
-                if (sharedFont != null)
-                {
-                    label.font = sharedFont;
-                }
-
-                label.alignment = TextAlignmentOptions.Center;
-                label.fontStyle = FontStyles.Bold;
-                label.fontSize = 9.5f;
-                label.color = Color.white;
-                label.enableWordWrapping = false;
-                label.overflowMode = TextOverflowModes.Overflow;
-                label.raycastTarget = false;
-
-                statusBadgeSlots.Add(new StatusBadgeSlot
-                {
-                    Root = badgeGo,
-                    Background = bg,
-                    GlyphText = label
-                });
-            }
-        }
-
-        private static bool TryMapStatusBadge(
-            UnitStatusInstance status,
-            out string glyph,
-            out Color color)
-        {
-            switch (status.Type)
-            {
-                case UnitStatusType.Rooted:
-                    glyph = "禁";
-                    color = new Color(0.78f, 0.29f, 0.29f, 1f);
-                    return true;
-                case UnitStatusType.PercentMaxHpDot:
-                    glyph = "血";
-                    color = new Color(0.66f, 0.14f, 0.22f, 1f);
-                    return true;
-                case UnitStatusType.Poisoned:
-                    glyph = "毒";
-                    color = new Color(0.35f, 0.65f, 0.24f, 1f);
-                    return true;
-                case UnitStatusType.NextStrikeDamageBonus:
-                    glyph = "攻";
-                    color = new Color(0.85f, 0.35f, 0.17f, 1f);
-                    return true;
-                case UnitStatusType.NextStrikeCritBonus:
-                    glyph = "暴";
-                    color = new Color(0.83f, 0.63f, 0.14f, 1f);
-                    return true;
-                case UnitStatusType.AttackSpeedBonus:
-                    glyph = "速";
-                    color = new Color(0.18f, 0.66f, 0.49f, 1f);
-                    return true;
-                case UnitStatusType.ApplyPoisonOnHit:
-                    glyph = "淬";
-                    color = new Color(0.50f, 0.72f, 0.20f, 1f);
-                    return true;
-                case UnitStatusType.Broken:
-                    glyph = "破";
-                    color = new Color(0.95f, 0.56f, 0.14f, 1f);
-                    return true;
-                case UnitStatusType.MovementDelta when status.Value > 0:
-                    glyph = "疾";
-                    color = new Color(0.22f, 0.71f, 0.54f, 1f);
-                    return true;
-                case UnitStatusType.MovementDelta when status.Value < 0:
-                    glyph = "缓";
-                    color = new Color(0.56f, 0.36f, 0.24f, 1f);
-                    return true;
-                default:
-                    glyph = string.Empty;
-                    color = default;
-                    return false;
-            }
-        }
-
-        private static Sprite GetCircleBadgeSprite()
-        {
-            if (cachedCircleBadgeSprite != null)
-            {
-                return cachedCircleBadgeSprite;
-            }
-
-            const int size = 32;
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false)
-            {
-                name = "RuntimeCircleBadge",
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-
-            float center = (size - 1) * 0.5f;
-            float outerRadius = size * 0.48f;
-            float edgeSoftness = 1.4f;
-
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = x - center;
-                    float dy = y - center;
-                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                    float alpha = Mathf.Clamp01((outerRadius - dist) / edgeSoftness);
-                    // Slight dark rim improves legibility against bright grass tiles
-                    bool isRim = dist >= outerRadius - 2.6f && alpha > 0.05f;
-                    Color pixel = isRim
-                        ? new Color(0.12f, 0.14f, 0.18f, alpha)
-                        : new Color(1f, 1f, 1f, alpha);
-                    texture.SetPixel(x, y, pixel);
-                }
-            }
-
-            texture.Apply();
-            cachedCircleBadgeSprite = Sprite.Create(
-                texture,
-                new Rect(0f, 0f, size, size),
-                new Vector2(0.5f, 0.5f),
-                32f);
-            return cachedCircleBadgeSprite;
+            Image image = go.GetComponent<Image>();
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+            go.SetActive(false);
+            return image;
         }
 
         private void OnDestroy()
@@ -656,6 +943,8 @@ namespace FE.Presentation
             previewTween = null;
             shieldTween?.Kill();
             shieldTween = null;
+            breakPreviewTween?.Kill();
+            breakPreviewTween = null;
         }
     }
 }

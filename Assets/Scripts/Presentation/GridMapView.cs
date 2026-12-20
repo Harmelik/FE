@@ -827,17 +827,18 @@ namespace FE.Presentation
                     Color cardColor = hasCardHighlight
                         ? EvaluateCardHighlightColor(highlight)
                         : default;
+                    bool inMovement = HasRangeSource(inMovementGrids, grid);
+                    bool inHoverMovement = HasRangeSource(inHoverMovementGrids, grid);
+                    int moveBorderMask = inMovement ? ComputeOuterBorderMask(inMovementGrids, grid) : 0;
+                    int hoverMoveBorderMask = !inMovement && inHoverMovement ? ComputeOuterBorderMask(inHoverMovementGrids, grid) : 0;
+
                     tileView.SetCardHighlight(hasCardHighlight, cardColor);
                     tileView.SetDangerZone(dangerZoneGrids.Contains(grid));
                     tileView.SetPreviewAttack(previewAttackGrids.Contains(grid));
-                    tileView.SetMovement(
-                        HasRangeSource(inMovementGrids, grid));
+                    tileView.SetMovement(inMovement, moveBorderMask);
                     tileView.SetAttack(
                         HasRangeSource(inAttackGrids, grid));
-                    tileView.SetHoverMovement(
-                        HasRangeSource(
-                            inHoverMovementGrids,
-                            grid));
+                    tileView.SetHoverMovement(inHoverMovement, hoverMoveBorderMask);
                     tileView.SetHoverAttack(
                         HasRangeSource(
                             inHoverAttackGrids,
@@ -918,6 +919,18 @@ namespace FE.Presentation
                 cursor.Hide();
                 targetCursors.Add(cursor);
             }
+        }
+
+        private static int ComputeOuterBorderMask(
+            Dictionary<GridCoord, HashSet<UnitId>> ranges,
+            GridCoord grid)
+        {
+            int mask = 0;
+            if (!HasRangeSource(ranges, new GridCoord(grid.x, grid.y + 1))) mask |= 1; // North (+Z)
+            if (!HasRangeSource(ranges, new GridCoord(grid.x + 1, grid.y))) mask |= 2; // East (+X)
+            if (!HasRangeSource(ranges, new GridCoord(grid.x, grid.y - 1))) mask |= 4; // South (-Z)
+            if (!HasRangeSource(ranges, new GridCoord(grid.x - 1, grid.y))) mask |= 8; // West (-X)
+            return mask;
         }
 
         private static bool HasRangeSource(

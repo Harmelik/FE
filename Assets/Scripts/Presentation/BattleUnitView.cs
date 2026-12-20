@@ -294,6 +294,10 @@ namespace FE.Presentation
         {
             if (overlayHealthBar != null && battleUnit != null)
             {
+                overlayHealthBar.SetUnitIdentity(
+                    battleUnit.EquippedWeapon,
+                    battleUnit.IsCommander || battleUnit.IsBoss,
+                    battleUnit.Fac);
                 overlayHealthBar.SetHealth(
                     battleUnit.CurHP,
                     battleUnit.BaseStats.MaxHP,
@@ -303,6 +307,11 @@ namespace FE.Presentation
             }
 
             worldHudView?.RefreshHealth();
+        }
+
+        public void ShowBreakPreview(bool willBreak)
+        {
+            overlayHealthBar?.ShowBreakPreview(willBreak);
         }
 
         public void ShowDamagePreview(int incomingRawDamage)

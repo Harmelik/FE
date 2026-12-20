@@ -20,6 +20,9 @@ namespace FE.Presentation
         private readonly List<UnitId> activeSourceIds = new();
         private GridCoord? activeTargetGrid;
 
+        public int ActiveArrowCount => activeSourceIds.Count;
+        public IReadOnlyList<UnitId> ActiveSourceIds => activeSourceIds;
+
         public ThreatArrowPresenter(
             ThreatArrowView arrowPrefab,
             GridMapView gridMapView,
@@ -39,7 +42,8 @@ namespace FE.Presentation
 
         public void ShowForGrid(
             BattleContext context,
-            GridCoord targetGrid)
+            GridCoord targetGrid,
+            IReadOnlyCollection<UnitId> allowedEnemyIds = null)
         {
             if (context == null)
             {
@@ -52,8 +56,29 @@ namespace FE.Presentation
                     context,
                     targetGrid);
 
-            var sources = new List<EnemyThreatSource>(
-                queryResult);
+            var sources = new List<EnemyThreatSource>(queryResult.Count);
+            if (allowedEnemyIds == null)
+            {
+                sources.AddRange(queryResult);
+            }
+            else if (allowedEnemyIds.Count > 0)
+            {
+                HashSet<UnitId> filterSet = allowedEnemyIds as HashSet<UnitId> ?? new HashSet<UnitId>(allowedEnemyIds);
+                for (int i = 0; i < queryResult.Count; i++)
+                {
+                    if (filterSet.Contains(queryResult[i].EnemyId))
+                    {
+                        sources.Add(queryResult[i]);
+                    }
+                }
+            }
+
+            if (sources.Count == 0)
+            {
+                Hide();
+                return;
+            }
+
             sources.Sort(CompareSources);
 
             bool sameQuery =

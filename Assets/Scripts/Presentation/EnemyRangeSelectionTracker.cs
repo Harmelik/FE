@@ -11,6 +11,9 @@ namespace FE.Presentation
     {
         private readonly HashSet<UnitId> trackedIds = new();
 
+        public int Count => trackedIds.Count;
+        public IReadOnlyCollection<UnitId> TrackedIds => trackedIds;
+
         public bool IsTracked(UnitId unitId)
         {
             return trackedIds.Contains(unitId);

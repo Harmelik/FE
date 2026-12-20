@@ -299,9 +299,15 @@ namespace FE.Tests
             barView.SetHealth(unit.CurHP, unit.BaseStats.MaxHP, unit.Shield);
             barView.SetStatuses(unit.Statuses);
 
-            // Shield goes to left StS badge (excluded from right status badges); 4 remaining statuses -> 3 glyphs + "+1"
-            Assert.That(barView.VisibleStatusBadgeCount, Is.EqualTo(4));
-            Assert.That(barView.VisibleStatusLabels, Is.EqualTo(new[] { "禁", "血", "毒", "+1" }));
+            // Engage HUD model: Shield goes to left StS badge; Rooted & Poison/Dot show compact icons;
+            // temporary Strike damage bonus displays Buff up-arrow; non-status passives remain excluded.
+            Assert.That(barView.IsRootedIconVisible, Is.True);
+            Assert.That(barView.IsPoisonIconVisible, Is.True);
+            Assert.That(barView.HasBuffArrow, Is.True);
+            Assert.That(barView.HasDebuffArrow, Is.False);
+            Assert.That(barView.IsBrokenSlashVisible, Is.False);
+            Assert.That(barView.VisibleStatusBadgeCount, Is.EqualTo(3));
+            Assert.That(barView.VisibleStatusLabels, Is.EqualTo(new[] { "禁", "毒", "↑" }));
 
             var infoGo = new GameObject("UnitInfo", typeof(RectTransform), typeof(CanvasGroup));
             infoGo.transform.SetParent(canvasGo.transform, false);

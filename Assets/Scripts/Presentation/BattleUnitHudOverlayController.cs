@@ -69,6 +69,10 @@ namespace FE.Presentation
                 false);
             bar.name = $"HealthBar_{unit.Id}_{unit.DisplayName}";
             bar.Init(unit.Fac);
+            bar.SetUnitIdentity(
+                unit.EquippedWeapon,
+                unit.IsCommander || unit.IsBoss,
+                unit.Fac);
 
             RectTransform barRect = bar.transform as RectTransform;
             if (barRect != null && barSize.x > 0f && barSize.y > 0f)

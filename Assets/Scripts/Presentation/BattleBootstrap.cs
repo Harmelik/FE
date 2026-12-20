@@ -49,6 +49,8 @@ namespace FE.Presentation
         private BattleTerrainOcclusionController terrainOcclusionController;
         private TerrainInfoView terrainInfoView;
         private BattleInventoryView battleInventoryView;
+        private BattleAttackWeaponSelectView attackWeaponSelectView;
+        private BattleUnitDetailView unitDetailView;
         public BattleRewindCoordinator RewindCoordinator { get; private set; }
 
         public void Start()
@@ -144,6 +146,8 @@ namespace FE.Presentation
             EnsureUnitInfoView();
             EnsureTerrainInfoView();
             EnsureInventoryView();
+            EnsureAttackWeaponSelectView();
+            EnsureUnitDetailView();
 
             battleSelectionController.Init(gridMap, context,
                 battleInputRouter,
@@ -156,6 +160,8 @@ namespace FE.Presentation
                 threatArrowPresenter);
             battleSelectionController.BindTerrainInfoView(terrainInfoView);
             battleSelectionController.BindInventoryView(battleInventoryView);
+            battleSelectionController.BindAttackWeaponSelectView(attackWeaponSelectView);
+            battleSelectionController.BindUnitDetailView(unitDetailView);
             if (objectiveHudView != null)
             {
                 objectiveHudView.BindDangerZoneToggle(
@@ -473,6 +479,84 @@ namespace FE.Presentation
                 typeof(CanvasGroup));
             panelGo.transform.SetParent(canvasGo.transform, false);
             battleInventoryView = panelGo.AddComponent<BattleInventoryView>();
+        }
+
+        private void EnsureAttackWeaponSelectView()
+        {
+            if (attackWeaponSelectView != null)
+            {
+                return;
+            }
+
+            attackWeaponSelectView = FindObjectOfType<BattleAttackWeaponSelectView>();
+            if (attackWeaponSelectView != null)
+            {
+                return;
+            }
+
+            Transform canvasParent = battleInventoryView != null && battleInventoryView.transform.parent != null
+                ? battleInventoryView.transform.parent
+                : null;
+
+            if (canvasParent == null)
+            {
+                GameObject canvasGo = new GameObject(
+                    "AttackWeaponSelectCanvas",
+                    typeof(RectTransform),
+                    typeof(Canvas),
+                    typeof(CanvasScaler),
+                    typeof(GraphicRaycaster));
+                Canvas canvas = canvasGo.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = 36;
+                CanvasScaler scaler = canvasGo.GetComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                scaler.matchWidthOrHeight = 0.5f;
+                canvasParent = canvasGo.transform;
+            }
+
+            GameObject panelGo = new GameObject(
+                "BattleAttackWeaponSelectPanel",
+                typeof(RectTransform),
+                typeof(CanvasGroup));
+            panelGo.transform.SetParent(canvasParent, false);
+            attackWeaponSelectView = panelGo.AddComponent<BattleAttackWeaponSelectView>();
+        }
+
+        private void EnsureUnitDetailView()
+        {
+            if (unitDetailView != null)
+            {
+                return;
+            }
+
+            unitDetailView = FindObjectOfType<BattleUnitDetailView>();
+            if (unitDetailView != null)
+            {
+                return;
+            }
+
+            GameObject canvasGo = new GameObject(
+                "BattleUnitDetailCanvas",
+                typeof(RectTransform),
+                typeof(Canvas),
+                typeof(CanvasScaler),
+                typeof(GraphicRaycaster));
+            Canvas canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 38;
+            CanvasScaler scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            GameObject panelGo = new GameObject(
+                "BattleUnitDetailPanel",
+                typeof(RectTransform),
+                typeof(CanvasGroup));
+            panelGo.transform.SetParent(canvasGo.transform, false);
+            unitDetailView = panelGo.AddComponent<BattleUnitDetailView>();
         }
 
         private void EnsureCardHudView()

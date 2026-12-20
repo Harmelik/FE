@@ -464,6 +464,7 @@ namespace FE.Tests
             BattleUnitHealthBarView barView = barGo.AddComponent<BattleUnitHealthBarView>();
             barView.SetHealth(enemy.CurHP, enemy.BaseStats.MaxHP, enemy.Shield);
             barView.SetStatuses(enemy.Statuses);
+            Assert.That(barView.IsBrokenSlashVisible, Is.True);
             Assert.That(barView.VisibleStatusLabels, Is.EqualTo(new[] { "破" }));
 
             var infoGo = new GameObject("UnitInfo", typeof(RectTransform), typeof(CanvasGroup));

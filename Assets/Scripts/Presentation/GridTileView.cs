@@ -22,6 +22,8 @@ namespace FE.Presentation
 
         private static Material cachedDangerZoneMaterial;
         private static Material cachedFramedTileMaterial;
+        private static Material cachedFlatFillMaterial;
+        private static readonly Material[] cachedPerimeterBorderMaterials = new Material[16];
 
         private bool isInMovement;
         private bool isInAttack;
@@ -30,12 +32,16 @@ namespace FE.Presentation
         private bool isInPreviewAttack;
         private bool isCardHighlighted;
         private bool isInDangerZone;
+        private int movementBorderMask;
+        private int hoverMovementBorderMask;
         private Color cardHighlightColor;
         private MaterialPropertyBlock propertyBlock;
         private MaterialPropertyBlock previewAttackPropertyBlock;
+        private MaterialPropertyBlock perimeterBorderPropertyBlock;
         private MeshRenderer[] obstacleRenderers;
         private MeshRenderer dangerZoneRenderer;
         private MeshRenderer previewAttackOverlayRenderer;
+        private MeshRenderer perimeterBorderRenderer;
         private float currentFadeAlpha = 1f;
         private MaterialPropertyBlock fadePropertyBlock;
 
@@ -44,6 +50,7 @@ namespace FE.Presentation
         public bool IsInMovement => isInMovement;
         public bool IsInAttack => isInAttack;
         public bool IsInPreviewAttack => isInPreviewAttack;
+        public int ActiveMovementBorderMask { get; private set; }
         public MeshRenderer HighlightRenderer => highlightRenderer;
 
         private void Awake()
@@ -134,7 +141,8 @@ namespace FE.Presentation
                     goName == "Ground" ||
                     goName == "Base" ||
                     goName == "DangerZoneOverlay" ||
-                    goName == "PreviewAttackOverlay")
+                    goName == "PreviewAttackOverlay" ||
+                    goName == "PerimeterBorderOverlay")
                 {
                     continue;
                 }
@@ -145,9 +153,10 @@ namespace FE.Presentation
             obstacleRenderers = list.ToArray();
         }
 
-        public void SetMovement(bool isMovement)
+        public void SetMovement(bool isMovement, int outerBorderMask = 0)
         {
             isInMovement = isMovement;
+            movementBorderMask = isMovement ? (outerBorderMask & 0xF) : 0;
 
             RefreshTileColor();
         }
@@ -159,9 +168,10 @@ namespace FE.Presentation
             RefreshTileColor();
         }
 
-        public void SetHoverMovement(bool isHoverMovement)
+        public void SetHoverMovement(bool isHoverMovement, int outerBorderMask = 0)
         {
             isInHoverMovement = isHoverMovement;
+            hoverMovementBorderMask = isHoverMovement ? (outerBorderMask & 0xF) : 0;
 
             RefreshTileColor();
         }
@@ -260,7 +270,7 @@ namespace FE.Presentation
 
             Transform quadTransform = quad.transform;
             quadTransform.SetParent(transform, false);
-            quadTransform.localPosition = highlightRenderer.transform.localPosition + Vector3.up * 0.004f;
+            quadTransform.localPosition = highlightRenderer.transform.localPosition + Vector3.up * 0.005f;
             quadTransform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             quadTransform.localScale = new Vector3(0.97f, 0.97f, 1f);
 
@@ -335,6 +345,169 @@ namespace FE.Presentation
             }
 
             return cachedFramedTileMaterial;
+        }
+
+        public static Material GetFlatFillTileMaterial()
+        {
+            if (cachedFlatFillMaterial != null)
+            {
+                return cachedFlatFillMaterial;
+            }
+
+            var texture = new Texture2D(4, 4, TextureFormat.RGBA32, mipChain: false)
+            {
+                name = "FE_FlatFillTile",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            for (int y = 0; y < 4; y++)
+            {
+                for (int x = 0; x < 4; x++)
+                {
+                    texture.SetPixel(x, y, Color.white);
+                }
+            }
+
+            texture.Apply();
+
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                shader = Shader.Find("Unlit/Transparent");
+            }
+
+            cachedFlatFillMaterial = new Material(shader)
+            {
+                name = "FE_FlatFillTileMat",
+                mainTexture = texture
+            };
+            if (cachedFlatFillMaterial.HasProperty("_Color"))
+            {
+                cachedFlatFillMaterial.SetColor("_Color", Color.white);
+            }
+
+            return cachedFlatFillMaterial;
+        }
+
+        public static Material GetPerimeterBorderMaterial(int edgeMask)
+        {
+            int mask = edgeMask & 0xF;
+            if (cachedPerimeterBorderMaterials[mask] != null)
+            {
+                return cachedPerimeterBorderMaterials[mask];
+            }
+
+            const int size = 64;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false)
+            {
+                name = "FE_PerimeterBorder_" + mask,
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            bool north = (mask & 1) != 0;
+            bool east = (mask & 2) != 0;
+            bool south = (mask & 4) != 0;
+            bool west = (mask & 8) != 0;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int minEdgeDist = int.MaxValue;
+                    if (north) minEdgeDist = Mathf.Min(minEdgeDist, size - 1 - y);
+                    if (east) minEdgeDist = Mathf.Min(minEdgeDist, size - 1 - x);
+                    if (south) minEdgeDist = Mathf.Min(minEdgeDist, y);
+                    if (west) minEdgeDist = Mathf.Min(minEdgeDist, x);
+
+                    float alpha;
+                    if (minEdgeDist < 4)
+                    {
+                        alpha = 0.98f;
+                    }
+                    else if (minEdgeDist < 6)
+                    {
+                        alpha = 0.48f;
+                    }
+                    else
+                    {
+                        alpha = 0f;
+                    }
+
+                    texture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
+            }
+
+            texture.Apply();
+
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                shader = Shader.Find("Unlit/Transparent");
+            }
+
+            var mat = new Material(shader)
+            {
+                name = "FE_PerimeterBorderMat_" + mask,
+                mainTexture = texture
+            };
+            if (mat.HasProperty("_Color"))
+            {
+                mat.SetColor("_Color", Color.white);
+            }
+
+            cachedPerimeterBorderMaterials[mask] = mat;
+            return mat;
+        }
+
+        private void EnsurePerimeterBorderOverlay()
+        {
+            if (perimeterBorderRenderer != null)
+            {
+                return;
+            }
+
+            Transform existing = transform.Find("PerimeterBorderOverlay");
+            if (existing != null)
+            {
+                perimeterBorderRenderer = existing.GetComponent<MeshRenderer>();
+                if (perimeterBorderRenderer != null)
+                {
+                    return;
+                }
+            }
+
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "PerimeterBorderOverlay";
+            quad.layer = gameObject.layer;
+
+            Collider quadCollider = quad.GetComponent<Collider>();
+            if (quadCollider != null)
+            {
+                if (Application.isPlaying)
+                {
+                    Destroy(quadCollider);
+                }
+                else
+                {
+                    DestroyImmediate(quadCollider);
+                }
+            }
+
+            Transform quadTransform = quad.transform;
+            quadTransform.SetParent(transform, false);
+            quadTransform.localPosition = highlightRenderer.transform.localPosition + Vector3.up * 0.003f;
+            quadTransform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            quadTransform.localScale = new Vector3(0.98f, 0.98f, 1f);
+
+            perimeterBorderRenderer = quad.GetComponent<MeshRenderer>();
+            if (perimeterBorderRenderer != null)
+            {
+                perimeterBorderRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                perimeterBorderRenderer.receiveShadows = false;
+                perimeterBorderRenderer.enabled = false;
+            }
         }
 
         public void SetDangerZone(bool active)
@@ -494,41 +667,83 @@ namespace FE.Presentation
             highlightRenderer.enabled = isVisible;
             if (!isVisible)
             {
+                ActiveMovementBorderMask = 0;
+                if (perimeterBorderRenderer != null)
+                {
+                    perimeterBorderRenderer.enabled = false;
+                }
+
                 return;
             }
 
             Color color;
+            Material highlightMat;
+            int activeBorderMask = 0;
+            Color borderColor = default;
 
             if (isCardHighlighted)
             {
                 color = cardHighlightColor;
+                highlightMat = GetFramedTileMaterial();
             }
             else if (isInMovement)
             {
-                color = new Color(0.32f, 0.64f, 1.0f, 0.92f);
+                color = new Color(0.26f, 0.58f, 0.98f, 0.30f);
+                highlightMat = GetFlatFillTileMaterial();
+                activeBorderMask = movementBorderMask;
+                borderColor = new Color(0.48f, 0.84f, 1.0f, 0.98f);
             }
             else if (isInAttack)
             {
                 color = new Color(0.98f, 0.34f, 0.38f, 0.92f);
+                highlightMat = GetFramedTileMaterial();
             }
             else if (isInHoverMovement)
             {
-                color = new Color(0.46f, 0.78f, 1.0f, 0.80f);
+                color = new Color(0.38f, 0.72f, 1.0f, 0.24f);
+                highlightMat = GetFlatFillTileMaterial();
+                activeBorderMask = hoverMovementBorderMask;
+                borderColor = new Color(0.58f, 0.88f, 1.0f, 0.84f);
             }
             else if (isInHoverAttack)
             {
                 color = new Color(0.98f, 0.44f, 0.48f, 0.80f);
+                highlightMat = GetFramedTileMaterial();
             }
             else
             {
                 color = new Color(0.98f, 0.34f, 0.38f, 0.92f);
+                highlightMat = GetFramedTileMaterial();
             }
 
-            EnsureFramedHighlightMaterial();
+            if (highlightMat != null)
+            {
+                highlightRenderer.sharedMaterial = highlightMat;
+            }
+
             propertyBlock ??= new MaterialPropertyBlock();
             highlightRenderer.GetPropertyBlock(propertyBlock);
             propertyBlock.SetColor("_Color", color);
             highlightRenderer.SetPropertyBlock(propertyBlock);
+
+            ActiveMovementBorderMask = activeBorderMask;
+            if (activeBorderMask != 0)
+            {
+                EnsurePerimeterBorderOverlay();
+                if (perimeterBorderRenderer != null)
+                {
+                    perimeterBorderRenderer.sharedMaterial = GetPerimeterBorderMaterial(activeBorderMask);
+                    perimeterBorderPropertyBlock ??= new MaterialPropertyBlock();
+                    perimeterBorderRenderer.GetPropertyBlock(perimeterBorderPropertyBlock);
+                    perimeterBorderPropertyBlock.SetColor("_Color", borderColor);
+                    perimeterBorderRenderer.SetPropertyBlock(perimeterBorderPropertyBlock);
+                    perimeterBorderRenderer.enabled = true;
+                }
+            }
+            else if (perimeterBorderRenderer != null)
+            {
+                perimeterBorderRenderer.enabled = false;
+            }
         }
     }
 }
