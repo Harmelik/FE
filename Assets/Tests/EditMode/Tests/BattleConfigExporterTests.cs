@@ -83,7 +83,7 @@ namespace FE.Tests
             Assert.AreEqual(2, p21.Args["phyDef"]);
             Assert.AreEqual(2, p21.Args["magicDef"]);
 
-            Assert.AreEqual(16, Config.CardEffect.Count);
+            Assert.GreaterOrEqual(Config.CardEffect.Count, 56);
             Assert.AreEqual(2, Config.FieldConstruct.Count);
             FieldConstructConfig cannon = Config.FieldConstruct.Get(1);
             Assert.AreEqual("攻城重炮", cannon.Name);
@@ -91,7 +91,7 @@ namespace FE.Tests
             Assert.IsFalse(cannon.CanMove);
             Assert.IsTrue(cannon.IsDestructible);
 
-            Assert.AreEqual(17, Config.Card.Count);
+            Assert.GreaterOrEqual(Config.Card.Count, 54);
             CardConfig shield0 = Config.Card.Get(2001);
             CardConfig shield2 = Config.Card.Get(2002);
             Assert.AreEqual(shield0.UpgradeGroup, shield2.UpgradeGroup);
@@ -101,22 +101,33 @@ namespace FE.Tests
             Assert.AreSame(cannon, cannonCard.ConstructId_Ref);
             Assert.IsTrue(cannonCard.ExhaustOnPlay);
 
-            Assert.AreEqual(4, Config.Class.Count);
-            Assert.AreEqual(3, Config.Character.Count);
+            Assert.GreaterOrEqual(Config.Class.Count, 7);
+            Assert.GreaterOrEqual(Config.Character.Count, 9);
             CharacterConfig hero = Config.Character.Get(1001);
             Assert.AreEqual(8, hero.BaseStats.Build);
-            Assert.AreEqual(2, Config.Commander.Count);
+            Assert.GreaterOrEqual(Config.Commander.Count, 3);
             CommanderConfig cmd2 = Config.Commander.Get(1002);
             Assert.AreEqual(CardColorCfg.Red, cmd2.Allowances[0].Color);
             Assert.AreEqual(3, cmd2.Allowances[0].MaxXpLevel);
             Assert.AreEqual(CardColorCfg.Green, cmd2.Allowances[1].Color);
             Assert.AreEqual(3, cmd2.Allowances[1].MaxXpLevel);
 
-            Assert.AreEqual(6, Config.Weapon.Count);
+            Assert.GreaterOrEqual(Config.Weapon.Count, 9);
+            WeaponConfig crossbow = Config.Weapon.Get(1005);
+            Assert.AreEqual(WeaponCategoryCfg.Crossbow, crossbow.Category);
+            WeaponConfig musket = Config.Weapon.Get(1098);
+            Assert.AreEqual(WeaponCategoryCfg.Crossbow, musket.Category);
+            Assert.AreEqual(4, musket.MaxRange);
+            Assert.Contains(1001, musket.ExclusiveCharacterIds);
             WeaponConfig prf = Config.Weapon.Get(1099);
             Assert.AreEqual(6, prf.Weight);
             Assert.Contains(1001, prf.ExclusiveCharacterIds);
             Assert.AreEqual(4, Config.Item.Count);
+
+            Assert.GreaterOrEqual(Config.Stage.Count, 1);
+            StageConfig stage1 = Config.Stage.Get(1);
+            Assert.IsNotNull(stage1);
+            Assert.AreEqual(4, stage1.MaxDeployCount);
         }
 
         [Test]

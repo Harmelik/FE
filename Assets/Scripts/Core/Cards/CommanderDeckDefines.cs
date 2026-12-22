@@ -46,7 +46,7 @@ namespace FE.Core
         Sword,
         Lance,
         Axe,
-        Fist,
+        Crossbow,
         Shielded
     }
 

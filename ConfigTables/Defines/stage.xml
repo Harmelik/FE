@@ -1,0 +1,43 @@
+<module name="">
+    <enum name="StageObjectiveTypeCfg" comment="关卡胜利目标类型">
+        <var name="Rout" alias="全灭" value="1"/>
+        <var name="DefeatBoss" alias="斩首" value="2"/>
+        <var name="Seize" alias="压制" value="3"/>
+        <var name="Defend" alias="坚守" value="4"/>
+        <var name="Escape" alias="撤离" value="5"/>
+    </enum>
+
+    <bean name="GridCoordCfg" sep="," comment="地图格子坐标">
+        <var name="x" type="int" comment="X坐标"/>
+        <var name="y" type="int" comment="Y坐标"/>
+    </bean>
+
+    <bean name="StageEnemySpawn" sep=":" comment="关卡敌军部署条目">
+        <var name="characterId" type="int#ref=TbCharacter" comment="角色模板编号"/>
+        <var name="classId" type="int" comment="职业覆盖（0使用默认职业）"/>
+        <var name="level" type="int" comment="等级覆盖（小于等于0使用默认等级）"/>
+        <var name="x" type="int" comment="X坐标"/>
+        <var name="y" type="int" comment="Y坐标"/>
+        <var name="isBoss" type="bool" comment="是否Boss"/>
+    </bean>
+
+    <bean name="StageConfig" comment="关卡配置">
+        <var name="id" type="int" comment="关卡编号"/>
+        <var name="code" type="string" comment="程序标识"/>
+        <var name="name" type="string" comment="关卡名称"/>
+        <var name="chapterNum" type="int" comment="章节序号"/>
+        <var name="mapAssetKey" type="string" comment="地图资源键"/>
+        <var name="objectiveType" type="StageObjectiveTypeCfg" comment="胜利目标"/>
+        <var name="objectiveParam" type="int" comment="目标参数（如坚守回合数）"/>
+        <var name="campaignXpCap" type="int" comment="本关战役XP预算上限"/>
+        <var name="difficultyId" type="int#ref=TbDifficulty" comment="默认难度编号"/>
+        <var name="maxDeployCount" type="int" comment="最大出战人数（含指挥官）"/>
+        <var name="defaultCommanderId" type="int#ref=TbCommander" comment="默认指挥官编号"/>
+        <var name="rosterCharacterIds" type="(list#sep=|),int#ref=TbCharacter" comment="本关可选我方角色列表"/>
+        <var name="playerSpawnGrids" type="(list#sep=|),GridCoordCfg" comment="我方初始蓝格坐标列表"/>
+        <var name="enemySpawns" type="(list#sep=|),StageEnemySpawn" comment="敌方部署列表"/>
+        <var name="desc" type="string" comment="关卡说明"/>
+    </bean>
+
+    <table name="TbStage" value="StageConfig" input="Stage@Stage.xlsx" output="tbstage" comment="关卡配置表"/>
+</module>

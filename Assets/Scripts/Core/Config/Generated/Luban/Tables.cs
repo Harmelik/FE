@@ -58,6 +58,10 @@ public partial class Tables
     /// 被动特技表
     /// </summary>
     public TbPassive TbPassive {get; }
+    /// <summary>
+    /// 关卡配置表
+    /// </summary>
+    public TbStage TbStage {get; }
 
     public Tables(System.Func<string, JSONNode> loader)
     {
@@ -72,6 +76,7 @@ public partial class Tables
         TbWeapon = new TbWeapon(loader("tbweapon"));
         TbItem = new TbItem(loader("tbitem"));
         TbPassive = new TbPassive(loader("tbpassive"));
+        TbStage = new TbStage(loader("tbstage"));
         ResolveRef();
     }
     
@@ -88,6 +93,7 @@ public partial class Tables
         TbWeapon.ResolveRef(this);
         TbItem.ResolveRef(this);
         TbPassive.ResolveRef(this);
+        TbStage.ResolveRef(this);
     }
 }
 

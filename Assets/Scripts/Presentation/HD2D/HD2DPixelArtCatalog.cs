@@ -737,12 +737,14 @@ namespace FE.Presentation
                     SetPx(buf, 27, 19 + bobY, Hex(0xFFFFFF));
                     break;
 
-                case WeaponCategory.Fist:
-                    FillRect(buf, 22, 9 + bobY, 26, 12 + bobY, steelDark);
-                    FillRect(buf, 23, 10 + bobY, 26, 12 + bobY, steel);
-                    SetPx(buf, 24, 12 + bobY, trim);
-                    FillRect(buf, 5, 9 + bobY, 8, 12 + bobY, steelDark);
-                    FillRect(buf, 5, 10 + bobY, 7, 12 + bobY, steel);
+                case WeaponCategory.Crossbow:
+                    // Wooden stock + horizontal steel prod + bolt tip
+                    FillRect(buf, 20, 11 + bobY, 26, 12 + bobY, wood);
+                    FillRect(buf, 25, 10 + bobY, 26, 14 + bobY, steelDark);
+                    SetPx(buf, 26, 9 + bobY, steel);
+                    SetPx(buf, 26, 15 + bobY, steel);
+                    SetPx(buf, 27, 12 + bobY, steel);
+                    SetPx(buf, 28, 12 + bobY, trim);
                     break;
             }
         }

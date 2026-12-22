@@ -93,7 +93,7 @@ namespace FE.Core
                     return WeaponTriangleColor.Green;
 
                 case WeaponCategory.Lance:
-                case WeaponCategory.Fist:
+                case WeaponCategory.Crossbow:
                     return WeaponTriangleColor.Blue;
 
                 default:

@@ -51,6 +51,27 @@ namespace FE.Presentation
             barsContainer ??= transform as RectTransform;
         }
 
+        public void ClearAll()
+        {
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (entries[i].BarView != null)
+                {
+                    if (Application.isPlaying)
+                    {
+                        Destroy(entries[i].BarView.gameObject);
+                    }
+                    else
+                    {
+                        DestroyImmediate(entries[i].BarView.gameObject);
+                    }
+                }
+            }
+
+            entries.Clear();
+            depthSortOrder.Clear();
+        }
+
         public BattleUnitHealthBarView RegisterUnit(
             BattleUnitView unitView,
             BattleUnit unit)

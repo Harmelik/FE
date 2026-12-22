@@ -90,7 +90,7 @@ namespace FE.Tests
             Assert.That(WeaponTriangleResolver.GetColor(WeaponCategory.Axe), Is.EqualTo(WeaponTriangleColor.Green));
             Assert.That(WeaponTriangleResolver.GetColor(WeaponCategory.Bow), Is.EqualTo(WeaponTriangleColor.Green));
             Assert.That(WeaponTriangleResolver.GetColor(WeaponCategory.Lance), Is.EqualTo(WeaponTriangleColor.Blue));
-            Assert.That(WeaponTriangleResolver.GetColor(WeaponCategory.Fist), Is.EqualTo(WeaponTriangleColor.Blue));
+            Assert.That(WeaponTriangleResolver.GetColor(WeaponCategory.Crossbow), Is.EqualTo(WeaponTriangleColor.Blue));
             Assert.That(WeaponTriangleResolver.GetColor(WeaponCategory.None), Is.EqualTo(WeaponTriangleColor.None));
 
             WeaponProfile sword = MakeWeapon("铁剑", WeaponCategory.Sword);
@@ -98,7 +98,7 @@ namespace FE.Tests
             WeaponProfile axe = MakeWeapon("铁斧", WeaponCategory.Axe);
             WeaponProfile bow = MakeWeapon("铁弓", WeaponCategory.Bow, minRange: 1, maxRange: 2);
             WeaponProfile lance = MakeWeapon("铁枪", WeaponCategory.Lance);
-            WeaponProfile fist = MakeWeapon("铁拳套", WeaponCategory.Fist);
+            WeaponProfile crossbow = MakeWeapon("猎手轻弩", WeaponCategory.Crossbow);
 
             // Red > Green (Tome vs Bow)
             WeaponTriangleResult tomeVsBow = WeaponTriangleResolver.Evaluate(tome, bow);
@@ -110,24 +110,24 @@ namespace FE.Tests
             Assert.That(tomeVsBow.DefenderHitDelta, Is.EqualTo(-20));
             Assert.That(tomeVsBow.CanBreakDefender, Is.True);
 
-            // Green > Blue (Axe vs Fist)
-            WeaponTriangleResult axeVsFist = WeaponTriangleResolver.Evaluate(axe, fist);
-            Assert.That(axeVsFist.AttackerOutcome, Is.EqualTo(WeaponTriangleOutcome.Advantage));
-            Assert.That(axeVsFist.AttackerDamageDelta, Is.EqualTo(2));
-            Assert.That(axeVsFist.AttackerHitDelta, Is.EqualTo(20));
-            Assert.That(axeVsFist.CanBreakDefender, Is.True);
+            // Green > Blue (Axe vs Crossbow)
+            WeaponTriangleResult axeVsCrossbow = WeaponTriangleResolver.Evaluate(axe, crossbow);
+            Assert.That(axeVsCrossbow.AttackerOutcome, Is.EqualTo(WeaponTriangleOutcome.Advantage));
+            Assert.That(axeVsCrossbow.AttackerDamageDelta, Is.EqualTo(2));
+            Assert.That(axeVsCrossbow.AttackerHitDelta, Is.EqualTo(20));
+            Assert.That(axeVsCrossbow.CanBreakDefender, Is.True);
 
-            // Blue > Red (Fist vs Sword)
-            WeaponTriangleResult fistVsSword = WeaponTriangleResolver.Evaluate(fist, sword);
-            Assert.That(fistVsSword.AttackerOutcome, Is.EqualTo(WeaponTriangleOutcome.Advantage));
-            Assert.That(fistVsSword.AttackerDamageDelta, Is.EqualTo(2));
-            Assert.That(fistVsSword.AttackerHitDelta, Is.EqualTo(20));
-            Assert.That(fistVsSword.CanBreakDefender, Is.True);
+            // Blue > Red (Crossbow vs Sword)
+            WeaponTriangleResult crossbowVsSword = WeaponTriangleResolver.Evaluate(crossbow, sword);
+            Assert.That(crossbowVsSword.AttackerOutcome, Is.EqualTo(WeaponTriangleOutcome.Advantage));
+            Assert.That(crossbowVsSword.AttackerDamageDelta, Is.EqualTo(2));
+            Assert.That(crossbowVsSword.AttackerHitDelta, Is.EqualTo(20));
+            Assert.That(crossbowVsSword.CanBreakDefender, Is.True);
 
-            // Same-color matchups stay Neutral (Sword vs Tome, Axe vs Bow, Lance vs Fist)
+            // Same-color matchups stay Neutral (Sword vs Tome, Axe vs Bow, Lance vs Crossbow)
             Assert.That(WeaponTriangleResolver.Evaluate(sword, tome).AttackerOutcome, Is.EqualTo(WeaponTriangleOutcome.Neutral));
             Assert.That(WeaponTriangleResolver.Evaluate(axe, bow).AttackerOutcome, Is.EqualTo(WeaponTriangleOutcome.Neutral));
-            Assert.That(WeaponTriangleResolver.Evaluate(lance, fist).AttackerOutcome, Is.EqualTo(WeaponTriangleOutcome.Neutral));
+            Assert.That(WeaponTriangleResolver.Evaluate(lance, crossbow).AttackerOutcome, Is.EqualTo(WeaponTriangleOutcome.Neutral));
         }
 
         [Test]

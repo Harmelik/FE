@@ -32,5 +32,22 @@
     "signatureCardId": 7002,
     "weaknessCardId": 9002,
     "tacticStyleDesc": "擅长红绿双修游击与陷阱控场。"
+  },
+  {
+    "id": 1003,
+    "allowances": [
+      {
+        "color": 4,
+        "maxXpLevel": 5
+      },
+      {
+        "color": 5,
+        "maxXpLevel": 2
+      }
+    ],
+    "commanderPassiveId": 22,
+    "signatureCardId": 7003,
+    "weaknessCardId": 9002,
+    "tacticStyleDesc": "擅长紫秘术法伤治疗与黄运筹阵法调度。"
   }
 ]

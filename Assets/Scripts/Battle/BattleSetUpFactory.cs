@@ -119,6 +119,59 @@ namespace FE.Battle
                 rules);
         }
 
+        public BattleContext CreateContextFromLubanStage(
+            int stageId,
+            BattleMapConfig mapConfig,
+            int battleRandomSeed,
+            int? commanderIdOverride = null,
+            IReadOnlyList<LubanUnitDeployment> playerDeploymentsOverride = null,
+            IReadOnlyList<int> customCardIdsOverride = null,
+            int? campaignXpCapOverride = null)
+        {
+            if (mapConfig == null)
+            {
+                throw new ArgumentNullException(nameof(mapConfig));
+            }
+
+            BattleConfigLoader.EnsureLoaded();
+
+            FE.Core.Config.StageConfig stage = FE.Core.Config.Config.Stage.Get(stageId);
+            if (stage == null)
+            {
+                throw new InvalidOperationException($"Missing Luban StageConfig ID={stageId}.");
+            }
+
+            int commanderId = commanderIdOverride.HasValue && commanderIdOverride.Value > 0
+                ? commanderIdOverride.Value
+                : stage.DefaultCommanderId;
+
+            IReadOnlyList<LubanUnitDeployment> playerDeployments =
+                playerDeploymentsOverride != null && playerDeploymentsOverride.Count > 0
+                    ? playerDeploymentsOverride
+                    : LubanBattleFactory.BuildDefaultPlayerDeployments(stage);
+
+            var deployedIds = new List<int>(playerDeployments.Count);
+            for (int i = 0; i < playerDeployments.Count; i++)
+            {
+                deployedIds.Add(playerDeployments[i].CharacterId);
+            }
+
+            int xpCap = campaignXpCapOverride ?? stage.CampaignXpCap;
+            IReadOnlyList<int> customCardIds = customCardIdsOverride != null
+                ? customCardIdsOverride
+                : LubanDeckbuilderService.BuildDefaultCustomDeck(commanderId, deployedIds, xpCap);
+
+            BattleMap map = mapConfig.CreateMap();
+            return LubanBattleFactory.CreateBattleContextFromStage(
+                stage,
+                map,
+                battleRandomSeed,
+                commanderId,
+                playerDeployments,
+                customCardIds,
+                xpCap);
+        }
+
         private static int ResolveCommanderDeploymentIndex(
             IReadOnlyList<UnitDeploymentData> deployments,
             BattleCommanderPreset preset)

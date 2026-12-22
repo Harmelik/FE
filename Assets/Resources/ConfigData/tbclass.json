@@ -82,6 +82,125 @@
     "badgeIconKey": "badge_ranger"
   },
   {
+    "id": 103,
+    "code": "star_mage",
+    "name": "星塔法师",
+    "tier": 1,
+    "movement": 5,
+    "movementType": 1,
+    "equippableWeapons": [
+      5
+    ],
+    "baseStats": {
+      "hp": 18,
+      "patk": 2,
+      "matk": 9,
+      "pdef": 3,
+      "mdef": 7,
+      "spd": 7,
+      "dex": 8,
+      "lck": 6,
+      "build": 5
+    },
+    "growthBonus": {
+      "hp": 0,
+      "patk": 0,
+      "matk": 10,
+      "pdef": 0,
+      "mdef": 10,
+      "spd": 5,
+      "dex": 5,
+      "lck": 5,
+      "build": 0
+    },
+    "reqLevel": 1,
+    "reqProfs": [],
+    "innatePassiveIds": [],
+    "masteryPassiveId": 11,
+    "masteryReqExp": 60,
+    "badgeIconKey": "badge_star_mage"
+  },
+  {
+    "id": 104,
+    "code": "crossbowman",
+    "name": "机括弩手",
+    "tier": 1,
+    "movement": 5,
+    "movementType": 1,
+    "equippableWeapons": [
+      6,
+      1
+    ],
+    "baseStats": {
+      "hp": 21,
+      "patk": 7,
+      "matk": 2,
+      "pdef": 5,
+      "mdef": 4,
+      "spd": 8,
+      "dex": 9,
+      "lck": 6,
+      "build": 7
+    },
+    "growthBonus": {
+      "hp": 5,
+      "patk": 5,
+      "matk": 0,
+      "pdef": 5,
+      "mdef": 0,
+      "spd": 5,
+      "dex": 10,
+      "lck": 5,
+      "build": 0
+    },
+    "reqLevel": 1,
+    "reqProfs": [],
+    "innatePassiveIds": [],
+    "masteryPassiveId": 13,
+    "masteryReqExp": 60,
+    "badgeIconKey": "badge_crossbowman"
+  },
+  {
+    "id": 105,
+    "code": "bandit_infantry",
+    "name": "山贼步兵",
+    "tier": 1,
+    "movement": 5,
+    "movementType": 1,
+    "equippableWeapons": [
+      1,
+      3
+    ],
+    "baseStats": {
+      "hp": 23,
+      "patk": 8,
+      "matk": 1,
+      "pdef": 4,
+      "mdef": 2,
+      "spd": 7,
+      "dex": 7,
+      "lck": 4,
+      "build": 8
+    },
+    "growthBonus": {
+      "hp": 10,
+      "patk": 10,
+      "matk": 0,
+      "pdef": 5,
+      "mdef": 0,
+      "spd": 5,
+      "dex": 5,
+      "lck": 0,
+      "build": 2
+    },
+    "reqLevel": 1,
+    "reqProfs": [],
+    "innatePassiveIds": [],
+    "masteryPassiveId": 12,
+    "masteryReqExp": 60,
+    "badgeIconKey": "badge_bandit_infantry"
+  },
+  {
     "id": 201,
     "code": "general",
     "name": "重装将领",

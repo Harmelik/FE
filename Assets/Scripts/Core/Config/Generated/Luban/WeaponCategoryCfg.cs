@@ -37,9 +37,9 @@ namespace FE.Core.Config
         /// </summary>
         Tome = 5,
         /// <summary>
-        /// 拳套
+        /// 弩&#183;机括
         /// </summary>
-        Fist = 6,
+        Crossbow = 6,
     }
 
 } 

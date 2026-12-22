@@ -20,6 +20,7 @@ namespace FE.Presentation
             GridMapView gridMapView,
             BattleUnitHudOverlayController hudOverlay = null)
         {
+            ClearAllUnits(hudOverlay);
             unitViews = new Dictionary<UnitId, BattleUnitView>();
             foreach (var unit in context.Units.AllUnits)
             {
@@ -29,6 +30,31 @@ namespace FE.Presentation
                 hudOverlay?.RegisterUnit(newUnitView, unit);
                 unitViews.Add(unit.Id, newUnitView);
             }
+        }
+
+        public void ClearAllUnits(BattleUnitHudOverlayController hudOverlay = null)
+        {
+            if (unitViews != null)
+            {
+                foreach (var kv in unitViews)
+                {
+                    if (kv.Value != null)
+                    {
+                        if (Application.isPlaying)
+                        {
+                            Destroy(kv.Value.gameObject);
+                        }
+                        else
+                        {
+                            DestroyImmediate(kv.Value.gameObject);
+                        }
+                    }
+                }
+
+                unitViews.Clear();
+            }
+
+            hudOverlay?.ClearAll();
         }
 
         public bool TryGetUnitViewById(UnitId id, out BattleUnitView unitView)

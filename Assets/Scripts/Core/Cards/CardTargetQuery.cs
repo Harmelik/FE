@@ -224,9 +224,11 @@ namespace FE.Core
                     }
                     else if (caster != null && castOrigin.HasValue)
                     {
-                        bool hasTarget = IsAllyHealingCard(card)
-                            ? GetAffectedAllyTargetsInShape(context, card, caster, castOrigin.Value).Count > 0
-                            : GetAffectedEnemyTargetsInShape(context, card, caster, castOrigin.Value).Count > 0;
+                        bool hasTarget =
+                            IsSelfBuffOnlyCard(card) ||
+                            (IsAllyHealingCard(card)
+                                ? GetAffectedAllyTargetsInShape(context, card, caster, castOrigin.Value).Count > 0
+                                : GetAffectedEnemyTargetsInShape(context, card, caster, castOrigin.Value).Count > 0);
                         if (hasTarget)
                         {
                             grids.Add(castOrigin.Value);
@@ -473,7 +475,7 @@ namespace FE.Core
                         return false;
                     }
 
-                    if (card.AreaShape.Kind == CardAreaShapeKind.SelfCenteredDiamond)
+                    if (card.AreaShape.Kind == CardAreaShapeKind.SelfCenteredDiamond && !IsSelfBuffOnlyCard(card))
                     {
                         if (IsAllyHealingCard(card))
                         {
@@ -595,7 +597,7 @@ namespace FE.Core
                 CasterWeaponRequirement.Sword => weapon.Category == WeaponCategory.Sword,
                 CasterWeaponRequirement.Lance => weapon.Category == WeaponCategory.Lance,
                 CasterWeaponRequirement.Axe => weapon.Category == WeaponCategory.Axe,
-                CasterWeaponRequirement.Fist => weapon.Category == WeaponCategory.Fist,
+                CasterWeaponRequirement.Crossbow => weapon.Category == WeaponCategory.Crossbow,
                 CasterWeaponRequirement.Physical => weapon.DamageType == DamageType.Physical,
                 CasterWeaponRequirement.Melee =>
                     weapon.DamageType == DamageType.Physical && weapon.MaxRange <= 1,
@@ -860,6 +862,33 @@ namespace FE.Core
             GridCoord sortAnchor = anchorOverride ?? castOrigin;
             SortAffectedEnemies(result, sortAnchor, castOrigin);
             return result;
+        }
+
+        public static bool IsSelfBuffOnlyCard(CardProfile card)
+        {
+            if (card?.Effects == null || card.Effects.Count == 0)
+            {
+                return false;
+            }
+
+            bool hasCasterEffect = false;
+            for (int i = 0; i < card.Effects.Count; i++)
+            {
+                CardEffectAtom atom = card.Effects[i];
+                if (atom.Kind == CardEffectAtomKind.DealPhysicalDamage ||
+                    atom.Kind == CardEffectAtomKind.DealMagicalDamage)
+                {
+                    return false;
+                }
+
+                if (atom.TargetCaster &&
+                    (atom.Kind == CardEffectAtomKind.ApplyStatus || atom.Kind == CardEffectAtomKind.Heal))
+                {
+                    hasCasterEffect = true;
+                }
+            }
+
+            return hasCasterEffect;
         }
 
         public static bool IsAllyHealingCard(CardProfile card)

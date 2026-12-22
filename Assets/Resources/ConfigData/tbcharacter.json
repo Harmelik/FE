@@ -104,7 +104,7 @@
       3
     ],
     "forbiddenProfs": [
-      6
+      5
     ],
     "personalPassives": [
       {
@@ -125,7 +125,7 @@
     "title": "星塔学徒",
     "isUnique": true,
     "initLevel": 1,
-    "initClassId": 101,
+    "initClassId": 103,
     "initWeaponIds": [
       1004
     ],
@@ -171,9 +171,331 @@
       }
     ],
     "signatureCardIds": [
-      6002
+      6003
     ],
     "spriteKey": "sprite_unit_player_mage",
     "portraitKey": "portrait_arcane_scholar"
+  },
+  {
+    "id": 1004,
+    "code": "mechanism_crossbow",
+    "name": "机括弩手",
+    "title": "工房斥候",
+    "isUnique": true,
+    "initLevel": 1,
+    "initClassId": 104,
+    "initWeaponIds": [
+      1005,
+      1001
+    ],
+    "initItemIds": [
+      1
+    ],
+    "baseStats": {
+      "hp": 22,
+      "patk": 8,
+      "matk": 2,
+      "pdef": 6,
+      "mdef": 4,
+      "spd": 9,
+      "dex": 10,
+      "lck": 7,
+      "build": 7
+    },
+    "growthRates": {
+      "hp": 55,
+      "patk": 40,
+      "matk": 10,
+      "pdef": 30,
+      "mdef": 25,
+      "spd": 50,
+      "dex": 55,
+      "lck": 40,
+      "build": 5
+    },
+    "innateProfs": [
+      6,
+      1
+    ],
+    "learnableProfs": [
+      4,
+      2
+    ],
+    "forbiddenProfs": [
+      5
+    ],
+    "personalPassives": [
+      {
+        "level": 1,
+        "passiveId": 13
+      }
+    ],
+    "signatureCardIds": [
+      6004
+    ],
+    "spriteKey": "sprite_unit_player_archer",
+    "portraitKey": "portrait_mechanism_crossbow"
+  },
+  {
+    "id": 1005,
+    "code": "iron_vanguard",
+    "name": "重装卫士",
+    "title": "铁壁盾卫",
+    "isUnique": true,
+    "initLevel": 1,
+    "initClassId": 201,
+    "initWeaponIds": [
+      1002
+    ],
+    "initItemIds": [
+      1
+    ],
+    "baseStats": {
+      "hp": 28,
+      "patk": 10,
+      "matk": 1,
+      "pdef": 11,
+      "mdef": 4,
+      "spd": 5,
+      "dex": 7,
+      "lck": 5,
+      "build": 11
+    },
+    "growthRates": {
+      "hp": 75,
+      "patk": 45,
+      "matk": 5,
+      "pdef": 55,
+      "mdef": 20,
+      "spd": 25,
+      "dex": 35,
+      "lck": 30,
+      "build": 15
+    },
+    "innateProfs": [
+      2,
+      3
+    ],
+    "learnableProfs": [
+      1,
+      6
+    ],
+    "forbiddenProfs": [
+      5
+    ],
+    "personalPassives": [
+      {
+        "level": 1,
+        "passiveId": 2
+      }
+    ],
+    "signatureCardIds": [
+      6005
+    ],
+    "spriteKey": "sprite_unit_player_knight",
+    "portraitKey": "portrait_iron_vanguard"
+  },
+  {
+    "id": 2001,
+    "code": "empire_swordsman",
+    "name": "帝国剑兵",
+    "title": "边境巡卒",
+    "isUnique": false,
+    "initLevel": 1,
+    "initClassId": 105,
+    "initWeaponIds": [
+      1001
+    ],
+    "initItemIds": [],
+    "baseStats": {
+      "hp": 22,
+      "patk": 7,
+      "matk": 1,
+      "pdef": 4,
+      "mdef": 2,
+      "spd": 7,
+      "dex": 7,
+      "lck": 4,
+      "build": 8
+    },
+    "growthRates": {
+      "hp": 50,
+      "patk": 35,
+      "matk": 5,
+      "pdef": 25,
+      "mdef": 15,
+      "spd": 35,
+      "dex": 30,
+      "lck": 20,
+      "build": 5
+    },
+    "innateProfs": [
+      1,
+      3
+    ],
+    "learnableProfs": [],
+    "forbiddenProfs": [],
+    "personalPassives": [
+      {
+        "level": 1,
+        "passiveId": 12
+      }
+    ],
+    "signatureCardIds": [],
+    "spriteKey": "sprite_unit_enemy_bandit",
+    "portraitKey": "portrait_empire_swordsman"
+  },
+  {
+    "id": 2002,
+    "code": "empire_archer",
+    "name": "帝国弓兵",
+    "title": "哨塔射手",
+    "isUnique": false,
+    "initLevel": 1,
+    "initClassId": 102,
+    "initWeaponIds": [
+      1003
+    ],
+    "initItemIds": [],
+    "baseStats": {
+      "hp": 20,
+      "patk": 7,
+      "matk": 1,
+      "pdef": 3,
+      "mdef": 3,
+      "spd": 8,
+      "dex": 8,
+      "lck": 4,
+      "build": 6
+    },
+    "growthRates": {
+      "hp": 45,
+      "patk": 30,
+      "matk": 5,
+      "pdef": 20,
+      "mdef": 20,
+      "spd": 40,
+      "dex": 40,
+      "lck": 20,
+      "build": 5
+    },
+    "innateProfs": [
+      4
+    ],
+    "learnableProfs": [],
+    "forbiddenProfs": [],
+    "personalPassives": [
+      {
+        "level": 1,
+        "passiveId": 11
+      }
+    ],
+    "signatureCardIds": [],
+    "spriteKey": "sprite_unit_enemy_archer",
+    "portraitKey": "portrait_empire_archer"
+  },
+  {
+    "id": 2003,
+    "code": "empire_crossbow",
+    "name": "帝国弩兵",
+    "title": "机括射手",
+    "isUnique": false,
+    "initLevel": 1,
+    "initClassId": 104,
+    "initWeaponIds": [
+      1005
+    ],
+    "initItemIds": [],
+    "baseStats": {
+      "hp": 21,
+      "patk": 7,
+      "matk": 1,
+      "pdef": 4,
+      "mdef": 3,
+      "spd": 7,
+      "dex": 8,
+      "lck": 4,
+      "build": 7
+    },
+    "growthRates": {
+      "hp": 50,
+      "patk": 30,
+      "matk": 5,
+      "pdef": 25,
+      "mdef": 20,
+      "spd": 35,
+      "dex": 40,
+      "lck": 20,
+      "build": 5
+    },
+    "innateProfs": [
+      6
+    ],
+    "learnableProfs": [],
+    "forbiddenProfs": [],
+    "personalPassives": [
+      {
+        "level": 1,
+        "passiveId": 13
+      }
+    ],
+    "signatureCardIds": [],
+    "spriteKey": "sprite_unit_enemy_archer",
+    "portraitKey": "portrait_empire_crossbow"
+  },
+  {
+    "id": 2099,
+    "code": "empire_centurion",
+    "name": "帝国百夫长",
+    "title": "边境守将",
+    "isUnique": false,
+    "initLevel": 3,
+    "initClassId": 101,
+    "initWeaponIds": [
+      1010,
+      1001
+    ],
+    "initItemIds": [],
+    "baseStats": {
+      "hp": 32,
+      "patk": 11,
+      "matk": 2,
+      "pdef": 8,
+      "mdef": 5,
+      "spd": 9,
+      "dex": 9,
+      "lck": 6,
+      "build": 9
+    },
+    "growthRates": {
+      "hp": 70,
+      "patk": 45,
+      "matk": 10,
+      "pdef": 40,
+      "mdef": 25,
+      "spd": 40,
+      "dex": 45,
+      "lck": 25,
+      "build": 5
+    },
+    "innateProfs": [
+      1,
+      2
+    ],
+    "learnableProfs": [],
+    "forbiddenProfs": [],
+    "personalPassives": [
+      {
+        "level": 1,
+        "passiveId": 21
+      },
+      {
+        "level": 1,
+        "passiveId": 2
+      }
+    ],
+    "signatureCardIds": [],
+    "spriteKey": "sprite_unit_enemy_boss",
+    "portraitKey": "portrait_empire_centurion"
   }
 ]

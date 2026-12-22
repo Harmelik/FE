@@ -32,7 +32,7 @@
         2
       ]
     ],
-    "note": "重斩蓄力：首击伤害+6"
+    "note": "重斩蓄力Lv0：首击伤害+6"
   },
   {
     "id": 104,
@@ -62,7 +62,7 @@
     "secondaryPower": 20,
     "durationTurns": 0,
     "args": [],
-    "note": "捕兽陷阱：禁足2回合/每回合20%HP"
+    "note": "捕兽陷阱Lv0：禁足2回合/每回合20%HP"
   },
   {
     "id": 107,
@@ -72,7 +72,7 @@
     "secondaryPower": 0,
     "durationTurns": 0,
     "args": [],
-    "note": "奥术飞弹：魔攻+3无反击"
+    "note": "奥术飞弹Lv0：魔攻+3无反击"
   },
   {
     "id": 108,
@@ -82,7 +82,7 @@
     "secondaryPower": 0,
     "durationTurns": 0,
     "args": [],
-    "note": "治愈之光：回复10HP"
+    "note": "治愈之光Lv0：回复10HP"
   },
   {
     "id": 109,
@@ -92,7 +92,7 @@
     "secondaryPower": 0,
     "durationTurns": 1,
     "args": [],
-    "note": "迷雾：物理闪避+30%"
+    "note": "迷雾Lv0：物理闪避+30%（1回合）"
   },
   {
     "id": 110,
@@ -177,5 +177,453 @@
     "durationTurns": 0,
     "args": [],
     "note": "魔导铁傀儡：近战拍击"
+  },
+  {
+    "id": 301,
+    "atomKind": 4,
+    "strParam": "MovementDelta",
+    "power": 1,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "基础机动：移动+1"
+  },
+  {
+    "id": 302,
+    "atomKind": 4,
+    "strParam": "NextStrikeDamageBonus",
+    "power": 9,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [
+      [
+        "scope",
+        2
+      ]
+    ],
+    "note": "重斩蓄力Lv2：首击伤害+9"
+  },
+  {
+    "id": 303,
+    "atomKind": 4,
+    "strParam": "NextStrikeDamageBonus",
+    "power": 12,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [
+      [
+        "scope",
+        2
+      ]
+    ],
+    "note": "重斩蓄力Lv4：首击伤害+12"
+  },
+  {
+    "id": 304,
+    "atomKind": 1,
+    "strParam": "",
+    "power": 5,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "裂地重锤Lv0：物攻+5"
+  },
+  {
+    "id": 305,
+    "atomKind": 1,
+    "strParam": "",
+    "power": 8,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "裂地重锤Lv2：物攻+8"
+  },
+  {
+    "id": 306,
+    "atomKind": 1,
+    "strParam": "",
+    "power": 4,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "贯穿突刺Lv0：物攻+4"
+  },
+  {
+    "id": 307,
+    "atomKind": 1,
+    "strParam": "",
+    "power": 7,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "贯穿突刺Lv2：物攻+7"
+  },
+  {
+    "id": 308,
+    "atomKind": 3,
+    "strParam": "",
+    "power": 4,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [
+      [
+        "targetCaster",
+        1
+      ]
+    ],
+    "note": "嗜血猛击：施法者回复4HP"
+  },
+  {
+    "id": 309,
+    "atomKind": 4,
+    "strParam": "PAtkDelta",
+    "power": 3,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "破阵怒吼Lv0：物攻+3"
+  },
+  {
+    "id": 310,
+    "atomKind": 4,
+    "strParam": "PAtkDelta",
+    "power": 5,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "破阵怒吼Lv2：物攻+5"
+  },
+  {
+    "id": 311,
+    "atomKind": 4,
+    "strParam": "Shield",
+    "power": 12,
+    "secondaryPower": 0,
+    "durationTurns": 2,
+    "args": [],
+    "note": "铁壁护盾Lv4：护盾+12（2回合）"
+  },
+  {
+    "id": 312,
+    "atomKind": 6,
+    "strParam": "Wall",
+    "power": 0,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "筑墙Lv0：城墙1回合"
+  },
+  {
+    "id": 313,
+    "atomKind": 6,
+    "strParam": "Wall",
+    "power": 0,
+    "secondaryPower": 0,
+    "durationTurns": 2,
+    "args": [],
+    "note": "筑墙Lv2：城墙2回合"
+  },
+  {
+    "id": 314,
+    "atomKind": 3,
+    "strParam": "",
+    "power": 4,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "战地包扎Lv0：回复4HP"
+  },
+  {
+    "id": 315,
+    "atomKind": 3,
+    "strParam": "",
+    "power": 7,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "战地包扎Lv2：回复7HP"
+  },
+  {
+    "id": 316,
+    "atomKind": 4,
+    "strParam": "PhyDefDelta",
+    "power": 3,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "坚阵防线：物防+3"
+  },
+  {
+    "id": 317,
+    "atomKind": 4,
+    "strParam": "MagicDefDelta",
+    "power": 3,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "坚阵防线：魔防+3"
+  },
+  {
+    "id": 318,
+    "atomKind": 5,
+    "strParam": "Trap",
+    "power": 3,
+    "secondaryPower": 25,
+    "durationTurns": 0,
+    "args": [],
+    "note": "捕兽陷阱Lv2：禁足3回合/每回合25%HP"
+  },
+  {
+    "id": 319,
+    "atomKind": 4,
+    "strParam": "MovementDelta",
+    "power": 2,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "疾行号令Lv0：移动+2"
+  },
+  {
+    "id": 320,
+    "atomKind": 4,
+    "strParam": "MovementDelta",
+    "power": 3,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "疾行号令Lv2：移动+3"
+  },
+  {
+    "id": 321,
+    "atomKind": 4,
+    "strParam": "AttackSpeedBonus",
+    "power": 4,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "疾风步Lv0：攻速+4"
+  },
+  {
+    "id": 322,
+    "atomKind": 4,
+    "strParam": "AttackSpeedBonus",
+    "power": 6,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "疾风步Lv2：攻速+6"
+  },
+  {
+    "id": 323,
+    "atomKind": 4,
+    "strParam": "ApplyPoisonOnHit",
+    "power": 4,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [
+      [
+        "scope",
+        2
+      ],
+      [
+        "stackMode",
+        1
+      ]
+    ],
+    "note": "淬毒箭Lv0：下次命中上毒4"
+  },
+  {
+    "id": 324,
+    "atomKind": 4,
+    "strParam": "ApplyPoisonOnHit",
+    "power": 6,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [
+      [
+        "scope",
+        2
+      ],
+      [
+        "stackMode",
+        1
+      ]
+    ],
+    "note": "淬毒箭Lv2：下次命中上毒6"
+  },
+  {
+    "id": 325,
+    "atomKind": 3,
+    "strParam": "",
+    "power": 6,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "草药敷料：回复6HP"
+  },
+  {
+    "id": 326,
+    "atomKind": 4,
+    "strParam": "AttackSpeedBonus",
+    "power": 2,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "草药敷料：攻速+2"
+  },
+  {
+    "id": 327,
+    "atomKind": 2,
+    "strParam": "",
+    "power": 6,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "奥术飞弹Lv2：魔攻+6无反击"
+  },
+  {
+    "id": 328,
+    "atomKind": 3,
+    "strParam": "",
+    "power": 16,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "治愈之光Lv2：回复16HP"
+  },
+  {
+    "id": 329,
+    "atomKind": 3,
+    "strParam": "",
+    "power": 8,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "圣域祷言Lv1：范围回复8HP"
+  },
+  {
+    "id": 330,
+    "atomKind": 3,
+    "strParam": "",
+    "power": 12,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "圣域祷言Lv3：范围回复12HP"
+  },
+  {
+    "id": 331,
+    "atomKind": 4,
+    "strParam": "MAtkDelta",
+    "power": 4,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "魔力增幅：魔攻+4"
+  },
+  {
+    "id": 332,
+    "atomKind": 5,
+    "strParam": "Mist",
+    "power": 0,
+    "secondaryPower": 0,
+    "durationTurns": 2,
+    "args": [],
+    "note": "迷雾Lv2：物理闪避+30%（2回合）"
+  },
+  {
+    "id": 333,
+    "atomKind": 5,
+    "strParam": "EmpowermentArray",
+    "power": 0,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "强化阵Lv0：+3攻/+20闪（1回合）"
+  },
+  {
+    "id": 334,
+    "atomKind": 5,
+    "strParam": "EmpowermentArray",
+    "power": 0,
+    "secondaryPower": 0,
+    "durationTurns": 2,
+    "args": [],
+    "note": "强化阵Lv2：+3攻/+20闪（2回合）"
+  },
+  {
+    "id": 335,
+    "atomKind": 4,
+    "strParam": "AllStatsDelta",
+    "power": 2,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [],
+    "note": "战术激励：全属性+2"
+  },
+  {
+    "id": 336,
+    "atomKind": 4,
+    "strParam": "Shield",
+    "power": 5,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [
+      [
+        "targetCaster",
+        1
+      ]
+    ],
+    "note": "星辉盾击：施法者获得5点护盾"
+  },
+  {
+    "id": 337,
+    "atomKind": 2,
+    "strParam": "",
+    "power": 5,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "奥术风暴：魔攻+5"
+  },
+  {
+    "id": 338,
+    "atomKind": 1,
+    "strParam": "",
+    "power": 4,
+    "secondaryPower": 0,
+    "durationTurns": 0,
+    "args": [],
+    "note": "破甲连弩：物攻+4"
+  },
+  {
+    "id": 339,
+    "atomKind": 4,
+    "strParam": "Shield",
+    "power": 8,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [
+      [
+        "targetCaster",
+        1
+      ]
+    ],
+    "note": "钢铁壁垒：施法者获得8点护盾"
+  },
+  {
+    "id": 340,
+    "atomKind": 4,
+    "strParam": "PhyDefDelta",
+    "power": 3,
+    "secondaryPower": 0,
+    "durationTurns": 1,
+    "args": [
+      [
+        "targetCaster",
+        1
+      ]
+    ],
+    "note": "钢铁壁垒：施法者物防+3"
   }
 ]

@@ -37,7 +37,7 @@
         <var name="Axe" alias="斧" value="3"/>
         <var name="Bow" alias="弓" value="4"/>
         <var name="Tome" alias="魔导书" value="5"/>
-        <var name="Fist" alias="拳套" value="6"/>
+        <var name="Crossbow" alias="弩·机括" value="6"/>
         <var name="Melee" alias="近战" value="7"/>
         <var name="Physical" alias="物理" value="8"/>
     </enum>

@@ -90,6 +90,7 @@ namespace FE.Core
         public MovementType? EffectiveAgainstMovement { get; }
         public int EffectivenessMultiplier { get; }
         public bool TargetAllAllies { get; }
+        public bool TargetCaster { get; }
 
         private CardEffectAtom(
             CardEffectAtomKind kind,
@@ -104,7 +105,8 @@ namespace FE.Core
             string statusSourceId = "",
             MovementType? effectiveAgainstMovement = null,
             int effectivenessMultiplier = 1,
-            bool targetAllAllies = false)
+            bool targetAllAllies = false,
+            bool targetCaster = false)
         {
             Kind = kind;
             Power = power;
@@ -119,6 +121,7 @@ namespace FE.Core
             EffectiveAgainstMovement = effectiveAgainstMovement;
             EffectivenessMultiplier = Math.Max(1, effectivenessMultiplier);
             TargetAllAllies = targetAllAllies;
+            TargetCaster = targetCaster;
         }
 
         public static CardEffectAtom PhysicalDamage(
@@ -141,11 +144,15 @@ namespace FE.Core
                 effectiveAgainstMovement: effectiveAgainst,
                 effectivenessMultiplier: effectivenessMultiplier);
 
-        public static CardEffectAtom Heal(int amount, bool targetAllAllies = false) =>
+        public static CardEffectAtom Heal(
+            int amount,
+            bool targetAllAllies = false,
+            bool targetCaster = false) =>
             new CardEffectAtom(
                 CardEffectAtomKind.Heal,
                 power: amount,
-                targetAllAllies: targetAllAllies);
+                targetAllAllies: targetAllAllies,
+                targetCaster: targetCaster);
 
         public static CardEffectAtom ApplyStatus(
             UnitStatusType statusType,
@@ -154,7 +161,8 @@ namespace FE.Core
             StatusScope scope = StatusScope.FullTurn,
             StatusStackMode stackMode = StatusStackMode.Additive,
             string sourceId = "",
-            bool targetAllAllies = false) =>
+            bool targetAllAllies = false,
+            bool targetCaster = false) =>
             new CardEffectAtom(
                 CardEffectAtomKind.ApplyStatus,
                 power: value,
@@ -163,7 +171,8 @@ namespace FE.Core
                 statusScope: scope,
                 statusStackMode: stackMode,
                 statusSourceId: sourceId,
-                targetAllAllies: targetAllAllies);
+                targetAllAllies: targetAllAllies,
+                targetCaster: targetCaster);
 
         public static CardEffectAtom PlaceOverlay(
             TileOverlayType overlayType,
@@ -231,6 +240,8 @@ namespace FE.Core
         public IReadOnlyList<CardEffectAtom> Effects => effectsView;
         public CardColor? BlocksHandColor { get; }
         public CardCastMode? BlocksHandCastMode { get; }
+        public int ConfigId { get; }
+        public int UpgradeGroup { get; }
 
         public CardProfile(
             string cardId,
@@ -300,7 +311,9 @@ namespace FE.Core
             CardAreaShape areaShape,
             IList<CardEffectAtom> effects,
             CardColor? blocksHandColor,
-            CardCastMode? blocksHandCastMode)
+            CardCastMode? blocksHandCastMode,
+            int configId = 0,
+            int upgradeGroup = 0)
         {
             if (string.IsNullOrWhiteSpace(cardId))
             {
@@ -401,6 +414,8 @@ namespace FE.Core
                     : SynthesizeDefaultEffects(effectKind, power, targetTerrain, durationTurns));
             BlocksHandColor = blocksHandColor;
             BlocksHandCastMode = blocksHandCastMode;
+            ConfigId = configId;
+            UpgradeGroup = upgradeGroup;
         }
 
         public static CardProfile CreateComposable(
@@ -424,7 +439,9 @@ namespace FE.Core
             int maxRange = 0,
             int durationTurns = 1,
             CardColor? blocksHandColor = null,
-            CardCastMode? blocksHandCastMode = null)
+            CardCastMode? blocksHandCastMode = null,
+            int configId = 0,
+            int upgradeGroup = 0)
         {
             int derivedPower = 0;
             if (effects != null && effects.Count > 0)
@@ -463,7 +480,9 @@ namespace FE.Core
                 areaShape: areaShape ?? CardAreaShape.Single(),
                 effects: effects ?? Array.Empty<CardEffectAtom>(),
                 blocksHandColor: blocksHandColor,
-                blocksHandCastMode: blocksHandCastMode);
+                blocksHandCastMode: blocksHandCastMode,
+                configId: configId,
+                upgradeGroup: upgradeGroup);
         }
 
         private static IList<CardEffectAtom> SynthesizeDefaultEffects(

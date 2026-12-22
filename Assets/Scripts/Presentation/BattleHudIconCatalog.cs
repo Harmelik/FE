@@ -855,16 +855,22 @@ namespace FE.Presentation
                     }
                     return cover;
                 }
-                case WeaponCategory.Fist:
+                case WeaponCategory.Crossbow:
                 {
-                    float palm = SdfBox(new Vector2(x, y + 0.16f), new Vector2(0.60f, 0.46f)) - 0.09f;
-                    float k1 = SdfBox(new Vector2(x + 0.38f, y - 0.34f), new Vector2(0.15f, 0.24f)) - 0.06f;
-                    float k2 = SdfBox(new Vector2(x + 0.13f, y - 0.40f), new Vector2(0.15f, 0.26f)) - 0.06f;
-                    float k3 = SdfBox(new Vector2(x - 0.13f, y - 0.40f), new Vector2(0.15f, 0.26f)) - 0.06f;
-                    float k4 = SdfBox(new Vector2(x - 0.38f, y - 0.32f), new Vector2(0.15f, 0.22f)) - 0.06f;
-                    float thumb = DistanceToSegment(p, new Vector2(-0.60f, -0.04f), new Vector2(-0.18f, 0.12f)) - 0.14f;
-                    float cuff = SdfBox(new Vector2(x, y + 0.72f), new Vector2(0.44f, 0.16f));
-                    return Mathf.Min(Mathf.Min(palm, cuff), Mathf.Min(Mathf.Min(k1, k2), Mathf.Min(Mathf.Min(k3, k4), thumb)));
+                    Vector2 rp = new Vector2(x * 0.70710678f + y * 0.70710678f, -x * 0.70710678f + y * 0.70710678f);
+                    float stock = DistanceToSegment(rp, new Vector2(-0.76f, 0f), new Vector2(0.56f, 0f)) - 0.11f;
+                    float limbUp = DistanceToSegment(rp, new Vector2(0.18f, 0f), new Vector2(0.40f, 0.72f)) - 0.10f;
+                    float limbDn = DistanceToSegment(rp, new Vector2(0.18f, 0f), new Vector2(0.40f, -0.72f)) - 0.10f;
+                    float stringUp = DistanceToSegment(rp, new Vector2(-0.22f, 0f), new Vector2(0.40f, 0.68f)) - 0.055f;
+                    float stringDn = DistanceToSegment(rp, new Vector2(-0.22f, 0f), new Vector2(0.40f, -0.68f)) - 0.055f;
+                    float boltTip = DistanceToTriangle(
+                        rp,
+                        new Vector2(0.92f, 0f),
+                        new Vector2(0.48f, 0.24f),
+                        new Vector2(0.48f, -0.24f));
+                    return Mathf.Min(
+                        Mathf.Min(stock, boltTip),
+                        Mathf.Min(Mathf.Min(limbUp, limbDn), Mathf.Min(stringUp, stringDn)));
                 }
                 default:
                     return new Vector2(x, y).magnitude - 0.32f;

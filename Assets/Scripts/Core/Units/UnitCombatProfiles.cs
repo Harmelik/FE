@@ -12,7 +12,7 @@ namespace FE.Core
         Axe = 1 << 2,
         Bow = 1 << 3,
         Tome = 1 << 4,
-        Fist = 1 << 5
+        Crossbow = 1 << 5
     }
 
     public enum DamageType

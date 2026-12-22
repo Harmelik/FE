@@ -65,6 +65,7 @@ namespace FE.Core.Config
         public static ConfigTable<CommanderConfig> Commander { get; private set; } = ConfigTable<CommanderConfig>.Empty;
         public static ConfigTable<WeaponConfig> Weapon { get; private set; } = ConfigTable<WeaponConfig>.Empty;
         public static ConfigTable<ItemConfig> Item { get; private set; } = ConfigTable<ItemConfig>.Empty;
+        public static ConfigTable<StageConfig> Stage { get; private set; } = ConfigTable<StageConfig>.Empty;
 
         public static readonly string[] TableNames = new string[]
         {
@@ -78,7 +79,8 @@ namespace FE.Core.Config
             "tbcharacter",
             "tbcommander",
             "tbweapon",
-            "tbitem"
+            "tbitem",
+            "tbstage"
         };
 
         public static void LoadAll(Func<string, string> jsonProvider)
@@ -101,6 +103,7 @@ namespace FE.Core.Config
             Commander = new ConfigTable<CommanderConfig>(tables.TbCommander.DataList, tables.TbCommander.DataMap);
             Weapon = new ConfigTable<WeaponConfig>(tables.TbWeapon.DataList, tables.TbWeapon.DataMap);
             Item = new ConfigTable<ItemConfig>(tables.TbItem.DataList, tables.TbItem.DataMap);
+            Stage = new ConfigTable<StageConfig>(tables.TbStage.DataList, tables.TbStage.DataMap);
 
             IsLoaded = true;
         }
@@ -118,6 +121,7 @@ namespace FE.Core.Config
             Commander = ConfigTable<CommanderConfig>.Empty;
             Weapon = ConfigTable<WeaponConfig>.Empty;
             Item = ConfigTable<ItemConfig>.Empty;
+            Stage = ConfigTable<StageConfig>.Empty;
             IsLoaded = false;
         }
     }

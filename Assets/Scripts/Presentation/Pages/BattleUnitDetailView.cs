@@ -583,7 +583,7 @@ namespace FE.Presentation
                 0,
                 isReaver
                     ? "逆克制武器：克制对应颜色且修正翻倍（伤害±4 / 命中±40）。"
-                    : "红(剑/书) > 绿(斧/弓) > 蓝(枪/拳) > 红。");
+                    : "红(剑/书) > 绿(斧/弓) > 蓝(枪/弩) > 红。");
             if (combatStatCells[9]?.Value != null)
             {
                 combatStatCells[9].Value.color = BattleHudIconCatalog.GetTriangleDisplayColor(triColor);
@@ -1383,7 +1383,7 @@ namespace FE.Presentation
                 card,
                 new Vector2(16f, -146f),
                 new Vector2(428f, 60f),
-                "<color=#EB474D>红(剑/书)</color> ＞ <color=#3DCC70>绿(斧/弓)</color> ＞ <color=#4DA3FA>蓝(枪/拳)</color> ＞ <color=#EB474D>红</color>\n克制：伤害 +2 / 命中 +20 / 触发破防（逆武器反克且×2）",
+                "<color=#EB474D>红(剑/书)</color> ＞ <color=#3DCC70>绿(斧/弓)</color> ＞ <color=#4DA3FA>蓝(枪/弩)</color> ＞ <color=#EB474D>红</color>\n克制：伤害 +2 / 命中 +20 / 触发破防（逆武器反克且×2）",
                 14.5f,
                 new Color(0.86f, 0.89f, 0.92f, 1f));
         }

@@ -15,14 +15,14 @@ namespace FE.Tests
             var axe = new WeaponProfile("铁斧", WeaponCategory.Axe, DamageType.Physical, 7, 75, 0, 1, 1);
             var bow = new WeaponProfile("铁弓", WeaponCategory.Bow, DamageType.Physical, 6, 85, 5, 2, 2);
             var lance = new WeaponProfile("铁枪", WeaponCategory.Lance, DamageType.Physical, 6, 80, 0, 1, 1);
-            var fist = new WeaponProfile("铁拳套", WeaponCategory.Fist, DamageType.Physical, 4, 95, 5, 1, 1);
+            var crossbow = new WeaponProfile("猎手轻弩", WeaponCategory.Crossbow, DamageType.Physical, 6, 90, 5, 1, 2);
 
             AssertWeaponColor(sword, WeaponTriangleColor.Red, expectedReaver: false);
             AssertWeaponColor(tome, WeaponTriangleColor.Red, expectedReaver: false);
             AssertWeaponColor(axe, WeaponTriangleColor.Green, expectedReaver: false);
             AssertWeaponColor(bow, WeaponTriangleColor.Green, expectedReaver: false);
             AssertWeaponColor(lance, WeaponTriangleColor.Blue, expectedReaver: false);
-            AssertWeaponColor(fist, WeaponTriangleColor.Blue, expectedReaver: false);
+            AssertWeaponColor(crossbow, WeaponTriangleColor.Blue, expectedReaver: false);
 
             var reaverSword = new WeaponProfile("斩枪剑", WeaponCategory.Sword, DamageType.Physical, 5, 90, 0, 1, 1, reversesWeaponTriangle: true);
             var reaverAxe = new WeaponProfile("斩剑斧", WeaponCategory.Axe, DamageType.Physical, 7, 80, 0, 1, 1, reversesWeaponTriangle: true);

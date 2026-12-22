@@ -14,6 +14,11 @@ namespace FE.Presentation
         [SerializeField] private BattleEncounterConfig encounterConfig;
         [Header("Stage F Commander Test Preset")]
         [SerializeField] private BattleCommanderPreset commanderPreset = BattleCommanderPreset.DefaultEncounterDeck;
+        [Header("Luban Table-Driven Stage")]
+        [SerializeField] private bool useLubanStage = false;
+        [SerializeField] private int lubanStageId = 1;
+        [SerializeField] private BattleMapConfig lubanMapConfigOverride;
+        [SerializeField] private bool openPrepScreenOnStart = false;
         [SerializeField] private GridMapView gridMap;
         [SerializeField, Min(0.1f)] private float cellSize = 1f;
         [SerializeField] private GridPointerController gridPointerController;
@@ -52,58 +57,145 @@ namespace FE.Presentation
         private BattleAttackWeaponSelectView attackWeaponSelectView;
         private BattleUnitDetailView unitDetailView;
         private HD2DAtmosphereController hd2dAtmosphereController;
+        private PrepScreenController prepScreenController;
+        private PrepSessionState prepSessionState;
+        private BattleMapConfig activeLubanMapConfig;
         public BattleRewindCoordinator RewindCoordinator { get; private set; }
 
         public void Start()
         {
             BattleSetUpFactory factory = new BattleSetUpFactory();
-            battleSelectionController = new BattleSelectionController();
-            BattleContext context = factory.CreateContext(
-                encounterConfig,
-                battleRandomSeed,
-                commanderPreset);
-            BattleCommandProcessor commandProcessor =
-                new BattleCommandProcessor(context);
-            BattleObjectiveHudView objectiveHudView =
-                BindObjectiveHud(context, commandProcessor);
-            battleInputRouter =
-                GetComponent<BattleInputRouter>();
+            if (useLubanStage && openPrepScreenOnStart)
+            {
+                activeLubanMapConfig = lubanMapConfigOverride != null
+                    ? lubanMapConfigOverride
+                    : (encounterConfig != null ? encounterConfig.MapConfig : null);
+                StartPrepScreen(activeLubanMapConfig);
+                return;
+            }
+
+            BattleContext context;
+            if (useLubanStage)
+            {
+                BattleMapConfig mapCfg = lubanMapConfigOverride != null
+                    ? lubanMapConfigOverride
+                    : (encounterConfig != null ? encounterConfig.MapConfig : null);
+                context = factory.CreateContextFromLubanStage(
+                    lubanStageId,
+                    mapCfg,
+                    battleRandomSeed);
+            }
+            else
+            {
+                context = factory.CreateContext(
+                    encounterConfig,
+                    battleRandomSeed,
+                    commanderPreset);
+            }
+
+            StartLiveBattle(context, reuseExistingMapAndCamera: false);
+        }
+
+        private void StartPrepScreen(BattleMapConfig mapConfig)
+        {
+            if (mapConfig == null)
+            {
+                Debug.LogError("BattleBootstrap: Luban Prep Screen requires a valid BattleMapConfig.");
+                return;
+            }
+
+            BattleConfigLoader.EnsureLoaded();
+            FE.Core.Config.StageConfig stage = FE.Core.Config.Config.Stage.Get(lubanStageId);
+            if (stage == null)
+            {
+                Debug.LogError($"BattleBootstrap: Missing Luban StageConfig ID={lubanStageId}.");
+                return;
+            }
+
+            prepSessionState = new PrepSessionState(stage);
+            BattleContext previewContext = prepSessionState.BuildPreviewBattleContext(
+                mapConfig.CreateMap(),
+                battleRandomSeed);
+
+            EnsureCoreSceneControllers(previewContext, out GridGeometry gg);
+            EnsureUnitInfoView();
+            EnsureTerrainInfoView();
+            EnsureUnitDetailView();
+            unitInfoView?.Hide();
+            terrainInfoView?.Hide();
+
+            if (prepScreenController == null)
+            {
+                prepScreenController = GetComponent<PrepScreenController>();
+                if (prepScreenController == null)
+                {
+                    prepScreenController = gameObject.AddComponent<PrepScreenController>();
+                }
+            }
+
+            Dictionary<string, Sprite> cardIcons = BuildCardIconLookup();
+            prepScreenController.Init(
+                prepSessionState,
+                previewContext,
+                gridMap,
+                gridCursorController,
+                battleInputRouter,
+                battleCameraController,
+                unitInfoView,
+                terrainInfoView,
+                unitDetailView,
+                code => cardIcons.TryGetValue(code, out Sprite icon) ? icon : null,
+                () =>
+                {
+                    BattleContext nextPreview = prepSessionState.BuildPreviewBattleContext(
+                        mapConfig.CreateMap(),
+                        battleRandomSeed);
+                    battleUnitsViewController.Init(nextPreview, gg, gridMap, unitHudOverlay);
+                    return nextPreview;
+                },
+                OnPrepStartBattleConfirmed);
+        }
+
+        private void OnPrepStartBattleConfirmed()
+        {
+            if (prepSessionState == null || activeLubanMapConfig == null)
+            {
+                return;
+            }
+
+            BattleContext finalContext = prepSessionState.BuildFinalBattleContext(
+                activeLubanMapConfig.CreateMap(),
+                battleRandomSeed);
+            prepScreenController?.ExitPrep();
+            StartLiveBattle(finalContext, reuseExistingMapAndCamera: true);
+        }
+
+        private void EnsureCoreSceneControllers(BattleContext context, out GridGeometry gg)
+        {
+            battleInputRouter = GetComponent<BattleInputRouter>();
             if (battleInputRouter == null)
             {
-                battleInputRouter =
-                    gameObject.AddComponent<BattleInputRouter>();
+                battleInputRouter = gameObject.AddComponent<BattleInputRouter>();
             }
 
-            gridCursorController =
-                GetComponent<GridCursorController>();
+            gridCursorController = GetComponent<GridCursorController>();
             if (gridCursorController == null)
             {
-                gridCursorController =
-                    gameObject.AddComponent<GridCursorController>();
+                gridCursorController = gameObject.AddComponent<GridCursorController>();
             }
 
-            GridGeometry gg = new GridGeometry(gridMap.transform.position, cellSize);
+            gg = new GridGeometry(gridMap.transform.position, cellSize);
             gridMap.CreateTiles(context.Map, gg);
-            gridCursorController.Init(
-                context.Map,
-                gridMap,
-                battleInputRouter);
-            gridPointerController.Init(
-                gg,
-                context.Map,
-                gridCursorController,
-                battleInputRouter);
+            gridCursorController.Init(context.Map, gridMap, battleInputRouter);
+            gridPointerController.Init(gg, context.Map, gridCursorController, battleInputRouter);
+
             if (battleCameraController == null)
             {
                 Camera mainCamera = Camera.main;
-                battleCameraController =
-                    mainCamera.GetComponent<
-                        BattleCameraController>();
+                battleCameraController = mainCamera.GetComponent<BattleCameraController>();
                 if (battleCameraController == null)
                 {
-                    battleCameraController =
-                        mainCamera.gameObject.AddComponent<
-                            BattleCameraController>();
+                    battleCameraController = mainCamera.gameObject.AddComponent<BattleCameraController>();
                 }
             }
 
@@ -119,17 +211,35 @@ namespace FE.Presentation
             battlePathView.Init(gg, gridMap);
             EnsureUnitHudOverlay();
             unitHudOverlay?.Init(Camera.main);
-            battleUnitsViewController.Init(
-                context,
-                gg,
-                gridMap,
-                unitHudOverlay);
-            terrainOcclusionController =
-                GetComponent<BattleTerrainOcclusionController>();
+            battleUnitsViewController.Init(context, gg, gridMap, unitHudOverlay);
+            InitializeGridCursor(context);
+        }
+
+        private void StartLiveBattle(BattleContext context, bool reuseExistingMapAndCamera)
+        {
+            battleSelectionController = new BattleSelectionController();
+            BattleCommandProcessor commandProcessor = new BattleCommandProcessor(context);
+            BattleObjectiveHudView objectiveHudView = BindObjectiveHud(context, commandProcessor);
+
+            GridGeometry gg;
+            if (reuseExistingMapAndCamera)
+            {
+                gg = new GridGeometry(gridMap.transform.position, cellSize);
+                gridCursorController.SetNavigationEnabled(true);
+                battleInputRouter.SetWorldInputEnabled(true);
+                battleCameraController.SetInputEnabled(true);
+                battleUnitsViewController.Init(context, gg, gridMap, unitHudOverlay);
+                InitializeGridCursor(context);
+            }
+            else
+            {
+                EnsureCoreSceneControllers(context, out gg);
+            }
+
+            terrainOcclusionController = GetComponent<BattleTerrainOcclusionController>();
             if (terrainOcclusionController == null)
             {
-                terrainOcclusionController =
-                    gameObject.AddComponent<BattleTerrainOcclusionController>();
+                terrainOcclusionController = gameObject.AddComponent<BattleTerrainOcclusionController>();
             }
 
             terrainOcclusionController.Init(
@@ -137,7 +247,6 @@ namespace FE.Presentation
                 context,
                 gridMap,
                 gridCursorController);
-            InitializeGridCursor(context);
             threatArrowPresenter = threatArrowPrefab != null
                 ? new ThreatArrowPresenter(
                     threatArrowPrefab,
@@ -667,7 +776,27 @@ namespace FE.Presentation
                 }
             }
 
+            // Alias Luban variant card codes to existing encounter card art sprites when available.
+            TryAliasIcon(icons, "iron_shield_0", "iron_shield");
+            TryAliasIcon(icons, "iron_shield_2", "iron_shield");
+            TryAliasIcon(icons, "iron_shield_4", "iron_shield");
+            TryAliasIcon(icons, "power_strike", "power_strike_buff");
+            TryAliasIcon(icons, "power_strike_2", "power_strike_buff");
+            TryAliasIcon(icons, "power_strike_4", "power_strike_buff");
+            TryAliasIcon(icons, "empowerment_array_2", "empowerment_array");
+            TryAliasIcon(icons, "swift_order_2", "swift_order");
+            TryAliasIcon(icons, "arcane_bolt_2", "arcane_bolt");
+            TryAliasIcon(icons, "mist_veil_2", "mist_veil");
+
             return icons;
+        }
+
+        private static void TryAliasIcon(Dictionary<string, Sprite> icons, string targetCode, string sourceCode)
+        {
+            if (!icons.ContainsKey(targetCode) && icons.TryGetValue(sourceCode, out Sprite sprite))
+            {
+                icons[targetCode] = sprite;
+            }
         }
 
         private void OnDestroy()

@@ -141,13 +141,15 @@ namespace FE.Core
 
                     case CardEffectAtomKind.Heal:
                     {
-                        List<BattleUnit> targets = ResolveTargetUnits(
-                            context,
-                            profile,
-                            atom,
-                            explicitTargetUnit,
-                            affectedGrids,
-                            Faction.Player);
+                        List<BattleUnit> targets = atom.TargetCaster && caster != null
+                            ? new List<BattleUnit> { caster }
+                            : ResolveTargetUnits(
+                                context,
+                                profile,
+                                atom,
+                                explicitTargetUnit,
+                                affectedGrids,
+                                Faction.Player);
 
                         for (int i = 0; i < targets.Count; i++)
                         {
@@ -172,14 +174,16 @@ namespace FE.Core
                                     ? Faction.Enemy
                                     : Faction.Enemy);
 
-                        List<BattleUnit> targets = ResolveTargetUnits(
-                            context,
-                            profile,
-                            atom,
-                            explicitTargetUnit,
-                            affectedGrids,
-                            defaultFaction,
-                            caster);
+                        List<BattleUnit> targets = atom.TargetCaster && caster != null
+                            ? new List<BattleUnit> { caster }
+                            : ResolveTargetUnits(
+                                context,
+                                profile,
+                                atom,
+                                explicitTargetUnit,
+                                affectedGrids,
+                                defaultFaction,
+                                caster);
 
                         for (int i = 0; i < targets.Count; i++)
                         {
