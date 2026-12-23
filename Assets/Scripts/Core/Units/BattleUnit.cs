@@ -88,13 +88,23 @@ namespace FE.Core
         }
 
         /// <summary>
-        /// v1 follow-up factor equals the unit's Speed plus active attack-speed bonuses.
+        /// Attack Speed = Speed - max(0, Weapon.Weight - Stats.Build) + AllStatsDelta + AttackSpeedBonus.
         /// </summary>
-        public int AttackSpeed => Math.Max(
-            0,
-            BaseStats.Speed +
-            GetStatusSum(UnitStatusType.AllStatsDelta) +
-            GetStatusSum(UnitStatusType.AttackSpeedBonus));
+        public int AttackSpeed => GetAttackSpeed();
+
+        public int GetAttackSpeed(WeaponProfile weaponOverride = null)
+        {
+            WeaponProfile weapon = weaponOverride ?? EquippedWeapon;
+            int weightPenalty = weapon != null
+                ? Math.Max(0, weapon.Weight - BaseStats.Build)
+                : 0;
+            return Math.Max(
+                0,
+                BaseStats.Speed -
+                weightPenalty +
+                GetStatusSum(UnitStatusType.AllStatsDelta) +
+                GetStatusSum(UnitStatusType.AttackSpeedBonus));
+        }
 
         public int GetPanelHit(WeaponProfile weaponOverride = null)
         {
@@ -126,7 +136,7 @@ namespace FE.Core
 
             int statAvoid = incomingDamageType == DamageType.Magical
                 ? (BaseStats.Speed + BaseStats.Luck) / 2 + allStats
-                : AttackSpeed;
+                : GetAttackSpeed(weapon);
             return Math.Max(0, statAvoid + weapon.Avoid + terrainAvoid);
         }
 
@@ -594,6 +604,18 @@ namespace FE.Core
             for (int i = statuses.Count - 1; i >= 0; i--)
             {
                 if (statuses[i].Scope == StatusScope.NextStrike)
+                {
+                    statuses.RemoveAt(i);
+                }
+            }
+        }
+
+        internal void ConsumeNextStrikeDamageBonus()
+        {
+            for (int i = statuses.Count - 1; i >= 0; i--)
+            {
+                if (statuses[i].Type == UnitStatusType.NextStrikeDamageBonus &&
+                    statuses[i].Scope == StatusScope.NextStrike)
                 {
                     statuses.RemoveAt(i);
                 }

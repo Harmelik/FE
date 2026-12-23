@@ -72,6 +72,7 @@ namespace FE.Core
         public int Speed { get; }
         public int Dexterity { get; }
         public int Luck { get; }
+        public int Build { get; }
         public bool UsesAttributeCombatFormulas { get; }
 
         public UnitStats(
@@ -144,7 +145,8 @@ namespace FE.Core
             int speed,
             int dexterity,
             int luck,
-            bool usesAttributeCombatFormulas)
+            bool usesAttributeCombatFormulas,
+            int build = 0)
         {
             if (maxHP <= 0)
             {
@@ -166,6 +168,7 @@ namespace FE.Core
             ThrowIfNegative(speed, nameof(speed));
             ThrowIfNegative(dexterity, nameof(dexterity));
             ThrowIfNegative(luck, nameof(luck));
+            ThrowIfNegative(build, nameof(build));
 
             if (maxAttackRange < minAttackRange)
             {
@@ -188,6 +191,7 @@ namespace FE.Core
             Speed = speed;
             Dexterity = dexterity;
             Luck = luck;
+            Build = build;
             UsesAttributeCombatFormulas = usesAttributeCombatFormulas;
         }
 
@@ -202,7 +206,8 @@ namespace FE.Core
             int luck,
             int movement = 0,
             int minAttackRange = 0,
-            int maxAttackRange = 0)
+            int maxAttackRange = 0,
+            int build = 0)
         {
             return new UnitStats(
                 maxHP,
@@ -218,7 +223,8 @@ namespace FE.Core
                 speed: speed,
                 dexterity: dexterity,
                 luck: luck,
-                usesAttributeCombatFormulas: true);
+                usesAttributeCombatFormulas: true,
+                build: build);
         }
 
         public bool CanAttackAtDistance(int distance)

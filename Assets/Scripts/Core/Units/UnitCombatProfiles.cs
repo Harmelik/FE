@@ -114,6 +114,7 @@ namespace FE.Core
         public int MaxRange { get; }
         public int Avoid { get; }
         public bool ReversesWeaponTriangle { get; }
+        public int Weight { get; }
 
         public WeaponProfile(
             string displayName,
@@ -125,7 +126,8 @@ namespace FE.Core
             int minRange,
             int maxRange,
             int avoid = 0,
-            bool reversesWeaponTriangle = false)
+            bool reversesWeaponTriangle = false,
+            int weight = 0)
         {
             if (string.IsNullOrWhiteSpace(displayName))
             {
@@ -167,6 +169,14 @@ namespace FE.Core
                     "Weapon range must be positive and ordered.");
             }
 
+            if (weight < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(weight),
+                    weight,
+                    "Weapon weight cannot be negative.");
+            }
+
             DisplayName = displayName;
             Category = category;
             DamageType = damageType;
@@ -177,6 +187,7 @@ namespace FE.Core
             MaxRange = maxRange;
             Avoid = avoid;
             ReversesWeaponTriangle = reversesWeaponTriangle;
+            Weight = weight;
         }
 
         public bool CanAttackAtDistance(int distance)

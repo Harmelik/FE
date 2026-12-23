@@ -129,11 +129,12 @@
 
 ### 3.5 双轨成长与战棋局内规则边界（v1.0 已拍板）
 - **双轨成长体系**：
-  - **角色升级加点**：采用**固定成长率 + 最低升级跳点保底**（各属性按成长率累计小数满 100% 必 +1；若单次升级总成长点低于保底阈值如 2 点，则按剩余累计值/成长率最高项补足至保底，保底值配入 `Const` 表；后续可扩展随机成长难度开关）。
-  - **职业与转职（方案 C：条件融合制）**：职业门槛统一配表为「等级 + 武器资质 + 转职证」，每位角色按人设标明「天生资质 / 可习得资质 / 禁修（或高成本）」；职业特技习得后可装入可装备特技槽（跨职业特技上限配入 `Const` 表，默认 2 个）。**HD-2D 美术护栏**：转职保留角色个人默认像素造型，只切换武器图标/独立武器挂点层、职业徽章（及必要时的坐骑）。
+  - **角色升级加点**：采用**《火焰纹章：Engage》原版固定成长率**（入队初始累加器 `acc = 个人成长率`，每级 `acc += 个人成长率 + 职业成长补正`，满 `100` 进 `1` 取余，允许极低概率 0 跳点并在后续等级自然补回，无白送保底；`GlobalConst.minLevelUpStatGains = 2` 预留给未来随机成长难度开关）。
+  - **攻速减重公式**：`AS = max(0, Speed - max(0, Weapon.Weight - Stats.Build))`。
+  - **职业与转职（方案 C：条件融合制 + 对称底板差值）**：转职属性按 `新属性 = 旧属性 - 旧职业底板 + 新职业底板` 对称计算；门槛为「等级 + 二元武器资质 + 转职证」，不适配武器自动退回运输队；职业特技拆分「在职特性」与「精通可带走特技」（跨职业槽默认 2 个）。**HD-2D 美术护栏**：转职保留角色个人默认像素造型，只切换武器图标/独立武器挂点层、职业徽章（及必要时的坐骑）。
   - **战役卡牌 XP（空洞骑士护符槽式预算制）**：全队共享一个随关卡推进与次要目标不断提升的「构筑 XP 上限（XP Budget Cap）」，而非不可逆消耗的升卡货币；权限内的低级/高级卡版本同时可用（同 `upgradeGroup` 限选 1 张），只要整副自选牌组满足 `Σ xpLevel ≤ 当前战役 XP 上限` 即可每关自由拆装调配，彻底消除“升错卡焦虑”。
 - **阵亡与回溯规则**：
-  - **创伤制（《诡镇奇谈》风味）**：我方指挥官阵亡 = 本关失败（需回溯或重开）；普通队员 HP 归 0 = 本关撤退并获得「创伤/重伤」标记（如轻微减益或给下关牌库塞入临时创伤弱点，可通过营地休整/道具治愈；不永久删角、不破坏剧情线）。
+  - **创伤制（方案 B · 《诡镇奇谈》风味）**：我方指挥官阵亡 = 本关失败；普通队员 HP 归 0 = 本关撤退并标记创伤。创伤队员**仍可强行上场**，但开战挂永久 `AllStatsDelta = -2`，且难度开启时每名带伤出战队员往指挥官牌库塞 1 张无额外负面、1 费 `ClearSelf` 的卡手弱点 **`9003 战地创伤`**；通过 `安神药膏` 或坐 1 关板凳轮休即可痊愈。
   - **Rewind 回溯**：**每关限次数**，具体次数随游戏难度在配置表中设定。
 - **战棋规则与动作边界**：
   - **武器耐久**：**武器无限耐久**；仅消耗品药水与战地设施/召唤物（如 3 发大炮）计算使用次数。
@@ -232,6 +233,8 @@
 - **[2026-12-22]** 敲定 **B1 战前整备 MVP UI 方案**（活 HD-2D 地图作底 + 左侧贴边墨青羽化主菜单 + 仿《炉石传说》构筑页与卡面下方圆点等级切换器，角色专属卡占自选槽位，地图地形采用混合制）；完成 **A1 + A3 全量落地**：扩充 Luban `Card.xlsx` 至 54 张可执行卡（含五色 `Lv0/Lv2/Lv4` 升级族）、新增 `Stage.xlsx`（第 1 章·边境初战，混合引用 `Chapter01Map`）、补全 `Class/Character/Commander/Weapon` 样板数据（保留 `Skill.xlsx` 29 条被动）；在 `FE.Core` 新增纯 C# 9.0 `LubanDeckbuilderService`、`CommanderDeckPresetStore` 与 `LubanBattleFactory`（支持 `targetCaster` 自我增益、`upgradeGroup` 原地升降级替换、XP 预算上限校验与失效卡清理），并接入 `BattleSetUpFactory` 与 `BattleBootstrap`（`useLubanStage` 开关，零破坏兼容旧 SO 资产）。离线通过 `VerifyCore`、`VerifyLuban`（12 张表全校验）与 `FE.Core` 零 Unity 引用检查；新增 Unity EditMode 测试 `LubanDeckbuilderAndFactoryTests.cs`。
 - **[2026-12-22]** 完成 **B1 战前整备（Prep Screen）MVP 全量落地**：在 `FE.Core` 新增纯 C# `PrepSessionState`；在 `FE.Presentation/Prep/` 新增《万缕千丝》墨青古金风 4 模式整备 UI（`MainMenu` 主菜单 / `RosterAndSwap` 编队换主帅与活地图蓝金格互换 / `Deckbuilder` 仿《炉石传说》4×2 高密度图鉴 + 卡面底部 `◀ ○ ● ○ ▶` 圆点切等级并原地替换升级 + 底部费用/XP 过滤 + 顶部护符槽式 XP 预算条 + 右栏紧凑牌组 / `InspectMap` 复用局内面板巡视战场）；在 `BattleBootstrap` 增加 `openPrepScreenOnStart` 开关无缝衔接整备→第 1 回合开战，并新增 `PrepScreenUiTests.cs`。
 - **[2026-12-22]** 完成 **B1 构筑页《炉石传说》方案 A 交互升级与稳定性修复**：全面排查并将构筑引擎/工厂/整备 UI 共 7 个文件里的 `ConfigTable.Get()` 改为安全的 `TryGet()`（修复非指挥官角色 `KeyNotFoundException` 崩溃）；组牌页改为直接操作范式（左栏左键/拖拽入组、右栏单击/横向拖出退 1 张并移除 `[-][+]` 按钮、悬停滚轮或点圆点切等级、空白处拖拽/滚轮/左右大箭头翻页、右键居中放大检视窗并支持多等级横向对比、左栏不足一页改左上角对齐、右栏 `ScrollRect` 冒泡与行高收紧修复）。
+- **[2026-12-22]** 完成 **选项 1（A2 双轨成长/方案 C 转职/创伤制 + B1 二期「角色整备」UI）落地**：① 接入 `UnitStats.Build` / `WeaponProfile.Weight` 攻速减重公式；② `Card.xlsx` 新增 `9003 战地创伤`（1 费 `ClearSelf` 纯卡手弱点）、`Item.xlsx` 新增 `103 斧术教材` 与 `104 魔导教材`；③ `FE.Core/Progression/` 新增纯 C# `CharacterProgressionState`、`CampaignRosterState` 与 `ConvoyInventory`（纯正《Engage》固定成长累加器、`new=old-oldBase+newBase` 对称转职、二元资质教材学习与禁修校验、精通特技解锁与跨职业槽、创伤方案 B 与药膏/板凳双途径治愈）；④ 新增 `PrepUnitPrepPanelView`（含测试运输队与 `[+1级][+50精通][切换创伤]` 调试条）并接入 `PrepScreenController`；离线通过 `VerifyCore`、`VerifyLuban` 与零 Unity 引用检查，新增 `ProgressionAndUnitPrepTests.cs`。
+- **[2026-12-23]** 按 **《Engage》扁平独立全屏页（方案 1）** 完成整备 UI 拆分重构：将单屏堆叠的整备页拆为 3 个独立全屏专屏——`PrepInventoryPanelView`（装备 & 运输队 + 动态创伤治疗横幅 + 分类筛选 + 实时主手攻速预览）、`PrepSkillsPanelView`（固定特技 + 2 跨职业精通槽 + 精通进度条 + 已解锁池）、`PrepReclassPanelView`（进阶/基础分组职业表 + `全部教材` 浮层 + Engage 10 维前后对比表 + 就地一键解锁教材 + 自动退库警告），并抽取 `PrepUnitPanelCommon`（统一顶栏 `◀ Q / E ▶` 切人与右上角折叠 `⚙ 调试` 抽屉）；`PrepScreenController` 主菜单平铺 6 入口并共享上次选中角色 ID；更新 `ProgressionAndUnitPrepTests.cs` 覆盖全部 3 个独立专屏（旧 `PrepUnitPrepPanelView.cs` 暂保留待用户确认后清理）。
 
 ### 手机端新灵感收件箱（Idea Inbox）
 > *在手机上想到新点子时直接往这里追加：*

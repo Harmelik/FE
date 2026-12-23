@@ -206,8 +206,8 @@ namespace FE.Core
                     attacker.GetCritAvoid() + attackerMods.CritAvoidDelta)
                 : 0;
 
-            int speedDiff = (attacker.AttackSpeed + attackerMods.AttackSpeedDelta) -
-                            (defender.AttackSpeed + defenderMods.AttackSpeedDelta);
+            int speedDiff = (attacker.GetAttackSpeed(attackerWeapon) + attackerMods.AttackSpeedDelta) -
+                            (defender.GetAttackSpeed(defenderWeapon) + defenderMods.AttackSpeedDelta);
             int attackerAttackCount = !attackerMods.PreventAllFollowUp && speedDiff >= FollowUpSpeedThreshold ? 2 : 1;
             int defenderPotentialAttackCount = defenderCanCounterIfNotBroken
                 ? (!defenderMods.PreventAllFollowUp && -speedDiff >= FollowUpSpeedThreshold ? 2 : 1)

@@ -122,7 +122,7 @@ namespace FE.Tests
             WeaponConfig prf = Config.Weapon.Get(1099);
             Assert.AreEqual(6, prf.Weight);
             Assert.Contains(1001, prf.ExclusiveCharacterIds);
-            Assert.AreEqual(4, Config.Item.Count);
+            Assert.GreaterOrEqual(Config.Item.Count, 6);
 
             Assert.GreaterOrEqual(Config.Stage.Count, 1);
             StageConfig stage1 = Config.Stage.Get(1);

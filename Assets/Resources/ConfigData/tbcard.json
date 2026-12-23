@@ -1550,5 +1550,34 @@
       ]
     ],
     "desc": "弱点：在手牌时封锁紫色单位技，花2费打出解除。"
+  },
+  {
+    "id": 9003,
+    "code": "battle_trauma",
+    "name": "战地创伤",
+    "upgradeGroup": 9003,
+    "color": 0,
+    "castMode": 1,
+    "role": 5,
+    "xpLevel": 0,
+    "energyCost": 1,
+    "maxCopiesOverride": 0,
+    "minRange": 0,
+    "maxRange": 0,
+    "targetKind": 5,
+    "areaShape": 1,
+    "weaponReq": 0,
+    "tags": [
+      "Debuff",
+      "Trauma"
+    ],
+    "effectIds": [
+      113
+    ],
+    "exhaustOnPlay": false,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "创伤弱点：无额外效果，仅占一张抽牌；花费1点能量打出即可移入弃牌堆。"
   }
 ]

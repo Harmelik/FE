@@ -147,7 +147,7 @@ namespace FE.Presentation
 
             if (playerCrit != null)
             {
-                playerCrit.text = $"{playerForecast.CritChance}%";
+                playerCrit.text = FormatCritText(playerForecast);
             }
 
             if (enemyLeftHP != null)
@@ -178,7 +178,7 @@ namespace FE.Presentation
             if (enemyCrit != null)
             {
                 enemyCrit.text = enemyForecast.CanAttack
-                    ? $"{enemyForecast.CritChance}%"
+                    ? FormatCritText(enemyForecast)
                     : "--";
             }
         }
@@ -198,9 +198,33 @@ namespace FE.Presentation
 
         private static string FormatDamageText(CombatSideForecast side)
         {
+            if (side.FirstStrikeDamage != side.Damage)
+            {
+                if (side.CanFollowUp)
+                {
+                    return side.AttackCount == 2
+                        ? $"<color=#6BF29B>{side.FirstStrikeDamage}</color><color=#FFD966>+{side.Damage}</color>"
+                        : $"<color=#6BF29B>{side.FirstStrikeDamage}</color><color=#FFD966>+{side.Damage}×{side.AttackCount - 1}</color>";
+                }
+
+                return $"<color=#6BF29B>{side.FirstStrikeDamage}</color>";
+            }
+
             return side.CanFollowUp
                 ? $"{side.Damage} <color=#FFD966>×{side.AttackCount}</color>"
-                : side.Damage.ToString();
+                : side.FirstStrikeDamage.ToString();
+        }
+
+        private static string FormatCritText(CombatSideForecast side)
+        {
+            if (side.FirstStrikeCritChance != side.CritChance)
+            {
+                return side.CanFollowUp
+                    ? $"<color=#6BF29B>{side.FirstStrikeCritChance}%</color>/{side.CritChance}%"
+                    : $"<color=#6BF29B>{side.FirstStrikeCritChance}%</color>";
+            }
+
+            return $"{side.FirstStrikeCritChance}%";
         }
 
         private void ResolveOptionalFields()

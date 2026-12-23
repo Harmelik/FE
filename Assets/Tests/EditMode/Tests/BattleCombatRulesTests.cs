@@ -304,6 +304,213 @@ namespace FE.Tests
             Assert.That(rect.anchoredPosition.x, Is.LessThan(0f));
         }
 
+        [Test]
+        public void BattleForecastView_DisplaysFirstStrikeDamageAndCritBonus_ForSingleAndFollowUp()
+        {
+            var root = new GameObject("ForecastFirstStrikeTest", typeof(RectTransform), typeof(CanvasGroup));
+            var ourPanel = new GameObject("OurBattleInfo", typeof(RectTransform));
+            ourPanel.transform.SetParent(root.transform, false);
+            var targetPanel = new GameObject("TargetBattleInfo", typeof(RectTransform));
+            targetPanel.transform.SetParent(root.transform, false);
+
+            TMP_Text pName = CreateTmpText(ourPanel.transform, "UnitName");
+            TMP_Text pHp = CreateTmpText(ourPanel.transform, "LeftHP");
+            TMP_Text pAtk = CreateTmpText(ourPanel.transform, "AtkText");
+            CreateTmpText(ourPanel.transform, "Hit");
+            TMP_Text pHit = CreateTmpText(ourPanel.transform, "HitText");
+            Slider pSlider = new GameObject("HPSlider", typeof(RectTransform), typeof(Slider)).GetComponent<Slider>();
+            pSlider.transform.SetParent(ourPanel.transform, false);
+
+            TMP_Text eName = CreateTmpText(targetPanel.transform, "UnitName");
+            TMP_Text eHp = CreateTmpText(targetPanel.transform, "LeftHP");
+            TMP_Text eAtk = CreateTmpText(targetPanel.transform, "AtkText");
+            CreateTmpText(targetPanel.transform, "Hit");
+            TMP_Text eHit = CreateTmpText(targetPanel.transform, "HitText");
+            Slider eSlider = new GameObject("HPSlider", typeof(RectTransform), typeof(Slider)).GetComponent<Slider>();
+            eSlider.transform.SetParent(targetPanel.transform, false);
+
+            BattleForecastView view = root.AddComponent<BattleForecastView>();
+            var so = new SerializedObject(view);
+            so.FindProperty("playerUnitName").objectReferenceValue = pName;
+            so.FindProperty("playerLeftHP").objectReferenceValue = pHp;
+            so.FindProperty("playerAtk").objectReferenceValue = pAtk;
+            so.FindProperty("playerHit").objectReferenceValue = pHit;
+            so.FindProperty("playerHPSlider").objectReferenceValue = pSlider;
+            so.FindProperty("enemyUnitName").objectReferenceValue = eName;
+            so.FindProperty("enemyLeftHP").objectReferenceValue = eHp;
+            so.FindProperty("enemyAtk").objectReferenceValue = eAtk;
+            so.FindProperty("enemyHit").objectReferenceValue = eHit;
+            so.FindProperty("enemyHPSlider").objectReferenceValue = eSlider;
+            so.FindProperty("canvasGroup").objectReferenceValue = root.GetComponent<CanvasGroup>();
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            var hero = new BattleUnit(
+                new UnitId(1),
+                Faction.Player,
+                "主角",
+                UnitStats.Create(28, 12, 5, 0, 4, speed: 12, dexterity: 10, luck: 6, movement: 4, minAttackRange: 1, maxAttackRange: 1),
+                new GridCoord(0, 0));
+            var enemy = new BattleUnit(
+                new UnitId(2),
+                Faction.Enemy,
+                "盗贼",
+                UnitStats.Create(24, 8, 3, 0, 2, speed: 8, dexterity: 8, luck: 4, movement: 4, minAttackRange: 1, maxAttackRange: 1),
+                new GridCoord(1, 0));
+
+            var singleForecast = new CombatForecastResult(
+                hero.Id,
+                enemy.Id,
+                1,
+                new CombatSideForecast(hero.Id, 28, 28, 9, 95, 22, true, critChance: 15, attackCount: 1, firstStrikeDamage: 15, firstStrikeCritChance: 35),
+                new CombatSideForecast(enemy.Id, 24, 24, 6, 70, 9, true, critChance: 4, attackCount: 1));
+            view.Show(singleForecast, hero, enemy);
+
+            TMP_Text pCrit = ourPanel.transform.Find("CritText")?.GetComponent<TMP_Text>();
+            Assert.That(pAtk.text, Is.EqualTo("<color=#6BF29B>15</color>"));
+            Assert.That(pCrit.text, Is.EqualTo("<color=#6BF29B>35%</color>"));
+
+            var followUpForecast = new CombatForecastResult(
+                hero.Id,
+                enemy.Id,
+                1,
+                new CombatSideForecast(hero.Id, 28, 28, 9, 95, 22, true, critChance: 15, attackCount: 2, firstStrikeDamage: 15, firstStrikeCritChance: 35),
+                new CombatSideForecast(enemy.Id, 24, 24, 6, 70, 0, true, critChance: 4, attackCount: 1));
+            view.Show(followUpForecast, hero, enemy);
+
+            Assert.That(pAtk.text, Is.EqualTo("<color=#6BF29B>15</color><color=#FFD966>+9</color>"));
+            Assert.That(pCrit.text, Is.EqualTo("<color=#6BF29B>35%</color>/15%"));
+
+            Object.DestroyImmediate(root);
+        }
+
+        [Test]
+        public void UnitSkillCard_AppliesStatDeltas_AndAppliesThenConsumesNextStrikeDamageBonus()
+        {
+            var map = new BattleMap(5, 5);
+            var units = new BattleUnitController();
+            var cls = new UnitClassProfile("Warrior", WeaponCategory.Sword, 5);
+            var sword = new WeaponProfile("Sword", WeaponCategory.Sword, DamageType.Physical, 4, 100, 0, 1, 1);
+
+            var hero = new BattleUnit(
+                new UnitId(1),
+                Faction.Player,
+                "剑士",
+                1,
+                cls,
+                sword,
+                UnitStats.Create(28, patk: 10, phyDef: 5, matk: 0, magicDef: 3, speed: 10, dexterity: 10, luck: 5, movement: 5),
+                new GridCoord(1, 1));
+            var enemy = new BattleUnit(
+                new UnitId(2),
+                Faction.Enemy,
+                "敌人",
+                1,
+                cls,
+                sword,
+                UnitStats.Create(40, patk: 6, phyDef: 6, matk: 0, magicDef: 3, speed: 6, dexterity: 6, luck: 5, movement: 4),
+                new GridCoord(2, 1));
+            units.AddUnit(hero, map);
+            units.AddUnit(enemy, map);
+
+            var skillCard = CardProfile.CreateComposable(
+                "heavy_smash",
+                "重锤",
+                "物攻+5",
+                energyCost: 1,
+                CardCastMode.UnitSkill,
+                CardTargetKind.EnemyUnit,
+                CardColor.Red,
+                new[] { CardEffectAtom.PhysicalDamage(5) },
+                minRange: 1,
+                maxRange: 1);
+
+            var context = new BattleContext(
+                map,
+                units,
+                new SeededBattleRandom(7),
+                new BattleTurnController(units),
+                energy: new BattleEnergyState(BattleEnergyRules.Default),
+                cards: new BattleCardController(BattleCardRules.Default, new[] { skillCard, skillCard, skillCard, skillCard }));
+            var processor = new BattleCommandProcessor(context);
+
+            hero.AddStatus(new UnitStatusInstance(UnitStatusType.PAtkDelta, 3, 1, StatusScope.FullTurn));
+            hero.AddStatus(new UnitStatusInstance(UnitStatusType.AllStatsDelta, -2, 0, StatusScope.Permanent));
+            hero.AddStatus(new UnitStatusInstance(UnitStatusType.NextStrikeDamageBonus, 6, 1, StatusScope.NextStrike));
+            hero.AddStatus(new UnitStatusInstance(UnitStatusType.NextStrikeCritBonus, 20, 1, StatusScope.NextStrike));
+            enemy.AddStatus(new UnitStatusInstance(UnitStatusType.PhyDefDelta, 2, 1, StatusScope.FullTurn));
+
+            // Expected: rawAtk = 10 + 3 - 2 + 5 = 16; def = 6 + 2 = 8; base = 8; +6 NextStrike = 14
+            Assert.That(CardTargetQuery.TryCalculateSkillCombatForecast(
+                context,
+                skillCard,
+                hero,
+                enemy.CurGrid,
+                hero.CurGrid,
+                out CombatForecastResult forecast,
+                out _,
+                out _), Is.True);
+            Assert.That(forecast.AttackerForecast.Damage, Is.EqualTo(8));
+            Assert.That(forecast.AttackerForecast.FirstStrikeDamage, Is.EqualTo(14));
+            Assert.That(forecast.DefenderForecast.ProjectedHp, Is.EqualTo(26));
+
+            BattleCommandResult play = processor.Execute(
+                new PlayCardCommand(context.Cards.Hand[0].InstanceId, CardPlayTarget.ForUnit(enemy.Id, hero.Id, hero.CurGrid)));
+            Assert.That(play.IsSuccess, Is.True);
+            Assert.That(enemy.CurHP, Is.EqualTo(26));
+            Assert.That(hero.GetNextStrikeDamageBonus(), Is.EqualTo(0));
+            Assert.That(hero.GetNextStrikeCritBonus(), Is.EqualTo(20));
+
+            Assert.That(processor.TryRewindToBefore(0), Is.True);
+            Assert.That(enemy.CurHP, Is.EqualTo(40));
+            Assert.That(hero.GetNextStrikeDamageBonus(), Is.EqualTo(6));
+        }
+
+        [Test]
+        public void CombatForecastQuery_WeaponOverride_RecalculatesFollowUpWithWeaponWeight()
+        {
+            var map = new BattleMap(5, 5);
+            var units = new BattleUnitController();
+            var cls = new UnitClassProfile("Knight", WeaponCategory.Sword | WeaponCategory.Axe, 5);
+            var lightSword = new WeaponProfile("轻剑", WeaponCategory.Sword, DamageType.Physical, 4, 100, 0, 1, 1, weight: 4);
+            var heavyAxe = new WeaponProfile("重斧", WeaponCategory.Axe, DamageType.Physical, 9, 90, 0, 1, 1, weight: 12);
+
+            var hero = new BattleUnit(
+                new UnitId(1),
+                Faction.Player,
+                "骑士",
+                1,
+                cls,
+                lightSword,
+                UnitStats.Create(30, patk: 10, phyDef: 6, matk: 0, magicDef: 4, speed: 12, dexterity: 10, luck: 5, build: 6),
+                new GridCoord(1, 1),
+                initialInventory: new[]
+                {
+                    InventoryItemEntry.FromWeapon(lightSword),
+                    InventoryItemEntry.FromWeapon(heavyAxe)
+                });
+            var enemy = new BattleUnit(
+                new UnitId(2),
+                Faction.Enemy,
+                "步兵",
+                1,
+                cls,
+                lightSword,
+                UnitStats.Create(30, patk: 6, phyDef: 5, matk: 0, magicDef: 3, speed: 8, dexterity: 8, luck: 5, build: 6),
+                new GridCoord(2, 1));
+            units.AddUnit(hero, map);
+            units.AddUnit(enemy, map);
+
+            var context = new BattleContext(map, units, new SeededBattleRandom(3), new BattleTurnController(units));
+
+            // Light sword: AS 12 vs 8 -> follow-up x2
+            Assert.That(CombatForecastQuery.TryCalculate(context, hero, enemy, hero.CurGrid, out CombatForecastResult lightForecast, lightSword), Is.True);
+            Assert.That(lightForecast.AttackerForecast.AttackCount, Is.EqualTo(2));
+
+            // Heavy axe override: AS 12 - (12 - 6) = 6 vs 8 -> no follow-up
+            Assert.That(CombatForecastQuery.TryCalculate(context, hero, enemy, hero.CurGrid, out CombatForecastResult heavyForecast, heavyAxe), Is.True);
+            Assert.That(heavyForecast.AttackerForecast.AttackCount, Is.EqualTo(1));
+        }
+
         private static TMP_Text CreateTmpText(Transform parent, string name)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));

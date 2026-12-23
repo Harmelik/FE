@@ -24,6 +24,7 @@ namespace FE.Core
         public int CampaignXpCap { get; }
         public int MaxDeployLimit { get; }
         public int CommanderId { get; private set; }
+        public CampaignRosterState RosterState { get; }
         public IReadOnlyList<int> RosterCharacterIds => rosterView;
         public IReadOnlyList<GridCoord> SpawnGrids => spawnGridsView;
         public IReadOnlyDictionary<int, GridCoord> DeployedPositions => deployedPositionsView;
@@ -36,10 +37,12 @@ namespace FE.Core
         public PrepSessionState(
             StageConfig stage,
             CommanderDeckPresetStore presetStore = null,
-            int? campaignXpCapOverride = null)
+            int? campaignXpCapOverride = null,
+            CampaignRosterState rosterState = null)
         {
             Stage = stage ?? throw new ArgumentNullException(nameof(stage));
             PresetStore = presetStore ?? new CommanderDeckPresetStore();
+            RosterState = rosterState ?? new CampaignRosterState();
             CampaignXpCap = campaignXpCapOverride ?? stage.CampaignXpCap;
 
             rosterView = new ReadOnlyCollection<int>(rosterCharacterIds);
@@ -55,6 +58,7 @@ namespace FE.Core
                     if (charId > 0 && !rosterCharacterIds.Contains(charId))
                     {
                         rosterCharacterIds.Add(charId);
+                        RosterState.GetOrCreateCharacter(charId);
                     }
                 }
             }
@@ -380,11 +384,29 @@ namespace FE.Core
 
         public void Revalidate()
         {
+            List<int> deployedIds = GetDeployedCharacterIdList();
+            List<int> traumaWeaknesses = RosterState.BuildTraumaWeaknessCards(deployedIds, Stage.DifficultyId);
             CurrentValidation = LubanDeckbuilderService.ValidateDeck(
                 CommanderId,
-                GetDeployedCharacterIdList(),
+                deployedIds,
                 currentCustomCardIds,
-                CampaignXpCap);
+                CampaignXpCap,
+                traumaWeaknesses);
+        }
+
+        public int GetDeployedTraumaCount()
+        {
+            int count = 0;
+            foreach (int charId in deployedPositions.Keys)
+            {
+                CharacterProgressionState st = RosterState.GetOrCreateCharacter(charId);
+                if (st != null && st.HasTrauma)
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
         public bool CanStartBattle(out string blockingReason)
@@ -435,10 +457,10 @@ namespace FE.Core
                 int charId = rosterCharacterIds[i];
                 if (deployedPositions.TryGetValue(charId, out GridCoord grid))
                 {
-                    list.Add(new LubanUnitDeployment(
-                        charId,
-                        grid,
-                        isCommander: charId == CommanderId));
+                    CharacterProgressionState st = RosterState.GetOrCreateCharacter(charId);
+                    list.Add(st != null
+                        ? st.ToDeployment(grid, isCommander: charId == CommanderId)
+                        : new LubanUnitDeployment(charId, grid, isCommander: charId == CommanderId));
                 }
             }
 
@@ -512,6 +534,8 @@ namespace FE.Core
 
         public BattleContext BuildFinalBattleContext(BattleMap map, int randomSeed)
         {
+            List<int> deployedIds = GetDeployedCharacterIdList();
+            List<int> traumaWeaknesses = RosterState.BuildTraumaWeaknessCards(deployedIds, Stage.DifficultyId);
             return LubanBattleFactory.CreateBattleContextFromStage(
                 Stage,
                 map,
@@ -519,7 +543,8 @@ namespace FE.Core
                 CommanderId,
                 BuildLaunchDeployments(),
                 currentCustomCardIds,
-                CampaignXpCap);
+                CampaignXpCap,
+                traumaWeaknesses);
         }
 
         private void LoadOrCreateDeckForCommander(int commanderId)

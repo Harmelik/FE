@@ -42,6 +42,34 @@
     "desc": "为非禁修角色解锁弓武器资质。"
   },
   {
+    "id": 103,
+    "code": "axe_manual",
+    "name": "斧术教材",
+    "itemType": 3,
+    "usableInBattle": false,
+    "maxUses": 1,
+    "effectKind": "GrantProficiency",
+    "power": 0,
+    "strParam": "Axe",
+    "price": 1200,
+    "iconKey": "icon_item_axe_manual",
+    "desc": "为非禁修角色解锁斧武器资质。"
+  },
+  {
+    "id": 104,
+    "code": "tome_manual",
+    "name": "魔导教材",
+    "itemType": 3,
+    "usableInBattle": false,
+    "maxUses": 1,
+    "effectKind": "GrantProficiency",
+    "power": 0,
+    "strParam": "Tome",
+    "price": 1200,
+    "iconKey": "icon_item_tome_manual",
+    "desc": "为非禁修角色解锁魔导书武器资质。"
+  },
+  {
     "id": 201,
     "code": "trauma_salve",
     "name": "安神药膏",

@@ -15,6 +15,8 @@ namespace FE.Core
         public IReadOnlyList<int> WeaponIdsOverride { get; }
         public IReadOnlyList<int> ItemIdsOverride { get; }
         public IReadOnlyList<int> EquippedPassiveIds { get; }
+        public UnitStats? StatsOverride { get; }
+        public bool HasTrauma { get; }
 
         public LubanUnitDeployment(
             int characterId,
@@ -25,7 +27,9 @@ namespace FE.Core
             bool isCommander = false,
             IReadOnlyList<int> weaponIdsOverride = null,
             IReadOnlyList<int> itemIdsOverride = null,
-            IReadOnlyList<int> equippedPassiveIds = null)
+            IReadOnlyList<int> equippedPassiveIds = null,
+            UnitStats? statsOverride = null,
+            bool hasTrauma = false)
         {
             CharacterId = characterId;
             Grid = grid;
@@ -36,6 +40,8 @@ namespace FE.Core
             WeaponIdsOverride = weaponIdsOverride;
             ItemIdsOverride = itemIdsOverride;
             EquippedPassiveIds = equippedPassiveIds;
+            StatsOverride = statsOverride;
+            HasTrauma = hasTrauma;
         }
     }
 
@@ -397,7 +403,8 @@ namespace FE.Core
                 cfg.MinRange,
                 cfg.MaxRange,
                 cfg.Avoid,
-                cfg.ReversesTriangle);
+                cfg.ReversesTriangle,
+                cfg.Weight);
         }
 
         public static ConsumableProfile CreateConsumableProfile(ItemConfig cfg)
@@ -537,15 +544,18 @@ namespace FE.Core
             }
 
             StatBlock9 s = ch.BaseStats;
-            UnitStats stats = UnitStats.Create(
-                maxHP: Math.Max(1, s.Hp),
-                patk: Math.Max(0, s.Patk),
-                phyDef: Math.Max(0, s.Pdef),
-                matk: Math.Max(0, s.Matk),
-                magicDef: Math.Max(0, s.Mdef),
-                speed: Math.Max(0, s.Spd),
-                dexterity: Math.Max(0, s.Dex),
-                luck: Math.Max(0, s.Lck));
+            UnitStats stats = deployment.StatsOverride.HasValue
+                ? deployment.StatsOverride.Value
+                : UnitStats.Create(
+                    maxHP: Math.Max(1, s.Hp),
+                    patk: Math.Max(0, s.Patk),
+                    phyDef: Math.Max(0, s.Pdef),
+                    matk: Math.Max(0, s.Matk),
+                    magicDef: Math.Max(0, s.Mdef),
+                    speed: Math.Max(0, s.Spd),
+                    dexterity: Math.Max(0, s.Dex),
+                    luck: Math.Max(0, s.Lck),
+                    build: Math.Max(0, s.Build));
 
             var personalPassives = new List<int>();
             if (ch.PersonalPassives != null)
@@ -560,7 +570,7 @@ namespace FE.Core
                 }
             }
 
-            return new BattleUnit(
+            var unit = new BattleUnit(
                 id,
                 faction,
                 ch.Name,
@@ -574,6 +584,19 @@ namespace FE.Core
                 deployment.IsCommander,
                 personalPassives,
                 deployment.EquippedPassiveIds);
+
+            if (deployment.HasTrauma)
+            {
+                unit.AddStatus(new UnitStatusInstance(
+                    UnitStatusType.AllStatsDelta,
+                    -2,
+                    remainingTurns: 0,
+                    scope: StatusScope.Permanent,
+                    stackMode: StatusStackMode.Additive,
+                    sourceId: "trauma"));
+            }
+
+            return unit;
         }
 
         public static CommanderProfile CreateCommanderProfile(
@@ -719,7 +742,8 @@ namespace FE.Core
             int commanderId,
             IReadOnlyList<LubanUnitDeployment> playerDeployments,
             IReadOnlyList<int> customCardIds,
-            int? campaignXpCapOverride = null)
+            int? campaignXpCapOverride = null,
+            IReadOnlyList<int> extraWeaknessCardIds = null)
         {
             if (stage == null)
             {
@@ -747,7 +771,8 @@ namespace FE.Core
                 commanderId,
                 deployedIds,
                 customCardIds,
-                xpCap);
+                xpCap,
+                extraWeaknessCardIds);
             if (!validation.IsValid)
             {
                 string summary = validation.Issues.Count > 0 ? validation.Issues[0].Message : "Deck validation failed.";
@@ -770,7 +795,9 @@ namespace FE.Core
                     isCommander: isCmd,
                     dep.WeaponIdsOverride,
                     dep.ItemIdsOverride,
-                    dep.EquippedPassiveIds);
+                    dep.EquippedPassiveIds,
+                    dep.StatsOverride,
+                    dep.HasTrauma);
 
                 BattleUnit unit = CreateBattleUnit(new UnitId(nextUnitId++), Faction.Player, normalizedDep);
                 if (controller.AddUnit(unit, map) == null)

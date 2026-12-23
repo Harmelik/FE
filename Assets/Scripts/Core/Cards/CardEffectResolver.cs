@@ -36,6 +36,7 @@ namespace FE.Core
             int shieldAbsorbed = 0;
             bool targetDefeated = false;
             int energyGained = 0;
+            bool dealtUnitSkillDamage = false;
 
             var unitHits = new List<CardUnitHitResult>();
             List<GridCoord> affectedGrids = ResolveAffectedGrids(
@@ -133,6 +134,7 @@ namespace FE.Core
 
                         if (targets.Count > 0)
                         {
+                            dealtUnitSkillDamage = true;
                             context.Cards.NotifyMoraleEarned();
                         }
 
@@ -217,6 +219,11 @@ namespace FE.Core
                         throw new InvalidOperationException(
                             $"Unsupported card effect atom kind {atom.Kind}.");
                 }
+            }
+
+            if (dealtUnitSkillDamage && caster != null)
+            {
+                caster.ConsumeNextStrikeDamageBonus();
             }
 
             if (profile.CastMode == CardCastMode.UnitSkill && caster != null)

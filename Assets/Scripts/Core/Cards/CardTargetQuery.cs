@@ -564,8 +564,11 @@ namespace FE.Core
                 : 0;
             TerrainProfile targetTerrain = context.Map.GetTerrain(target.CurGrid);
 
-            int baseStat = isMagical ? caster.BaseStats.MAtk : caster.BaseStats.PAtk;
-            int rawAttack = baseStat + terrainAttackBonus + atom.Power;
+            int allStats = caster.GetStatusSum(UnitStatusType.AllStatsDelta);
+            int baseStat = isMagical
+                ? caster.BaseStats.MAtk + caster.GetStatusSum(UnitStatusType.MAtkDelta)
+                : caster.BaseStats.PAtk + caster.GetStatusSum(UnitStatusType.PAtkDelta);
+            int rawAttack = Math.Max(0, baseStat + allStats + terrainAttackBonus + atom.Power);
 
             if (atom.EffectiveAgainstMovement.HasValue &&
                 target.MovementType == atom.EffectiveAgainstMovement.Value &&
@@ -574,9 +577,9 @@ namespace FE.Core
                 rawAttack *= atom.EffectivenessMultiplier;
             }
 
-            int baseDef = isMagical ? target.BaseStats.MagicDef : target.BaseStats.PhyDef;
-            int defense = baseDef + targetTerrain.GetDefenseBonus(damageType);
-            return Math.Max(0, rawAttack - defense);
+            int defense = target.GetEffectiveDefense(damageType, targetTerrain);
+            int baseDamage = Math.Max(0, rawAttack - defense);
+            return Math.Max(0, baseDamage + caster.GetNextStrikeDamageBonus());
         }
 
         public static bool DoesCasterMeetWeaponRequirement(
@@ -1168,6 +1171,10 @@ namespace FE.Core
                             primaryDamageAtom.Kind == CardEffectAtomKind.DealPhysicalDamage
                 ? PreviewSkillDamage(context, primaryDamageAtom, caster, primaryTarget, castOrigin)
                 : PreviewMagicSkillDamage(context, card, caster, primaryTarget, castOrigin);
+            int nextStrikeBonus = caster.GetNextStrikeDamageBonus();
+            int baseSkillDamage = nextStrikeBonus > 0
+                ? Math.Max(0, rawDamage - nextStrikeBonus)
+                : rawDamage;
             int defenderHpDamage = Math.Max(0, rawDamage - primaryTarget.Shield);
             int defenderProjectedHp = Math.Max(0, primaryTarget.CurHP - defenderHpDamage);
             int distance = ManhattanDistance(castOrigin, primaryTarget.CurGrid);
@@ -1176,10 +1183,11 @@ namespace FE.Core
                 caster.Id,
                 caster.CurHP,
                 caster.BaseStats.MaxHP,
-                rawDamage,
+                baseSkillDamage,
                 100,
                 caster.CurHP,
-                true);
+                true,
+                firstStrikeDamage: rawDamage);
             var defenderForecast = new CombatSideForecast(
                 primaryTarget.Id,
                 primaryTarget.CurHP,

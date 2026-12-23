@@ -15,12 +15,15 @@ namespace FE.Presentation
         MainMenu,
         RosterAndSwap,
         Deckbuilder,
+        Inventory,
+        Skills,
+        Reclass,
         InspectMap
     }
 
     /// <summary>
-    /// Coordinates the 4 Prep Screen modes (MainMenu, RosterAndSwap, Deckbuilder, InspectMap)
-    /// directly over the live HD-2D battlefield before transitioning into Turn 1 Player Phase.
+    /// Coordinates the flat Engage-style Prep Screen modes (MainMenu, RosterAndSwap, Deckbuilder,
+    /// Inventory, Skills, Reclass, InspectMap) directly over the live HD-2D battlefield.
     /// </summary>
     public sealed class PrepScreenController : MonoBehaviour
     {
@@ -51,6 +54,10 @@ namespace FE.Presentation
         private TMP_Text rosterSummaryText;
         private TMP_Text deckSummaryText;
         private TMP_Text deckAlertBadge;
+        private TMP_Text inventorySummaryText;
+        private TMP_Text inventoryAlertBadge;
+        private TMP_Text skillsSummaryText;
+        private TMP_Text reclassSummaryText;
         private Button startBattleButton;
         private TMP_Text startBattleAlertText;
         private TMP_Text mainToastText;
@@ -58,8 +65,12 @@ namespace FE.Presentation
         private GameObject inspectBannerRoot;
         private PrepRosterPanelView rosterPanel;
         private PrepDeckbuilderPanelView deckbuilderPanel;
+        private PrepInventoryPanelView inventoryPanel;
+        private PrepSkillsPanelView skillsPanel;
+        private PrepReclassPanelView reclassPanel;
 
         private PrepMode currentMode = PrepMode.Hidden;
+        private int lastSelectedCharacterId;
         private GridCoord? selectedSwapSource;
         private bool isDangerZoneVisible;
         private bool isSubscribed;
@@ -82,6 +93,7 @@ namespace FE.Presentation
             Action onStartBattle)
         {
             session = prepSession;
+            lastSelectedCharacterId = prepSession != null ? prepSession.CommanderId : 0;
             previewContext = initialPreviewContext;
             gridMapView = mapView;
             gridCursorController = cursorController;
@@ -155,16 +167,23 @@ namespace FE.Presentation
             div1.rectTransform.anchoredPosition = new Vector2(0f, -74f);
             div1.rectTransform.sizeDelta = new Vector2(-40f, 1.5f);
 
-            // Button 1: Roster & Swap
-            Button rosterBtn = CreateMenuEntryButton(menuPanel.transform, "RosterBtn", "◆ 出战编队 & 换位", -102f, out rosterSummaryText, out _);
+            // Flat Engage-style 6-entry prep menu
+            Button rosterBtn = CreateMenuEntryButton(menuPanel.transform, "RosterBtn", "◆ 出战编队 & 换位", -94f, out rosterSummaryText, out _, height: 68f);
             rosterBtn.onClick.AddListener(() => SetMode(PrepMode.RosterAndSwap));
 
-            // Button 2: Deckbuilder
-            Button deckBtn = CreateMenuEntryButton(menuPanel.transform, "DeckBtn", "◆ 牌组构筑 & XP", -214f, out deckSummaryText, out deckAlertBadge);
+            Button deckBtn = CreateMenuEntryButton(menuPanel.transform, "DeckBtn", "◆ 牌组构筑 & XP", -172f, out deckSummaryText, out deckAlertBadge, height: 68f);
             deckBtn.onClick.AddListener(() => SetMode(PrepMode.Deckbuilder));
 
-            // Button 3: Inspect Map
-            Button inspectBtn = CreateMenuEntryButton(menuPanel.transform, "InspectBtn", "◆ 巡视战场", -326f, out TMP_Text inspectSub, out _);
+            Button invBtn = CreateMenuEntryButton(menuPanel.transform, "InventoryBtn", "◆ 装备 & 运输队", -250f, out inventorySummaryText, out inventoryAlertBadge, height: 68f);
+            invBtn.onClick.AddListener(() => SetMode(PrepMode.Inventory));
+
+            Button skillsBtn = CreateMenuEntryButton(menuPanel.transform, "SkillsBtn", "◆ 特技配置", -328f, out skillsSummaryText, out _, height: 68f);
+            skillsBtn.onClick.AddListener(() => SetMode(PrepMode.Skills));
+
+            Button reclassBtn = CreateMenuEntryButton(menuPanel.transform, "ReclassBtn", "◆ 转职 & 资质", -406f, out reclassSummaryText, out _, height: 68f);
+            reclassBtn.onClick.AddListener(() => SetMode(PrepMode.Reclass));
+
+            Button inspectBtn = CreateMenuEntryButton(menuPanel.transform, "InspectBtn", "◆ 巡视战场", -484f, out TMP_Text inspectSub, out _, height: 68f);
             inspectSub.text = "查看地形 / 敌军射程 / 单位详情";
             inspectBtn.onClick.AddListener(() => SetMode(PrepMode.InspectMap));
 
@@ -223,6 +242,24 @@ namespace FE.Presentation
             deckbuilderPanel = deckGo.gameObject.AddComponent<PrepDeckbuilderPanelView>();
             deckbuilderPanel.EnsureBuilt();
             deckbuilderPanel.Close();
+
+            // Standalone Engage-style Inventory panel
+            RectTransform invGo = PrepUiTheme.CreateRect("InventoryPanel", root);
+            inventoryPanel = invGo.gameObject.AddComponent<PrepInventoryPanelView>();
+            inventoryPanel.EnsureBuilt();
+            inventoryPanel.Close();
+
+            // Standalone Engage-style Skills panel
+            RectTransform skillsGo = PrepUiTheme.CreateRect("SkillsPanel", root);
+            skillsPanel = skillsGo.gameObject.AddComponent<PrepSkillsPanelView>();
+            skillsPanel.EnsureBuilt();
+            skillsPanel.Close();
+
+            // Standalone Engage-style Reclass panel
+            RectTransform reclassGo = PrepUiTheme.CreateRect("ReclassPanel", root);
+            reclassPanel = reclassGo.gameObject.AddComponent<PrepReclassPanelView>();
+            reclassPanel.EnsureBuilt();
+            reclassPanel.Close();
         }
 
         private static Button CreateMenuEntryButton(
@@ -231,7 +268,8 @@ namespace FE.Presentation
             string title,
             float topOffsetY,
             out TMP_Text subText,
-            out TMP_Text alertBadge)
+            out TMP_Text alertBadge,
+            float height = 92f)
         {
             Button btn = PrepUiTheme.CreateButton(name, parent, null, 20f, PrepUiTheme.InkBgRow, PrepUiTheme.TextPrimary, PrepUiTheme.GoldDim);
             var rect = (RectTransform)btn.transform;
@@ -239,26 +277,26 @@ namespace FE.Presentation
             rect.anchorMax = new Vector2(1f, 1f);
             rect.pivot = new Vector2(0.5f, 1f);
             rect.anchoredPosition = new Vector2(0f, topOffsetY);
-            rect.sizeDelta = new Vector2(-40f, 92f);
+            rect.sizeDelta = new Vector2(-40f, height);
 
-            TMP_Text titleTmp = PrepUiTheme.CreateText("Title", btn.transform, title, 21f, PrepUiTheme.TextPrimary, TextAlignmentOptions.Left, FontStyles.Bold);
+            TMP_Text titleTmp = PrepUiTheme.CreateText("Title", btn.transform, title, height < 76f ? 19f : 21f, PrepUiTheme.TextPrimary, TextAlignmentOptions.Left, FontStyles.Bold);
             titleTmp.rectTransform.anchorMin = new Vector2(0f, 0.5f);
             titleTmp.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-            titleTmp.rectTransform.offsetMin = new Vector2(18f, 4f);
-            titleTmp.rectTransform.offsetMax = new Vector2(-48f, 32f);
+            titleTmp.rectTransform.offsetMin = new Vector2(16f, 2f);
+            titleTmp.rectTransform.offsetMax = new Vector2(-46f, height < 76f ? 26f : 32f);
 
-            subText = PrepUiTheme.CreateText("Sub", btn.transform, "", 14f, PrepUiTheme.TextSecondary, TextAlignmentOptions.Left);
+            subText = PrepUiTheme.CreateText("Sub", btn.transform, "", height < 76f ? 13f : 14f, PrepUiTheme.TextSecondary, TextAlignmentOptions.Left);
             subText.rectTransform.anchorMin = new Vector2(0f, 0.5f);
             subText.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-            subText.rectTransform.offsetMin = new Vector2(22f, -30f);
-            subText.rectTransform.offsetMax = new Vector2(-18f, 2f);
+            subText.rectTransform.offsetMin = new Vector2(20f, height < 76f ? -24f : -30f);
+            subText.rectTransform.offsetMax = new Vector2(-16f, 2f);
 
-            alertBadge = PrepUiTheme.CreateText("Alert", btn.transform, "[!]", 18f, PrepUiTheme.ErrorRed, TextAlignmentOptions.Right, FontStyles.Bold);
+            alertBadge = PrepUiTheme.CreateText("Alert", btn.transform, "[!]", 17f, PrepUiTheme.ErrorRed, TextAlignmentOptions.Right, FontStyles.Bold);
             alertBadge.rectTransform.anchorMin = new Vector2(1f, 1f);
             alertBadge.rectTransform.anchorMax = new Vector2(1f, 1f);
             alertBadge.rectTransform.pivot = new Vector2(1f, 1f);
-            alertBadge.rectTransform.anchoredPosition = new Vector2(-14f, -14f);
-            alertBadge.rectTransform.sizeDelta = new Vector2(36f, 26f);
+            alertBadge.rectTransform.anchoredPosition = new Vector2(-12f, height < 76f ? -10f : -14f);
+            alertBadge.rectTransform.sizeDelta = new Vector2(36f, 24f);
             alertBadge.gameObject.SetActive(false);
 
             return btn;
@@ -281,6 +319,9 @@ namespace FE.Presentation
                 inspectBannerRoot.SetActive(false);
                 rosterPanel.Close();
                 deckbuilderPanel.Close();
+                inventoryPanel.Close();
+                skillsPanel.Close();
+                reclassPanel.Close();
                 gridMapView?.ClearCardHighlights();
                 gridMapView?.ClearDangerZone();
                 HideHoverPanels();
@@ -310,10 +351,41 @@ namespace FE.Presentation
                 deckbuilderPanel.Close();
             }
 
+            if (mode == PrepMode.Inventory)
+            {
+                inventoryPanel.Open(session, lastSelectedCharacterId, id => lastSelectedCharacterId = id, OnRosterChanged, () => SetMode(PrepMode.MainMenu));
+                HideHoverPanels();
+            }
+            else
+            {
+                inventoryPanel.Close();
+            }
+
+            if (mode == PrepMode.Skills)
+            {
+                skillsPanel.Open(session, lastSelectedCharacterId, id => lastSelectedCharacterId = id, OnRosterChanged, () => SetMode(PrepMode.MainMenu));
+                HideHoverPanels();
+            }
+            else
+            {
+                skillsPanel.Close();
+            }
+
+            if (mode == PrepMode.Reclass)
+            {
+                reclassPanel.Open(session, lastSelectedCharacterId, id => lastSelectedCharacterId = id, OnRosterChanged, () => SetMode(PrepMode.MainMenu));
+                HideHoverPanels();
+            }
+            else
+            {
+                reclassPanel.Close();
+            }
+
+            bool isFullScreenOverlay = mode == PrepMode.Deckbuilder || mode == PrepMode.Inventory || mode == PrepMode.Skills || mode == PrepMode.Reclass;
             bool allowMapInput = mode == PrepMode.RosterAndSwap || mode == PrepMode.InspectMap;
             inputRouter?.SetWorldInputEnabled(allowMapInput);
             gridCursorController?.SetNavigationEnabled(allowMapInput);
-            cameraController?.SetInputEnabled(mode != PrepMode.Deckbuilder);
+            cameraController?.SetInputEnabled(!isFullScreenOverlay);
 
             if (mode == PrepMode.MainMenu)
             {
@@ -329,7 +401,7 @@ namespace FE.Presentation
                 gridMapView?.ClearCardHighlights();
                 RefreshHoverPanels(gridCursorController?.CurrentGrid);
             }
-            else if (mode == PrepMode.Deckbuilder)
+            else if (isFullScreenOverlay)
             {
                 gridMapView?.ClearCardHighlights();
             }
@@ -377,6 +449,39 @@ namespace FE.Presentation
             deckSummaryText.color = val.IsValid ? PrepUiTheme.SuccessGreen : PrepUiTheme.ErrorRed;
             deckAlertBadge.gameObject.SetActive(!val.IsValid);
             startBattleAlertText.gameObject.SetActive(!val.IsValid);
+
+            int traumaCount = session.GetDeployedTraumaCount();
+            inventorySummaryText.text = traumaCount > 0
+                ? $"{traumaCount}人创伤中 · 可用安神药膏治愈"
+                : "背包 / 运输队 / 武器面板 / 补给";
+            inventorySummaryText.color = traumaCount > 0 ? PrepUiTheme.ErrorRed : PrepUiTheme.TextSecondary;
+            inventoryAlertBadge.gameObject.SetActive(traumaCount > 0);
+
+            int totalUnlockedMastery = 0;
+            int reclassReadyCount = 0;
+            for (int i = 0; i < session.RosterCharacterIds.Count; i++)
+            {
+                CharacterProgressionState st = session.RosterState.GetOrCreateCharacter(session.RosterCharacterIds[i]);
+                totalUnlockedMastery += st.UnlockedMasteryPassiveIds.Count;
+                for (int c = 0; c < Config.Class.List.Count; c++)
+                {
+                    ClassConfig cls = Config.Class.List[c];
+                    if (cls.Tier >= 2 && st.EvaluateReclass(cls.Id, session.RosterState.Convoy).CanReclass)
+                    {
+                        reclassReadyCount++;
+                        break;
+                    }
+                }
+            }
+
+            int maxSlots = Config.IsLoaded && Config.GlobalConst != null ? Config.GlobalConst.MaxCrossClassPassives : BattleUnit.DefaultMaxEquippedPassives;
+            skillsSummaryText.text = $"跨职业 {maxSlots} 槽 · 已掌握 {totalUnlockedMastery} 项精通特技";
+
+            int sealQty = session.RosterState.Convoy.GetItemCount(101);
+            reclassSummaryText.text = reclassReadyCount > 0
+                ? $"{reclassReadyCount} 人可进阶 · 大师证 ×{sealQty}"
+                : $"转职对比 / 资质教材 · 大师证 ×{sealQty}";
+            reclassSummaryText.color = reclassReadyCount > 0 ? PrepUiTheme.SuccessGreen : PrepUiTheme.TextSecondary;
 
             if (val.IsValid)
             {
@@ -605,8 +710,16 @@ namespace FE.Presentation
                 return;
             }
 
+            if (currentMode == PrepMode.Reclass && reclassPanel != null && reclassPanel.TryCloseManualsPopover())
+            {
+                return;
+            }
+
             if (currentMode == PrepMode.RosterAndSwap ||
                 currentMode == PrepMode.Deckbuilder ||
+                currentMode == PrepMode.Inventory ||
+                currentMode == PrepMode.Skills ||
+                currentMode == PrepMode.Reclass ||
                 currentMode == PrepMode.InspectMap)
             {
                 SetMode(PrepMode.MainMenu);

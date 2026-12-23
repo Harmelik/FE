@@ -1,0 +1,627 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using FE.Core.Config;
+
+namespace FE.Core
+{
+    /// <summary>
+    /// Live campaign progression state for a single playable character:
+    /// - Engage-exact Fixed Growth accumulators (seeded from personal growth rates)
+    /// - Scheme C binary weapon proficiencies & symmetrical reclassing
+    /// - Class mastery progress & cross-class equippable mastery passives
+    /// - 5-slot backpack (weapons + battle consumables)
+    /// - Trauma state (Scheme B)
+    /// </summary>
+    public sealed class CharacterProgressionState
+    {
+        private readonly HashSet<WeaponCategoryCfg> unlockedProficiencies = new HashSet<WeaponCategoryCfg>();
+        private readonly Dictionary<int, int> classMasteryExp = new Dictionary<int, int>();
+        private readonly HashSet<int> masteredClassIds = new HashSet<int>();
+        private readonly List<int> unlockedMasteryPassiveIds = new List<int>();
+        private readonly List<int> weaponIds = new List<int>();
+        private readonly List<int> consumableItemIds = new List<int>();
+        private readonly List<int> equippedCrossClassPassiveIds = new List<int>();
+
+        public int CharacterId { get; }
+        public int Level { get; private set; }
+        public int CurrentClassId { get; private set; }
+        public StatBlock9Runtime CurrentStats { get; private set; }
+        public StatBlock9Runtime GrowthAccumulators { get; private set; }
+        public bool HasTrauma { get; private set; }
+
+        public IReadOnlyCollection<WeaponCategoryCfg> UnlockedProficiencies => unlockedProficiencies;
+        public IReadOnlyList<int> UnlockedMasteryPassiveIds => new ReadOnlyCollection<int>(unlockedMasteryPassiveIds);
+        public IReadOnlyList<int> WeaponIds => new ReadOnlyCollection<int>(weaponIds);
+        public IReadOnlyList<int> ConsumableItemIds => new ReadOnlyCollection<int>(consumableItemIds);
+        public IReadOnlyList<int> EquippedCrossClassPassiveIds => new ReadOnlyCollection<int>(equippedCrossClassPassiveIds);
+        public int TotalInventoryCount => weaponIds.Count + consumableItemIds.Count;
+
+        public CharacterProgressionState(CharacterConfig cfg)
+        {
+            if (cfg == null)
+            {
+                throw new ArgumentNullException(nameof(cfg));
+            }
+
+            CharacterId = cfg.Id;
+            Level = Math.Max(1, cfg.InitLevel);
+            CurrentClassId = cfg.InitClassId;
+            CurrentStats = StatBlock9Runtime.FromConfig(cfg.BaseStats);
+
+            // Exact Fire Emblem Engage Fixed Growths initialization:
+            // initial accumulator equals the character's personal growth rate.
+            GrowthAccumulators = StatBlock9Runtime.FromConfig(cfg.GrowthRates);
+
+            if (cfg.InnateProfs != null)
+            {
+                for (int i = 0; i < cfg.InnateProfs.Count; i++)
+                {
+                    unlockedProficiencies.Add(cfg.InnateProfs[i]);
+                }
+            }
+
+            if (cfg.InitWeaponIds != null)
+            {
+                for (int i = 0; i < cfg.InitWeaponIds.Count && TotalInventoryCount < BattleUnit.MaxInventoryCapacity; i++)
+                {
+                    if (cfg.InitWeaponIds[i] > 0)
+                    {
+                        weaponIds.Add(cfg.InitWeaponIds[i]);
+                    }
+                }
+            }
+
+            if (cfg.InitItemIds != null)
+            {
+                for (int i = 0; i < cfg.InitItemIds.Count && TotalInventoryCount < BattleUnit.MaxInventoryCapacity; i++)
+                {
+                    if (FE.Core.Config.Config.Item.TryGet(cfg.InitItemIds[i], out ItemConfig item) && item.UsableInBattle)
+                    {
+                        consumableItemIds.Add(item.Id);
+                    }
+                }
+            }
+        }
+
+        public int GetClassMasteryExp(int classId)
+        {
+            return classMasteryExp.TryGetValue(classId, out int exp) ? exp : 0;
+        }
+
+        public bool IsClassMastered(int classId)
+        {
+            return masteredClassIds.Contains(classId);
+        }
+
+        public bool HasProficiency(WeaponCategoryCfg cat)
+        {
+            return unlockedProficiencies.Contains(cat);
+        }
+
+        public bool IsForbiddenProficiency(WeaponCategoryCfg cat)
+        {
+            if (!FE.Core.Config.Config.Character.TryGet(CharacterId, out CharacterConfig ch) || ch.ForbiddenProfs == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < ch.ForbiddenProfs.Count; i++)
+            {
+                if (ch.ForbiddenProfs[i] == cat)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public void SetTrauma(bool hasTrauma)
+        {
+            HasTrauma = hasTrauma;
+        }
+
+        /// <summary>
+        /// Applies one deterministic Fire Emblem Engage-style Fixed Growth level-up.
+        /// No artificial minimum floor is forced; 0-gain levels are mathematically possible and naturally repaid later.
+        /// </summary>
+        public LevelUpResult ApplyFixedLevelUp()
+        {
+            if (!FE.Core.Config.Config.Character.TryGet(CharacterId, out CharacterConfig ch))
+            {
+                return new LevelUpResult(Level, Level, default, Array.Empty<int>());
+            }
+
+            FE.Core.Config.Config.Class.TryGet(CurrentClassId, out ClassConfig cls);
+            StatBlock9Runtime personalGrowth = StatBlock9Runtime.FromConfig(ch.GrowthRates);
+            StatBlock9Runtime classGrowth = cls != null ? StatBlock9Runtime.FromConfig(cls.GrowthBonus) : default;
+
+            int oldLevel = Level;
+            Level++;
+
+            StatBlock9Runtime stats = CurrentStats;
+            StatBlock9Runtime acc = GrowthAccumulators;
+            StatBlock9Runtime gains = default;
+
+            StepStat(ref stats.Hp, ref acc.Hp, personalGrowth.Hp + classGrowth.Hp, StatBlock9Runtime.MaxHpCap, out gains.Hp);
+            StepStat(ref stats.Patk, ref acc.Patk, personalGrowth.Patk + classGrowth.Patk, StatBlock9Runtime.MaxOtherCap, out gains.Patk);
+            StepStat(ref stats.Matk, ref acc.Matk, personalGrowth.Matk + classGrowth.Matk, StatBlock9Runtime.MaxOtherCap, out gains.Matk);
+            StepStat(ref stats.Pdef, ref acc.Pdef, personalGrowth.Pdef + classGrowth.Pdef, StatBlock9Runtime.MaxOtherCap, out gains.Pdef);
+            StepStat(ref stats.Mdef, ref acc.Mdef, personalGrowth.Mdef + classGrowth.Mdef, StatBlock9Runtime.MaxOtherCap, out gains.Mdef);
+            StepStat(ref stats.Spd, ref acc.Spd, personalGrowth.Spd + classGrowth.Spd, StatBlock9Runtime.MaxOtherCap, out gains.Spd);
+            StepStat(ref stats.Dex, ref acc.Dex, personalGrowth.Dex + classGrowth.Dex, StatBlock9Runtime.MaxOtherCap, out gains.Dex);
+            StepStat(ref stats.Lck, ref acc.Lck, personalGrowth.Lck + classGrowth.Lck, StatBlock9Runtime.MaxOtherCap, out gains.Lck);
+            StepStat(ref stats.Build, ref acc.Build, personalGrowth.Build + classGrowth.Build, StatBlock9Runtime.MaxBuildCap, out gains.Build);
+
+            CurrentStats = stats;
+            GrowthAccumulators = acc;
+
+            var newlyUnlocked = new List<int>();
+            if (ch.PersonalPassives != null)
+            {
+                for (int i = 0; i < ch.PersonalPassives.Count; i++)
+                {
+                    LevelPassiveUnlock unlock = ch.PersonalPassives[i];
+                    if (unlock.Level > oldLevel && unlock.Level <= Level && unlock.PassiveId > 0)
+                    {
+                        newlyUnlocked.Add(unlock.PassiveId);
+                    }
+                }
+            }
+
+            return new LevelUpResult(oldLevel, Level, gains, newlyUnlocked);
+        }
+
+        private static void StepStat(ref int stat, ref int accumulator, int combinedGrowth, int cap, out int gain)
+        {
+            int g = Math.Max(0, combinedGrowth);
+            if (stat >= cap)
+            {
+                // Overflow growth at stat cap is discarded (Engage rule).
+                accumulator = Math.Min(99, accumulator);
+                gain = 0;
+                return;
+            }
+
+            accumulator += g;
+            int rawGain = accumulator / 100;
+            accumulator %= 100;
+
+            int actualGain = Math.Min(rawGain, cap - stat);
+            stat += actualGain;
+            gain = actualGain;
+        }
+
+        public ClassMasteryGainResult AddClassMasteryExp(int amount)
+        {
+            if (amount <= 0 || !FE.Core.Config.Config.Class.TryGet(CurrentClassId, out ClassConfig cls))
+            {
+                return new ClassMasteryGainResult(CurrentClassId, GetClassMasteryExp(CurrentClassId), 0, false, 0);
+            }
+
+            int req = Math.Max(0, cls.MasteryReqExp);
+            int nextExp = Math.Min(req > 0 ? req : int.MaxValue, GetClassMasteryExp(CurrentClassId) + amount);
+            classMasteryExp[CurrentClassId] = nextExp;
+
+            bool newlyMastered = false;
+            int unlockedPassiveId = 0;
+            if (req > 0 && nextExp >= req && masteredClassIds.Add(CurrentClassId))
+            {
+                newlyMastered = true;
+                if (cls.MasteryPassiveId.HasValue && cls.MasteryPassiveId.Value > 0)
+                {
+                    unlockedPassiveId = cls.MasteryPassiveId.Value;
+                    if (!unlockedMasteryPassiveIds.Contains(unlockedPassiveId))
+                    {
+                        unlockedMasteryPassiveIds.Add(unlockedPassiveId);
+                    }
+                }
+            }
+
+            return new ClassMasteryGainResult(CurrentClassId, nextExp, req, newlyMastered, unlockedPassiveId);
+        }
+
+        public bool TryLearnProficiencyFromManual(int manualItemId, ConvoyInventory convoy, out string feedback)
+        {
+            feedback = string.Empty;
+            if (convoy == null || !FE.Core.Config.Config.Item.TryGet(manualItemId, out ItemConfig item))
+            {
+                feedback = "未找到教材道具。";
+                return false;
+            }
+
+            if (item.ItemType != ItemType.ProfManual || string.IsNullOrWhiteSpace(item.StrParam))
+            {
+                feedback = "该道具不是武器资质教材。";
+                return false;
+            }
+
+            if (!Enum.TryParse(item.StrParam.Trim(), ignoreCase: true, out WeaponCategoryCfg cat))
+            {
+                feedback = $"无法识别的武器类别：{item.StrParam}。";
+                return false;
+            }
+
+            if (HasProficiency(cat))
+            {
+                feedback = $"已掌握该武器资质。";
+                return false;
+            }
+
+            if (IsForbiddenProficiency(cat))
+            {
+                feedback = "该角色禁修此武器资质，无法使用教材。";
+                return false;
+            }
+
+            if (!convoy.TryTakeItem(manualItemId))
+            {
+                feedback = $"运输队中缺少《{item.Name}》。";
+                return false;
+            }
+
+            unlockedProficiencies.Add(cat);
+            feedback = $"已使用《{item.Name}》解锁新武器资质！";
+            return true;
+        }
+
+        public ReclassCheckResult EvaluateReclass(int targetClassId, ConvoyInventory convoy)
+        {
+            if (!FE.Core.Config.Config.Class.TryGet(targetClassId, out ClassConfig targetCls))
+            {
+                return new ReclassCheckResult(false, false, false, false, false, Array.Empty<WeaponCategoryCfg>(), 0, default, "目标职业不存在。");
+            }
+
+            FE.Core.Config.Config.Class.TryGet(CurrentClassId, out ClassConfig oldCls);
+            StatBlock9Runtime statDelta = oldCls != null
+                ? StatBlock9Runtime.Subtract(StatBlock9Runtime.FromConfig(targetCls.BaseStats), StatBlock9Runtime.FromConfig(oldCls.BaseStats))
+                : default;
+
+            if (targetClassId == CurrentClassId)
+            {
+                return new ReclassCheckResult(false, true, true, true, true, Array.Empty<WeaponCategoryCfg>(), 0, default, "当前已处于该职业。");
+            }
+
+            bool meetsLevel = Level >= targetCls.ReqLevel;
+            var missingProfs = new List<WeaponCategoryCfg>();
+            if (targetCls.ReqProfs != null)
+            {
+                for (int i = 0; i < targetCls.ReqProfs.Count; i++)
+                {
+                    WeaponCategoryCfg p = targetCls.ReqProfs[i];
+                    if (!HasProficiency(p))
+                    {
+                        missingProfs.Add(p);
+                    }
+                }
+            }
+
+            bool meetsProfs = missingProfs.Count == 0;
+            int sealId = targetCls.ReqSealItemId.HasValue ? targetCls.ReqSealItemId.Value : 0;
+            bool hasSeal = sealId <= 0 || (convoy != null && convoy.GetItemCount(sealId) > 0);
+
+            string reason = string.Empty;
+            if (!meetsLevel) reason = $"需要等级 ≥ {targetCls.ReqLevel}";
+            else if (!meetsProfs) reason = "缺少所需武器资质";
+            else if (!hasSeal) reason = "运输队缺少所需转职证";
+
+            return new ReclassCheckResult(
+                meetsLevel && meetsProfs && hasSeal,
+                false,
+                meetsLevel,
+                meetsProfs,
+                hasSeal,
+                missingProfs,
+                sealId,
+                statDelta,
+                reason);
+        }
+
+        public bool TryReclassTo(int targetClassId, ConvoyInventory convoy, out string feedback)
+        {
+            ReclassCheckResult check = EvaluateReclass(targetClassId, convoy);
+            if (!check.CanReclass)
+            {
+                feedback = check.BlockingReason;
+                return false;
+            }
+
+            if (check.RequiredSealItemId > 0 && convoy != null && !convoy.TryTakeItem(check.RequiredSealItemId))
+            {
+                feedback = "运输队缺少所需转职证。";
+                return false;
+            }
+
+            ClassConfig targetCls = FE.Core.Config.Config.Class.Get(targetClassId);
+            CurrentClassId = targetClassId;
+            CurrentStats = StatBlock9Runtime.AddClamped(CurrentStats, check.StatDelta);
+
+            // Unequip any cross-class passive that duplicates the new class's innate passives.
+            if (targetCls.InnatePassiveIds != null)
+            {
+                for (int i = equippedCrossClassPassiveIds.Count - 1; i >= 0; i--)
+                {
+                    if (targetCls.InnatePassiveIds.Contains(equippedCrossClassPassiveIds[i]))
+                    {
+                        equippedCrossClassPassiveIds.RemoveAt(i);
+                    }
+                }
+            }
+
+            // Return newly unequippable weapons back to Convoy cleanly.
+            int returnedCount = 0;
+            for (int i = weaponIds.Count - 1; i >= 0; i--)
+            {
+                if (FE.Core.Config.Config.Weapon.TryGet(weaponIds[i], out WeaponConfig wCfg) && !CanEquipWeapon(wCfg, out _))
+                {
+                    convoy?.AddWeapon(wCfg.Id, 1);
+                    weaponIds.RemoveAt(i);
+                    returnedCount++;
+                }
+            }
+
+            // Ensure the character still holds at least 1 legal weapon if Convoy has one.
+            if (weaponIds.Count == 0 && convoy != null)
+            {
+                List<KeyValuePair<int, int>> convoyWeapons = convoy.GetWeaponEntries();
+                for (int i = 0; i < convoyWeapons.Count; i++)
+                {
+                    int wId = convoyWeapons[i].Key;
+                    if (FE.Core.Config.Config.Weapon.TryGet(wId, out WeaponConfig wCfg) && CanEquipWeapon(wCfg, out _))
+                    {
+                        if (convoy.TryTakeWeapon(wId))
+                        {
+                            weaponIds.Add(wId);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            feedback = returnedCount > 0
+                ? $"已转职为「{targetCls.Name}」（{returnedCount} 件不适配武器已存入运输队）。"
+                : $"已转职为「{targetCls.Name}」。";
+            return true;
+        }
+
+        public bool CanEquipWeapon(WeaponConfig weapon, out string reason)
+        {
+            reason = string.Empty;
+            if (weapon == null)
+            {
+                reason = "武器不存在";
+                return false;
+            }
+
+            if (weapon.ExclusiveCharacterIds != null &&
+                weapon.ExclusiveCharacterIds.Count > 0 &&
+                !weapon.ExclusiveCharacterIds.Contains(CharacterId))
+            {
+                reason = "专属限定";
+                return false;
+            }
+
+            if (!FE.Core.Config.Config.Class.TryGet(CurrentClassId, out ClassConfig cls) ||
+                cls.EquippableWeapons == null ||
+                !cls.EquippableWeapons.Contains(weapon.Category))
+            {
+                reason = "职业不可用";
+                return false;
+            }
+
+            return true;
+        }
+
+        public bool TryEquipWeaponFromConvoy(int weaponId, ConvoyInventory convoy, out string feedback)
+        {
+            if (convoy == null || !FE.Core.Config.Config.Weapon.TryGet(weaponId, out WeaponConfig weapon))
+            {
+                feedback = "武器不存在。";
+                return false;
+            }
+
+            if (TotalInventoryCount >= BattleUnit.MaxInventoryCapacity)
+            {
+                feedback = $"背包已满（上限 {BattleUnit.MaxInventoryCapacity} 格）。";
+                return false;
+            }
+
+            if (!CanEquipWeapon(weapon, out string reason))
+            {
+                feedback = $"无法装备《{weapon.Name}》：{reason}。";
+                return false;
+            }
+
+            if (!convoy.TryTakeWeapon(weaponId))
+            {
+                feedback = $"运输队中没有《{weapon.Name}》。";
+                return false;
+            }
+
+            weaponIds.Add(weaponId);
+            feedback = $"已装备《{weapon.Name}》。";
+            return true;
+        }
+
+        public bool TryStoreWeaponToConvoy(int weaponSlotIndex, ConvoyInventory convoy, out string feedback)
+        {
+            if (convoy == null || weaponSlotIndex < 0 || weaponSlotIndex >= weaponIds.Count)
+            {
+                feedback = "无效的武器槽位。";
+                return false;
+            }
+
+            if (weaponIds.Count <= 1)
+            {
+                feedback = "角色至少需保留 1 件武器。";
+                return false;
+            }
+
+            int id = weaponIds[weaponSlotIndex];
+            weaponIds.RemoveAt(weaponSlotIndex);
+            convoy.AddWeapon(id, 1);
+            feedback = FE.Core.Config.Config.Weapon.TryGet(id, out WeaponConfig w)
+                ? $"已将《{w.Name}》存入运输队。"
+                : "已存入运输队。";
+            return true;
+        }
+
+        public bool TryPromoteWeaponToPrimary(int weaponSlotIndex)
+        {
+            if (weaponSlotIndex <= 0 || weaponSlotIndex >= weaponIds.Count)
+            {
+                return false;
+            }
+
+            int id = weaponIds[weaponSlotIndex];
+            weaponIds.RemoveAt(weaponSlotIndex);
+            weaponIds.Insert(0, id);
+            return true;
+        }
+
+        public bool TryTakeConsumableFromConvoy(int itemId, ConvoyInventory convoy, out string feedback)
+        {
+            if (convoy == null || !FE.Core.Config.Config.Item.TryGet(itemId, out ItemConfig item))
+            {
+                feedback = "道具不存在。";
+                return false;
+            }
+
+            if (!item.UsableInBattle)
+            {
+                feedback = $"《{item.Name}》仅可在战前整备中使用。";
+                return false;
+            }
+
+            if (TotalInventoryCount >= BattleUnit.MaxInventoryCapacity)
+            {
+                feedback = $"背包已满（上限 {BattleUnit.MaxInventoryCapacity} 格）。";
+                return false;
+            }
+
+            if (!convoy.TryTakeItem(itemId))
+            {
+                feedback = $"运输队中没有《{item.Name}》。";
+                return false;
+            }
+
+            consumableItemIds.Add(itemId);
+            feedback = $"已携带《{item.Name}》。";
+            return true;
+        }
+
+        public bool TryStoreConsumableToConvoy(int consumableIndex, ConvoyInventory convoy, out string feedback)
+        {
+            if (convoy == null || consumableIndex < 0 || consumableIndex >= consumableItemIds.Count)
+            {
+                feedback = "无效的道具槽位。";
+                return false;
+            }
+
+            int id = consumableItemIds[consumableIndex];
+            consumableItemIds.RemoveAt(consumableIndex);
+            convoy.AddItem(id, 1);
+            feedback = FE.Core.Config.Config.Item.TryGet(id, out ItemConfig it)
+                ? $"已将《{it.Name}》存入运输队。"
+                : "已存入运输队。";
+            return true;
+        }
+
+        public bool TryToggleCrossClassPassive(int passiveId, out string feedback)
+        {
+            if (equippedCrossClassPassiveIds.Contains(passiveId))
+            {
+                equippedCrossClassPassiveIds.Remove(passiveId);
+                feedback = "已卸下跨职业特技。";
+                return true;
+            }
+
+            if (!unlockedMasteryPassiveIds.Contains(passiveId))
+            {
+                feedback = "尚未精通对应职业，无法装备该特技。";
+                return false;
+            }
+
+            if (FE.Core.Config.Config.Class.TryGet(CurrentClassId, out ClassConfig cls) &&
+                cls.InnatePassiveIds != null &&
+                cls.InnatePassiveIds.Contains(passiveId))
+            {
+                feedback = "当前职业已自带该特性，无需重复装备。";
+                return false;
+            }
+
+            int maxSlots = FE.Core.Config.Config.IsLoaded && FE.Core.Config.Config.GlobalConst != null
+                ? FE.Core.Config.Config.GlobalConst.MaxCrossClassPassives
+                : BattleUnit.DefaultMaxEquippedPassives;
+            if (equippedCrossClassPassiveIds.Count >= maxSlots)
+            {
+                feedback = $"跨职业特技槽已满（上限 {maxSlots} 个）。";
+                return false;
+            }
+
+            equippedCrossClassPassiveIds.Add(passiveId);
+            feedback = "已装备跨职业精通特技。";
+            return true;
+        }
+
+        public bool TryCureTraumaWithItem(int itemId, ConvoyInventory convoy, out string feedback)
+        {
+            if (!HasTrauma)
+            {
+                feedback = "该角色当前没有创伤状态。";
+                return false;
+            }
+
+            if (convoy == null || !FE.Core.Config.Config.Item.TryGet(itemId, out ItemConfig item) || item.ItemType != ItemType.TraumaCure)
+            {
+                feedback = "不是有效的创伤治愈道具。";
+                return false;
+            }
+
+            if (!convoy.TryTakeItem(itemId))
+            {
+                feedback = $"运输队缺少《{item.Name}》。";
+                return false;
+            }
+
+            HasTrauma = false;
+            feedback = $"已使用《{item.Name}》治愈创伤！";
+            return true;
+        }
+
+        public List<int> GetUnlockedPersonalPassiveIds()
+        {
+            var result = new List<int>();
+            if (FE.Core.Config.Config.Character.TryGet(CharacterId, out CharacterConfig ch) && ch.PersonalPassives != null)
+            {
+                for (int i = 0; i < ch.PersonalPassives.Count; i++)
+                {
+                    LevelPassiveUnlock unlock = ch.PersonalPassives[i];
+                    if (unlock.Level <= Level && unlock.PassiveId > 0 && !result.Contains(unlock.PassiveId))
+                    {
+                        result.Add(unlock.PassiveId);
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        public LubanUnitDeployment ToDeployment(GridCoord grid, bool isCommander)
+        {
+            return new LubanUnitDeployment(
+                CharacterId,
+                grid,
+                classIdOverride: CurrentClassId,
+                levelOverride: Level,
+                isBoss: false,
+                isCommander: isCommander,
+                weaponIdsOverride: new List<int>(weaponIds),
+                itemIdsOverride: new List<int>(consumableItemIds),
+                equippedPassiveIds: new List<int>(equippedCrossClassPassiveIds),
+                statsOverride: CurrentStats.ToUnitStats(),
+                hasTrauma: HasTrauma);
+        }
+    }
+}
