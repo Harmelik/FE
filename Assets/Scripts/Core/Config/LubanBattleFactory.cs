@@ -419,7 +419,9 @@ namespace FE.Core
                 cfg.MaxRange,
                 cfg.Avoid,
                 cfg.ReversesTriangle,
-                cfg.Weight);
+                cfg.Weight,
+                cfg.Id,
+                cfg.ExclusiveCharacterIds != null && cfg.ExclusiveCharacterIds.Count > 0);
         }
 
         public static ConsumableProfile CreateConsumableProfile(ItemConfig cfg)
@@ -793,7 +795,8 @@ namespace FE.Core
             IReadOnlyList<LubanUnitDeployment> playerDeployments,
             IReadOnlyList<int> customCardIds,
             int? campaignXpCapOverride = null,
-            IReadOnlyList<int> extraWeaknessCardIds = null)
+            IReadOnlyList<int> extraWeaknessCardIds = null,
+            bool enableOpeningMulligan = false)
         {
             if (stage == null)
             {
@@ -902,7 +905,7 @@ namespace FE.Core
 
             var turns = new BattleTurnController(controller);
             var energy = new BattleEnergyState();
-            var cards = new BattleCardController(CreateBattleCardRules(), deckProfiles);
+            var cards = new BattleCardController(CreateBattleCardRules(), deckProfiles, enableOpeningMulligan);
             IBattleObjective objective = CreateObjective(stage);
 
             return new BattleContext(

@@ -13,12 +13,14 @@ namespace FE.Presentation
         private readonly BattleCardInteractionController cardInteractionController;
         private BattleTurnPresentationController turnController;
         private BattleCameraController cameraController;
+        private BattleSnapshot previewBackup;
 
         public BattleHistoryService History =>
             commandProcessor.History;
         public int MaxRewinds => commandProcessor.MaxRewinds;
         public int RemainingRewinds => commandProcessor.RemainingRewinds;
         public bool CanRewind => commandProcessor.CanRewind;
+        public bool IsPreviewing => previewBackup != null;
 
         public BattleRewindCoordinator(
             BattleContext context,
@@ -55,6 +57,81 @@ namespace FE.Presentation
             BattleCameraController controller)
         {
             cameraController = controller;
+        }
+
+        public void BeginPreview()
+        {
+            if (context == null || previewBackup != null)
+            {
+                return;
+            }
+
+            previewBackup = BattleSnapshotService.Capture(context);
+        }
+
+        public void PreviewBeforeHistoryIndex(int historyIndex)
+        {
+            if (previewBackup == null || historyIndex < 0 || historyIndex >= History.Entries.Count)
+            {
+                return;
+            }
+
+            BattleHistoryEntry entry = History.Entries[historyIndex];
+            if (entry?.BeforeState == null)
+            {
+                return;
+            }
+
+            BattleSnapshotService.Restore(context, entry.BeforeState);
+            gridMapView.RefreshTerrain(context.Map);
+            unitsViewController.RefreshAfterCommand(context);
+
+            GridCoord? focusGrid = ResolveRewindFocusGrid(entry);
+            if (focusGrid.HasValue)
+            {
+                cameraController?.FocusOn(focusGrid.Value, force: true);
+            }
+        }
+
+        public void PreviewLiveState()
+        {
+            if (previewBackup == null)
+            {
+                return;
+            }
+
+            BattleSnapshotService.Restore(context, previewBackup);
+            gridMapView.RefreshTerrain(context.Map);
+            unitsViewController.RefreshAfterCommand(context);
+        }
+
+        public void EndPreviewAndRestoreLive()
+        {
+            if (previewBackup == null)
+            {
+                return;
+            }
+
+            BattleSnapshot backup = previewBackup;
+            previewBackup = null;
+            BattleSnapshotService.Restore(context, backup);
+            gridMapView.RefreshTerrain(context.Map);
+            unitsViewController.RefreshAfterCommand(context);
+            selectionController.RefreshAfterRewind(context);
+            cardInteractionController?.RefreshAfterRewind();
+            turnController?.RefreshAfterRewind();
+        }
+
+        public bool ConfirmRewindFromPreview(int historyIndex)
+        {
+            if (previewBackup != null)
+            {
+                BattleSnapshot backup = previewBackup;
+                previewBackup = null;
+                BattleSnapshotService.Restore(context, backup);
+            }
+
+            return TryRewindToBefore(historyIndex);
         }
 
         public bool TryRewindToBefore(int historyIndex)

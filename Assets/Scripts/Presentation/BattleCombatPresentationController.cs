@@ -301,6 +301,25 @@ namespace FE.Presentation
                             $"+{hit.HealApplied} HP",
                             new Color(0.38f, 0.96f, 0.54f, 1f));
                     }
+                    else if (hit.AppliedStatus.HasValue)
+                    {
+                        string statusLabel = hit.AppliedStatus.Value switch
+                        {
+                            UnitStatusType.Shield => "获得护盾",
+                            UnitStatusType.PhyDefDelta => "物防提升",
+                            UnitStatusType.MagicDefDelta => "魔防提升",
+                            UnitStatusType.PAtkDelta => "物攻提升",
+                            UnitStatusType.MAtkDelta => "魔攻提升",
+                            UnitStatusType.MovementDelta => "移动提升",
+                            UnitStatusType.AllStatsDelta => "全属性提升",
+                            UnitStatusType.NextStrikeDamageBonus => "蓄力增伤",
+                            _ => playResult.CardName
+                        };
+                        ShowCardFeedback(
+                            hitView.transform.position + Vector3.up * (i * 0.28f),
+                            statusLabel,
+                            new Color(0.46f, 0.88f, 1f, 1f));
+                    }
                     else if (!hasDamageOrShield)
                     {
                         ShowCardFeedback(
@@ -340,6 +359,17 @@ namespace FE.Presentation
 
             if (targetView == null)
             {
+                onComplete?.Invoke();
+                yield break;
+            }
+
+            if (casterView != null && ReferenceEquals(casterView, targetView))
+            {
+                ShowCardFeedback(
+                    targetView.transform.position,
+                    playResult.CardName,
+                    new Color(0.46f, 0.88f, 1f, 1f));
+                yield return new WaitForSeconds(0.25f);
                 onComplete?.Invoke();
                 yield break;
             }

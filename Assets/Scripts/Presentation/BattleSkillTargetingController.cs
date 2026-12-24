@@ -139,6 +139,19 @@ namespace FE.Presentation
             }
 
             if (profile.TargetKind == CardTargetKind.Self &&
+                CardTargetQuery.IsSelfBuffOnlyCard(profile))
+            {
+                PrimaryTarget = caster;
+                Mode = SkillTargetingMode.SelfDiamondConfirming;
+                gridMapView?.SetCardHighlights(
+                    new[] { casterDestination },
+                    new Color(0.28f, 0.82f, 0.96f, 0.72f));
+                cardInteractionController?.ShowCustomPrompt(
+                    $"{profile.DisplayName}：{profile.Description}（左键或空格确认，右键取消）");
+                return true;
+            }
+
+            if (profile.TargetKind == CardTargetKind.Self &&
                 profile.AreaShape.Kind == CardAreaShapeKind.SelfCenteredDiamond)
             {
                 if (CardTargetQuery.IsAllyHealingCard(profile))

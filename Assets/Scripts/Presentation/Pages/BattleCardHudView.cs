@@ -43,7 +43,17 @@ namespace FE.Presentation
         private int visibleCardCount;
         private int lastDisplayedEnergy = -1;
         private Tween energyPunchTween;
+        private Tween drawPilePunchTween;
         private Tween revelationTween;
+        private GameObject mulliganBarRoot;
+        private TMP_Text mulliganDescText;
+        private GameObject mulliganWeakPillRoot;
+        private TMP_Text mulliganWeakPillText;
+        private UnityEngine.UI.Button mulliganConfirmButton;
+        private UnityEngine.UI.Image mulliganConfirmBg;
+        private UnityEngine.UI.Outline mulliganConfirmOutline;
+        private TMP_Text mulliganConfirmText;
+        private Action onMulliganConfirmClicked;
         private CanvasGroup revelationBannerGroup;
         private TMP_Text revelationTitleText;
         private TMP_Text revelationBodyText;
@@ -65,7 +75,8 @@ namespace FE.Presentation
             Func<CardInstance, bool> isCardPlayable,
             Func<string, Sprite> iconLookup,
             CardInstanceId? selectedCardId = null,
-            CardInstanceId? stagedCardId = null)
+            CardInstanceId? stagedCardId = null,
+            ICollection<CardInstanceId> mulliganSelectedIds = null)
         {
             if (context == null)
             {
@@ -79,7 +90,8 @@ namespace FE.Presentation
                 isCardPlayable,
                 iconLookup,
                 selectedCardId,
-                stagedCardId);
+                stagedCardId,
+                mulliganSelectedIds);
             UpdateStagedSlot(
                 context,
                 iconLookup,
@@ -216,6 +228,156 @@ namespace FE.Presentation
             energyPunchTween = energyOrbRoot
                 .DOPunchScale(new Vector3(0.18f, 0.18f, 0f), 0.24f, 6, 0.6f)
                 .SetUpdate(true);
+        }
+
+        public void PlayDrawPilePulse()
+        {
+            Transform drawRoot = drawPileCountText != null ? drawPileCountText.transform.parent : null;
+            if (drawRoot == null)
+            {
+                return;
+            }
+
+            drawPilePunchTween?.Kill();
+            drawRoot.localScale = Vector3.one;
+            drawPilePunchTween = drawRoot
+                .DOPunchScale(new Vector3(0.18f, 0.18f, 0f), 0.28f, 6, 0.6f)
+                .SetUpdate(true);
+        }
+
+        public void SetMulliganBarState(
+            bool visible,
+            int selectedCount,
+            int handCount,
+            int deferredWeaknessCount,
+            Action onConfirm)
+        {
+            onMulliganConfirmClicked = visible ? onConfirm : null;
+            if (!visible)
+            {
+                if (mulliganBarRoot != null)
+                {
+                    mulliganBarRoot.SetActive(false);
+                }
+
+                return;
+            }
+
+            EnsureMulliganBar();
+            mulliganBarRoot.SetActive(true);
+            mulliganBarRoot.transform.SetAsLastSibling();
+
+            if (mulliganDescText != null)
+            {
+                mulliganDescText.text = $"<color=#F6C963><b>开局调度</b></color> · 点击手牌选择要重抽的牌（已选 {selectedCount} / {handCount}）";
+            }
+
+            if (mulliganWeakPillRoot != null)
+            {
+                bool showWeak = deferredWeaknessCount > 0;
+                mulliganWeakPillRoot.SetActive(showWeak);
+                if (showWeak && mulliganWeakPillText != null)
+                {
+                    mulliganWeakPillText.text = $"弱点卡 ×{deferredWeaknessCount} 延后洗入";
+                }
+            }
+
+            if (mulliganConfirmText != null && mulliganConfirmBg != null && mulliganConfirmOutline != null)
+            {
+                if (selectedCount > 0)
+                {
+                    mulliganConfirmText.text = $"确认重抽 {selectedCount} 张";
+                    mulliganConfirmText.color = new Color(0.10f, 0.07f, 0.02f, 1f);
+                    mulliganConfirmBg.color = new Color(0.96f, 0.78f, 0.32f, 0.98f);
+                    mulliganConfirmOutline.effectColor = new Color(1f, 0.94f, 0.72f, 1f);
+                }
+                else
+                {
+                    mulliganConfirmText.text = "保留手牌";
+                    mulliganConfirmText.color = new Color(0.92f, 0.95f, 0.98f, 1f);
+                    mulliganConfirmBg.color = new Color(0.12f, 0.16f, 0.22f, 0.94f);
+                    mulliganConfirmOutline.effectColor = new Color(0.72f, 0.78f, 0.86f, 0.65f);
+                }
+            }
+        }
+
+        private void EnsureMulliganBar()
+        {
+            if (mulliganBarRoot != null)
+            {
+                return;
+            }
+
+            UnityEngine.UI.Image bar = PrepUiTheme.CreatePanel(
+                "InlineMulliganBar",
+                transform,
+                PrepUiTheme.InkBgPanel,
+                PrepUiTheme.GoldBright);
+            RectTransform rt = bar.rectTransform;
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, 384f);
+            rt.sizeDelta = new Vector2(780f, 46f);
+            bar.raycastTarget = true;
+
+            mulliganDescText = PrepUiTheme.CreateText(
+                "Desc",
+                bar.transform,
+                string.Empty,
+                14f,
+                new Color(0.88f, 0.92f, 0.96f, 1f),
+                TextAlignmentOptions.MidlineLeft);
+            mulliganDescText.richText = true;
+            mulliganDescText.rectTransform.anchorMin = new Vector2(0f, 0f);
+            mulliganDescText.rectTransform.anchorMax = new Vector2(0.62f, 1f);
+            mulliganDescText.rectTransform.offsetMin = new Vector2(18f, 0f);
+            mulliganDescText.rectTransform.offsetMax = Vector2.zero;
+
+            UnityEngine.UI.Image weakPill = PrepUiTheme.CreatePanel(
+                "WeakPill",
+                bar.transform,
+                new Color(0.45f, 0.22f, 0.62f, 0.34f),
+                new Color(0.78f, 0.52f, 0.94f, 0.75f));
+            weakPill.rectTransform.anchorMin = new Vector2(1f, 0.5f);
+            weakPill.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            weakPill.rectTransform.pivot = new Vector2(1f, 0.5f);
+            weakPill.rectTransform.anchoredPosition = new Vector2(-170f, 0f);
+            weakPill.rectTransform.sizeDelta = new Vector2(148f, 26f);
+            weakPill.raycastTarget = false;
+            mulliganWeakPillText = PrepUiTheme.CreateText(
+                "WeakTxt",
+                weakPill.transform,
+                string.Empty,
+                12f,
+                new Color(0.95f, 0.80f, 1f, 1f),
+                TextAlignmentOptions.Center,
+                FontStyles.Bold);
+            PrepUiTheme.Stretch(mulliganWeakPillText.rectTransform, 4f, 1f, 4f, 1f);
+            mulliganWeakPillText.raycastTarget = false;
+            mulliganWeakPillRoot = weakPill.gameObject;
+
+            mulliganConfirmButton = PrepUiTheme.CreateButton(
+                "ConfirmBtn",
+                bar.transform,
+                "保留手牌",
+                13.5f,
+                new Color(0.12f, 0.16f, 0.22f, 0.94f),
+                new Color(0.92f, 0.95f, 0.98f, 1f),
+                new Color(0.72f, 0.78f, 0.86f, 0.65f));
+            mulliganConfirmBg = mulliganConfirmButton.GetComponent<UnityEngine.UI.Image>();
+            mulliganConfirmOutline = mulliganConfirmButton.GetComponent<UnityEngine.UI.Outline>();
+            mulliganConfirmText = mulliganConfirmButton.GetComponentInChildren<TMP_Text>();
+            var btnRect = (RectTransform)mulliganConfirmButton.transform;
+            btnRect.anchorMin = new Vector2(1f, 0.5f);
+            btnRect.anchorMax = new Vector2(1f, 0.5f);
+            btnRect.pivot = new Vector2(1f, 0.5f);
+            btnRect.anchoredPosition = new Vector2(-12f, 0f);
+            btnRect.sizeDelta = new Vector2(146f, 32f);
+            mulliganConfirmButton.onClick.AddListener(() => onMulliganConfirmClicked?.Invoke());
+
+            mulliganBarRoot = bar.gameObject;
+            mulliganBarRoot.SetActive(false);
         }
 
         public void ShowPrompt(string message)
@@ -425,7 +587,8 @@ namespace FE.Presentation
             Func<CardInstance, bool> isCardPlayable,
             Func<string, Sprite> iconLookup,
             CardInstanceId? selectedCardId,
-            CardInstanceId? stagedCardId)
+            CardInstanceId? stagedCardId,
+            ICollection<CardInstanceId> mulliganSelectedIds)
         {
             if (cardItemPrefab == null || handContainer == null)
             {
@@ -474,9 +637,19 @@ namespace FE.Presentation
 
             for (int i = 0; i < visibleCardCount; i++)
             {
-                handViews[i].SetSelectedVisual(
-                    selectedCardId.HasValue &&
-                    visibleCards[i].InstanceId == selectedCardId.Value);
+                if (mulliganSelectedIds != null)
+                {
+                    handViews[i].SetMulliganMarkedVisual(
+                        mulliganSelectedIds.Contains(visibleCards[i].InstanceId),
+                        mulliganActive: true);
+                }
+                else
+                {
+                    handViews[i].SetMulliganMarkedVisual(false, mulliganActive: false);
+                    handViews[i].SetSelectedVisual(
+                        selectedCardId.HasValue &&
+                        visibleCards[i].InstanceId == selectedCardId.Value);
+                }
             }
         }
 
@@ -659,6 +832,8 @@ namespace FE.Presentation
         {
             energyPunchTween?.Kill();
             energyPunchTween = null;
+            drawPilePunchTween?.Kill();
+            drawPilePunchTween = null;
             revelationTween?.Kill();
             revelationTween = null;
 

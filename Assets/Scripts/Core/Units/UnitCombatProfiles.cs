@@ -115,6 +115,8 @@ namespace FE.Core
         public int Avoid { get; }
         public bool ReversesWeaponTriangle { get; }
         public int Weight { get; }
+        public int ConfigWeaponId { get; }
+        public bool IsPersonal { get; }
 
         public WeaponProfile(
             string displayName,
@@ -127,7 +129,9 @@ namespace FE.Core
             int maxRange,
             int avoid = 0,
             bool reversesWeaponTriangle = false,
-            int weight = 0)
+            int weight = 0,
+            int configWeaponId = 0,
+            bool isPersonal = false)
         {
             if (string.IsNullOrWhiteSpace(displayName))
             {
@@ -188,6 +192,8 @@ namespace FE.Core
             Avoid = avoid;
             ReversesWeaponTriangle = reversesWeaponTriangle;
             Weight = weight;
+            ConfigWeaponId = configWeaponId;
+            IsPersonal = isPersonal;
         }
 
         public bool CanAttackAtDistance(int distance)

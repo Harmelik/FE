@@ -50,11 +50,13 @@ namespace FE.Presentation
 
         private CardInstance boundCard;
         private bool isPlayable;
+        private bool isMulliganActive;
         private bool isHovered;
         private bool isSelected;
         private bool isDragging;
         private bool isHiddenForFlight;
         private bool isFlightProxy;
+        private GameObject mulliganBadgeRoot;
         private Vector2 basePosition;
         private float baseRotationZ;
         private int baseSiblingIndex;
@@ -150,6 +152,65 @@ namespace FE.Presentation
 
             ApplyCanvasVisibility();
             RefreshFrameColor();
+            SetMulliganMarkedVisual(false, mulliganActive: false);
+        }
+
+        public void SetMulliganMarkedVisual(bool marked, bool mulliganActive = true)
+        {
+            isMulliganActive = mulliganActive;
+            if (marked)
+            {
+                EnsureMulliganBadge();
+            }
+
+            if (mulliganBadgeRoot != null)
+            {
+                mulliganBadgeRoot.SetActive(marked);
+            }
+
+            ApplyCanvasVisibility();
+            SetSelectedVisual(marked);
+        }
+
+        private void EnsureMulliganBadge()
+        {
+            if (mulliganBadgeRoot != null)
+            {
+                return;
+            }
+
+            rootRect ??= transform as RectTransform;
+            var badgeGo = new GameObject("MulliganBadge", typeof(RectTransform), typeof(Image));
+            badgeGo.transform.SetParent(rootRect, false);
+            var rect = (RectTransform)badgeGo.transform;
+            rect.anchorMin = new Vector2(0.5f, 1f);
+            rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 0f);
+            rect.anchoredPosition = new Vector2(0f, 6f);
+            rect.sizeDelta = new Vector2(86f, 22f);
+
+            var bg = badgeGo.GetComponent<Image>();
+            bg.sprite = BattleHudIconCatalog.GetSolidWhiteSprite();
+            bg.color = new Color(0.96f, 0.78f, 0.30f, 0.98f);
+            bg.raycastTarget = false;
+
+            var outline = badgeGo.AddComponent<Outline>();
+            outline.effectColor = new Color(1f, 0.95f, 0.76f, 0.95f);
+            outline.effectDistance = new Vector2(1f, -1f);
+
+            TMP_Text lbl = PrepUiTheme.CreateText(
+                "Label",
+                badgeGo.transform,
+                "洗回重抽",
+                12f,
+                new Color(0.11f, 0.08f, 0.02f, 1f),
+                TextAlignmentOptions.Center,
+                FontStyles.Bold);
+            PrepUiTheme.Stretch(lbl.rectTransform, 2f, 1f, 2f, 1f);
+            lbl.raycastTarget = false;
+
+            mulliganBadgeRoot = badgeGo;
+            mulliganBadgeRoot.SetActive(false);
         }
 
         public void SetFlightHidden(bool hidden)
@@ -186,7 +247,12 @@ namespace FE.Presentation
             isHovered = false;
             isSelected = false;
             isDragging = false;
+            isMulliganActive = false;
             isHiddenForFlight = false;
+            if (mulliganBadgeRoot != null)
+            {
+                mulliganBadgeRoot.SetActive(false);
+            }
             if (canvasGroup != null)
             {
                 canvasGroup.alpha = 1f;
@@ -210,7 +276,7 @@ namespace FE.Presentation
                 return;
             }
 
-            canvasGroup.alpha = isPlayable ? 1f : 0.48f;
+            canvasGroup.alpha = (isPlayable || isMulliganActive) ? 1f : 0.48f;
             canvasGroup.blocksRaycasts = !isFlightProxy;
         }
 

@@ -103,6 +103,7 @@ namespace FE.Core
 
             UnitActionTransaction transaction = null;
             bool createdAutomaticTransaction = false;
+            bool mergedCardIntoActiveUnitAction = false;
             BattleSnapshot phaseSnapshot = null;
             BattleSnapshot cardPlaySnapshot = null;
 
@@ -126,12 +127,25 @@ namespace FE.Core
                 {
                     if (activeUnitAction != null)
                     {
-                        return BattleCommandResult.Failure(
-                            "Cannot play a card while a unit action is open.");
+                        if (command is PlayCardCommand playCmd &&
+                            playCmd.Target.CasterUnitId.HasValue &&
+                            playCmd.Target.CasterUnitId.Value == activeUnitAction.UnitId)
+                        {
+                            // Merge UnitSkill card play into the unit's open transaction (e.g. Trade -> UnitSkill)
+                            cardPlaySnapshot = activeUnitAction.BeforeState;
+                            mergedCardIntoActiveUnitAction = true;
+                        }
+                        else
+                        {
+                            return BattleCommandResult.Failure(
+                                "Cannot play a card while a unit action is open.");
+                        }
                     }
-
-                    cardPlaySnapshot =
-                        BattleSnapshotService.Capture(context);
+                    else
+                    {
+                        cardPlaySnapshot =
+                            BattleSnapshotService.Capture(context);
+                    }
                 }
                 else
                 {
@@ -178,7 +192,9 @@ namespace FE.Core
                             descriptor.Value,
                             result));
 
-                    if (createdAutomaticTransaction)
+                    BattleUnit txActor = context.Units.GetUnitById(transaction.UnitId);
+                    bool actorFinishedTurn = txActor == null || txActor.IsDead || txActor.HasActed;
+                    if (createdAutomaticTransaction || (descriptor.Value.ActionType != BattleHistoryActionType.Trade && actorFinishedTurn))
                     {
                         CommitUnitAction();
                     }
@@ -199,9 +215,17 @@ namespace FE.Core
                          result.IsSuccess &&
                          result.CardPlayResult.HasValue)
                 {
+                    IReadOnlyList<BattleHistoryStep> priorSteps = mergedCardIntoActiveUnitAction && activeUnitAction != null
+                        ? activeUnitAction.Steps
+                        : null;
                     History.RecordCardPlay(
                         cardPlaySnapshot,
-                        result.CardPlayResult.Value);
+                        result.CardPlayResult.Value,
+                        priorSteps);
+                    if (mergedCardIntoActiveUnitAction)
+                    {
+                        activeUnitAction = null;
+                    }
                 }
             }
 

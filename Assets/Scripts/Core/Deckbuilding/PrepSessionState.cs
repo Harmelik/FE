@@ -613,7 +613,7 @@ namespace FE.Core
                 rules);
         }
 
-        public BattleContext BuildFinalBattleContext(BattleMap map, int randomSeed)
+        public BattleContext BuildFinalBattleContext(BattleMap map, int randomSeed, bool enableOpeningMulligan = false)
         {
             List<int> deployedIds = GetDeployedCharacterIdList();
             List<int> traumaWeaknesses = RosterState.BuildTraumaWeaknessCards(deployedIds, Stage.DifficultyId);
@@ -625,7 +625,8 @@ namespace FE.Core
                 BuildLaunchDeployments(),
                 currentCustomCardIds,
                 CampaignXpCap,
-                traumaWeaknesses);
+                traumaWeaknesses,
+                enableOpeningMulligan);
         }
 
         private void LoadOrCreateDeckForCommander(int commanderId)

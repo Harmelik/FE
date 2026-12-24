@@ -61,14 +61,20 @@ namespace FE.Presentation
             view.ConfirmRequested += OnConfirmRequested;
             view.CancelRequested -= OnViewCancelRequested;
             view.CancelRequested += OnViewCancelRequested;
+            view.EntrySelected -= OnEntrySelectedForPreview;
+            view.EntrySelected += OnEntrySelectedForPreview;
+            view.LiveStateSelected -= OnLiveStateSelectedForPreview;
+            view.LiveStateSelected += OnLiveStateSelectedForPreview;
             inputRouter.HistoryRequested -= OnHistoryRequested;
             inputRouter.CancelRequested -= OnCancelRequested;
+            inputRouter.EscapeRequested -= OnCancelRequested;
             inputRouter.SubmitRequested -= OnSubmitRequested;
             inputRouter.NavigationStepRequested -=
                 OnNavigationStepRequested;
             inputRouter.ScrollRequested -= OnScrollRequested;
             inputRouter.HistoryRequested += OnHistoryRequested;
             inputRouter.CancelRequested += OnCancelRequested;
+            inputRouter.EscapeRequested += OnCancelRequested;
             inputRouter.SubmitRequested += OnSubmitRequested;
             inputRouter.NavigationStepRequested +=
                 OnNavigationStepRequested;
@@ -147,9 +153,9 @@ namespace FE.Presentation
 
         private bool CanOpen()
         {
+            // Allow opening even at 0 remaining rewinds so player can inspect battle log read-only
             return context != null &&
                    rewindCoordinator != null &&
-                   rewindCoordinator.CanRewind &&
                    context.Turns.CurrentPhase ==
                    BattlePhase.PlayerPhase &&
                    turnController != null &&
@@ -158,6 +164,11 @@ namespace FE.Presentation
 
         public void ForceCloseForPrep()
         {
+            if (rewindCoordinator != null && rewindCoordinator.IsPreviewing)
+            {
+                rewindCoordinator.EndPreviewAndRestoreLive();
+            }
+
             isOpen = false;
             isDefeatRecoveryMode = false;
             onDefeatRewound = null;
@@ -193,7 +204,32 @@ namespace FE.Presentation
             inputRouter?.SetWorldInputEnabled(false);
             selectionController?.SetExternalInputSuspended(true);
             turnController?.SetExternalInputSuspended(true);
-            view.Show(history.Entries, context);
+            rewindCoordinator?.BeginPreview();
+            view.Show(
+                history.Entries,
+                context,
+                rewindCoordinator != null ? rewindCoordinator.RemainingRewinds : -1,
+                rewindCoordinator != null ? rewindCoordinator.MaxRewinds : -1);
+        }
+
+        private void OnEntrySelectedForPreview(int historyIndex)
+        {
+            if (!isOpen || rewindCoordinator == null)
+            {
+                return;
+            }
+
+            rewindCoordinator.PreviewBeforeHistoryIndex(historyIndex);
+        }
+
+        private void OnLiveStateSelectedForPreview()
+        {
+            if (!isOpen || rewindCoordinator == null)
+            {
+                return;
+            }
+
+            rewindCoordinator.PreviewLiveState();
         }
 
         private void Close(bool releaseInputNextFrame = false, bool didRewind = false)
@@ -205,6 +241,10 @@ namespace FE.Presentation
 
             isOpen = false;
             view.Hide();
+            if (!didRewind && rewindCoordinator != null && rewindCoordinator.IsPreviewing)
+            {
+                rewindCoordinator.EndPreviewAndRestoreLive();
+            }
 
             if (isDefeatRecoveryMode)
             {
@@ -270,7 +310,7 @@ namespace FE.Presentation
                 return;
             }
 
-            if (rewindCoordinator.TryRewindToBefore(
+            if (rewindCoordinator.ConfirmRewindFromPreview(
                     targetHistoryIndex))
             {
                 Close(releaseInputNextFrame: true, didRewind: true);
@@ -296,6 +336,8 @@ namespace FE.Presentation
             {
                 view.ConfirmRequested -= OnConfirmRequested;
                 view.CancelRequested -= OnViewCancelRequested;
+                view.EntrySelected -= OnEntrySelectedForPreview;
+                view.LiveStateSelected -= OnLiveStateSelectedForPreview;
             }
 
             if (inputRouter != null)
@@ -303,6 +345,8 @@ namespace FE.Presentation
                 inputRouter.HistoryRequested -=
                     OnHistoryRequested;
                 inputRouter.CancelRequested -=
+                    OnCancelRequested;
+                inputRouter.EscapeRequested -=
                     OnCancelRequested;
                 inputRouter.SubmitRequested -=
                     OnSubmitRequested;

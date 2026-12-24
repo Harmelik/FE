@@ -16,16 +16,20 @@ namespace FE.Presentation
         [SerializeField] private Button attackButton;
         [SerializeField] private Button skillButton;
         [SerializeField] private Button itemButton;
+        [SerializeField] private Button tradeButton;
         [SerializeField] private Button waitButton;
         [SerializeField] private Button cancelButton;
 
         private Action onAttack;
         private Action onSkill;
         private Action onItem;
+        private Action onTrade;
         private Action onWait;
         private Action onCancel;
         private TMP_Text skillButtonLabel;
         private TMP_Text itemButtonLabel;
+        private TMP_Text tradeButtonLabel;
+        private TMP_Text cancelButtonLabel;
         private RectTransform panelRect;
         private float basePanelHeight = -1f;
         private bool isReady;
@@ -70,6 +74,14 @@ namespace FE.Presentation
             {
                 cancelButton.onClick.RemoveListener(OnCancelClicked);
                 cancelButton.onClick.AddListener(OnCancelClicked);
+                cancelButtonLabel = cancelButton.GetComponentInChildren<TMP_Text>(true);
+            }
+
+            if (tradeButton != null)
+            {
+                tradeButton.onClick.RemoveListener(OnTradeClicked);
+                tradeButton.onClick.AddListener(OnTradeClicked);
+                tradeButtonLabel = tradeButton.GetComponentInChildren<TMP_Text>(true);
             }
 
             if (skillButton != null)
@@ -106,6 +118,13 @@ namespace FE.Presentation
         private void OnItemClicked()
         {
             Action callback = onItem;
+            Hide();
+            callback?.Invoke();
+        }
+
+        private void OnTradeClicked()
+        {
+            Action callback = onTrade;
             Hide();
             callback?.Invoke();
         }
@@ -175,7 +194,10 @@ namespace FE.Presentation
             bool canUseSkill,
             Action skillCallback,
             bool canOpenItems,
-            Action itemCallback)
+            Action itemCallback,
+            bool canTrade = false,
+            Action tradeCallback = null,
+            bool canCancel = true)
         {
             EnsureInitialized();
             if (!isReady || unit == null)
@@ -186,8 +208,9 @@ namespace FE.Presentation
             onAttack = attackCallback;
             onSkill = skillCallback;
             onItem = itemCallback;
+            onTrade = tradeCallback;
             onWait = waitCallback;
-            onCancel = cancelCallback;
+            onCancel = canCancel ? cancelCallback : null;
 
             if (attackButton != null)
             {
@@ -232,9 +255,38 @@ namespace FE.Presentation
                 itemButton.gameObject.SetActive(false);
             }
 
+            bool hasTradeOption = canTrade && tradeCallback != null;
+            if (hasTradeOption)
+            {
+                EnsureTradeButton();
+                if (tradeButton != null)
+                {
+                    tradeButton.gameObject.SetActive(true);
+                    tradeButton.interactable = true;
+                    if (tradeButtonLabel != null)
+                    {
+                        tradeButtonLabel.text = "交换";
+                    }
+                }
+            }
+            else if (tradeButton != null)
+            {
+                tradeButton.gameObject.SetActive(false);
+            }
+
+            if (cancelButton != null)
+            {
+                cancelButton.interactable = canCancel;
+                if (cancelButtonLabel != null)
+                {
+                    cancelButtonLabel.text = canCancel ? "取消" : "取消(已锁)";
+                }
+            }
+
             int extraButtons =
                 (hasSkillOption && skillButton != null ? 1 : 0) +
-                (hasItemOption && itemButton != null ? 1 : 0);
+                (hasItemOption && itemButton != null ? 1 : 0) +
+                (hasTradeOption && tradeButton != null ? 1 : 0);
             RefreshPanelHeight(extraButtons);
             SetVisible(true);
             SelectDefaultButton();
@@ -245,6 +297,7 @@ namespace FE.Presentation
             onAttack = null;
             onSkill = null;
             onItem = null;
+            onTrade = null;
             onWait = null;
             onCancel = null;
 
@@ -256,6 +309,11 @@ namespace FE.Presentation
             if (itemButton != null)
             {
                 itemButton.gameObject.SetActive(false);
+            }
+
+            if (tradeButton != null)
+            {
+                tradeButton.gameObject.SetActive(false);
             }
 
             RefreshPanelHeight(0);
@@ -373,6 +431,48 @@ namespace FE.Presentation
             }
         }
 
+        private void EnsureTradeButton()
+        {
+            if (tradeButton != null)
+            {
+                if (tradeButtonLabel == null)
+                {
+                    tradeButtonLabel = tradeButton.GetComponentInChildren<TMP_Text>(true);
+                }
+
+                return;
+            }
+
+            Button template = itemButton != null ? itemButton : (attackButton != null ? attackButton : waitButton);
+            if (template == null)
+            {
+                return;
+            }
+
+            tradeButton = Instantiate(
+                template,
+                template.transform.parent,
+                false);
+            tradeButton.name = "TradeButton";
+            if (waitButton != null &&
+                waitButton.transform.parent == template.transform.parent)
+            {
+                tradeButton.transform.SetSiblingIndex(
+                    waitButton.transform.GetSiblingIndex());
+            }
+
+            tradeButton.onClick = new Button.ButtonClickedEvent();
+            tradeButton.onClick.AddListener(OnTradeClicked);
+
+            tradeButtonLabel =
+                tradeButton.GetComponentInChildren<TMP_Text>(true);
+            if (tradeButtonLabel != null)
+            {
+                tradeButtonLabel.color = new Color(0.76f, 0.56f, 0.12f, 1f);
+                tradeButtonLabel.text = "交换";
+            }
+        }
+
         private void RefreshPanelHeight(int extraButtonsCount)
         {
             if (panelRect == null)
@@ -423,6 +523,11 @@ namespace FE.Presentation
             if (itemButton != null)
             {
                 itemButton.onClick.RemoveListener(OnItemClicked);
+            }
+
+            if (tradeButton != null)
+            {
+                tradeButton.onClick.RemoveListener(OnTradeClicked);
             }
 
             if (waitButton != null)

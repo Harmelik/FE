@@ -327,6 +327,13 @@ namespace FE.Core
             return CurHP - oldHp;
         }
 
+        public bool CanEquipWeapon(WeaponProfile weapon)
+        {
+            return weapon != null &&
+                   UnitClass != null &&
+                   UnitClass.CanEquip(weapon.Category);
+        }
+
         public bool CanEquipInventorySlot(int slotIndex)
         {
             return !IsDead &&
@@ -335,6 +342,146 @@ namespace FE.Core
                    inventory[slotIndex].Kind == BattleItemKind.Weapon &&
                    inventory[slotIndex].Weapon != null &&
                    UnitClass.CanEquip(inventory[slotIndex].Weapon.Category);
+        }
+
+        public bool CanSwapInventorySlotWith(BattleUnit partner, int mySlot, int partnerSlot, out string reason)
+        {
+            reason = string.Empty;
+            if (partner == null || partner.Id == Id || IsDead || partner.IsDead)
+            {
+                reason = "无法与该目标交换物品。";
+                return false;
+            }
+
+            if (mySlot < 0 || mySlot >= MaxInventoryCapacity || partnerSlot < 0 || partnerSlot >= MaxInventoryCapacity)
+            {
+                reason = "无效的背包槽位。";
+                return false;
+            }
+
+            bool hasMyItem = mySlot < inventory.Count;
+            bool hasPartnerItem = partnerSlot < partner.inventory.Count;
+            if (!hasMyItem && !hasPartnerItem)
+            {
+                reason = "两个槽位均为空。";
+                return false;
+            }
+
+            if (hasMyItem && inventory[mySlot].Kind == BattleItemKind.Weapon && inventory[mySlot].Weapon != null && inventory[mySlot].Weapon.IsPersonal)
+            {
+                reason = $"「{inventory[mySlot].Weapon.DisplayName}」为专属武器，不可交换。";
+                return false;
+            }
+
+            if (hasPartnerItem && partner.inventory[partnerSlot].Kind == BattleItemKind.Weapon && partner.inventory[partnerSlot].Weapon != null && partner.inventory[partnerSlot].Weapon.IsPersonal)
+            {
+                reason = $"「{partner.inventory[partnerSlot].Weapon.DisplayName}」为专属武器，不可交换。";
+                return false;
+            }
+
+            // Simulate post-swap inventories to guarantee each unit retains >= 1 equippable weapon
+            var mySim = new List<InventoryItemEntry>(inventory);
+            var partnerSim = new List<InventoryItemEntry>(partner.inventory);
+            ApplySlotSwap(mySim, partnerSim, mySlot, partnerSlot);
+
+            if (!HasAnyEquippableWeapon(mySim))
+            {
+                reason = $"{DisplayName}至少需保留 1 把可装备武器。";
+                return false;
+            }
+
+            if (!partner.HasAnyEquippableWeapon(partnerSim))
+            {
+                reason = $"{partner.DisplayName}至少需保留 1 把可装备武器。";
+                return false;
+            }
+
+            return true;
+        }
+
+        public bool TrySwapInventorySlotWith(BattleUnit partner, int mySlot, int partnerSlot, out string reason)
+        {
+            if (!CanSwapInventorySlotWith(partner, mySlot, partnerSlot, out reason))
+            {
+                return false;
+            }
+
+            WeaponProfile myOldWeapon = EquippedWeapon;
+            WeaponProfile partnerOldWeapon = partner.EquippedWeapon;
+            ApplySlotSwap(inventory, partner.inventory, mySlot, partnerSlot);
+            RevalidateEquippedWeaponAfterSwap(myOldWeapon);
+            partner.RevalidateEquippedWeaponAfterSwap(partnerOldWeapon);
+            return true;
+        }
+
+        private bool HasAnyEquippableWeapon(List<InventoryItemEntry> list)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].Kind == BattleItemKind.Weapon && CanEquipWeapon(list[i].Weapon))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void RevalidateEquippedWeaponAfterSwap(WeaponProfile previousWeapon)
+        {
+            // Keep previously equipped weapon if still present & equippable
+            if (previousWeapon != null && CanEquipWeapon(previousWeapon))
+            {
+                for (int i = 0; i < inventory.Count; i++)
+                {
+                    if (inventory[i].Kind == BattleItemKind.Weapon && ReferenceEquals(inventory[i].Weapon, previousWeapon))
+                    {
+                        EquippedWeaponIndex = i;
+                        EquippedWeapon = inventory[i].Weapon;
+                        return;
+                    }
+                }
+            }
+
+            // Otherwise auto-equip first equippable weapon in inventory
+            for (int i = 0; i < inventory.Count; i++)
+            {
+                if (inventory[i].Kind == BattleItemKind.Weapon && CanEquipWeapon(inventory[i].Weapon))
+                {
+                    EquippedWeaponIndex = i;
+                    EquippedWeapon = inventory[i].Weapon;
+                    return;
+                }
+            }
+        }
+
+        private static void ApplySlotSwap(
+            List<InventoryItemEntry> listA,
+            List<InventoryItemEntry> listB,
+            int slotA,
+            int slotB)
+        {
+            bool hasA = slotA < listA.Count;
+            bool hasB = slotB < listB.Count;
+
+            if (hasA && hasB)
+            {
+                InventoryItemEntry temp = listA[slotA];
+                listA[slotA] = listB[slotB];
+                listB[slotB] = temp;
+            }
+            else if (hasA)
+            {
+                InventoryItemEntry item = listA[slotA];
+                listA.RemoveAt(slotA);
+                listB.Add(item);
+            }
+            else if (hasB)
+            {
+                InventoryItemEntry item = listB[slotB];
+                listB.RemoveAt(slotB);
+                listA.Add(item);
+            }
         }
 
         public bool CanUseConsumableSlot(int slotIndex)

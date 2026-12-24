@@ -89,7 +89,7 @@ namespace FE.Presentation
             rewindBadgeBg.gameObject.SetActive(true);
             int left = commandProcessor.RemainingRewinds;
             int max = commandProcessor.MaxRewinds;
-            rewindBadgeLabel.text = $"回溯 [H]：{left} / {max}";
+            rewindBadgeLabel.text = $"回溯 [R]：{left} / {max}";
             rewindBadgeBg.color = left > 0
                 ? new Color(0.08f, 0.12f, 0.18f, 0.90f)
                 : new Color(0.32f, 0.09f, 0.11f, 0.92f);

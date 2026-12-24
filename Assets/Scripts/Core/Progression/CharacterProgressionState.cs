@@ -163,6 +163,32 @@ namespace FE.Core
                 }
             }
 
+            // Persist traded weapons if all weapons in the unit's inventory carry Luban ConfigWeaponId
+            bool allWeaponsTracked = true;
+            var syncedWeapons = new List<int>();
+            for (int i = 0; i < unit.Inventory.Count; i++)
+            {
+                InventoryItemEntry entry = unit.Inventory[i];
+                if (entry.Kind != BattleItemKind.Weapon || entry.Weapon == null)
+                {
+                    continue;
+                }
+
+                if (entry.Weapon.ConfigWeaponId <= 0)
+                {
+                    allWeaponsTracked = false;
+                    break;
+                }
+
+                syncedWeapons.Add(entry.Weapon.ConfigWeaponId);
+            }
+
+            if (allWeaponsTracked)
+            {
+                weaponIds.Clear();
+                weaponIds.AddRange(syncedWeapons);
+            }
+
             // Persist exact remaining consumable charges (1.3B strict consumption rule)
             consumables.Clear();
             consumableItemIds.Clear();

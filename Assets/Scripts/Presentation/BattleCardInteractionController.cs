@@ -40,8 +40,12 @@ namespace FE.Presentation
         private CardInstance stagedCard;
         private UnitId? stagedCasterUnitId;
         private bool isExternalInputSuspended;
+        private bool isMulliganActive;
+        private readonly HashSet<CardInstanceId> mulliganSelectedIds = new();
+        private Action onMulliganCompleted;
 
         public bool IsAimingCard => activeCard != null;
+        public bool IsMulliganActive => isMulliganActive;
         public CardInstance StagedCard => stagedCard;
         public UnitId? StagedCasterUnitId => stagedCasterUnitId;
 
@@ -100,10 +104,59 @@ namespace FE.Presentation
             FlushPendingCardFlowAnimations(initialDelay: 0.18f);
         }
 
+        public void BeginInlineMulligan(Action onCompleted)
+        {
+            if (context?.Cards == null || !context.Cards.IsMulliganPending)
+            {
+                onCompleted?.Invoke();
+                return;
+            }
+
+            CancelCardAiming(refreshHud: false);
+            mulliganSelectedIds.Clear();
+            isMulliganActive = true;
+            onMulliganCompleted = onCompleted;
+            RefreshHud();
+        }
+
+        public void CancelInlineMulligan()
+        {
+            if (!isMulliganActive && mulliganSelectedIds.Count == 0 && onMulliganCompleted == null)
+            {
+                return;
+            }
+
+            isMulliganActive = false;
+            mulliganSelectedIds.Clear();
+            onMulliganCompleted = null;
+            cardHudView?.SetMulliganBarState(false, 0, 0, 0, null);
+        }
+
+        private void ConfirmInlineMulligan()
+        {
+            if (!isMulliganActive || context?.Cards == null)
+            {
+                return;
+            }
+
+            context.Cards.ApplyOpeningMulligan(mulliganSelectedIds, context.BattleRandom);
+            isMulliganActive = false;
+            mulliganSelectedIds.Clear();
+            cardHudView?.SetMulliganBarState(false, 0, 0, 0, null);
+            RefreshHud();
+            cardHudView?.PlayDrawPilePulse();
+            FlushPendingCardFlowAnimations(initialDelay: 0.04f);
+
+            Action cb = onMulliganCompleted;
+            onMulliganCompleted = null;
+            cb?.Invoke();
+        }
+
         public bool CanPlayCard(CardInstance card)
         {
             if (context == null ||
                 card == null ||
+                isMulliganActive ||
                 isExternalInputSuspended ||
                 context.Turns.CurrentPhase != BattlePhase.PlayerPhase ||
                 !context.Cards.TryGetHandCard(card.InstanceId, out _))
@@ -335,6 +388,12 @@ namespace FE.Presentation
 
             if (stagedCard.Profile.TargetKind == CardTargetKind.Self)
             {
+                if (CardTargetQuery.IsSelfBuffOnlyCard(stagedCard.Profile))
+                {
+                    validTargets.Add(unit);
+                    return true;
+                }
+
                 List<BattleUnit> shapeTargets = CardTargetQuery.IsAllyHealingCard(stagedCard.Profile)
                     ? CardTargetQuery.GetAffectedAllyTargetsInShape(
                         context,
@@ -446,6 +505,29 @@ namespace FE.Presentation
             {
                 return;
             }
+
+            if (isMulliganActive)
+            {
+                bool showMulliganHud = context.Turns.CurrentPhase == BattlePhase.PlayerPhase;
+                cardHudView.Refresh(
+                    context,
+                    canInteract: false,
+                    CanPlayCard,
+                    iconLookup,
+                    selectedCardId: null,
+                    stagedCardId: null,
+                    mulliganSelectedIds: mulliganSelectedIds);
+                cardHudView.SetDeckHudVisible(showMulliganHud);
+                cardHudView.SetMulliganBarState(
+                    showMulliganHud,
+                    mulliganSelectedIds.Count,
+                    context.Cards != null ? context.Cards.Hand.Count : 0,
+                    context.Cards != null ? context.Cards.DeferredWeaknessCount : 0,
+                    ConfirmInlineMulligan);
+                return;
+            }
+
+            cardHudView.SetMulliganBarState(false, 0, 0, 0, null);
 
             bool showDeckHud =
                 !isExternalInputSuspended &&
@@ -630,7 +712,8 @@ namespace FE.Presentation
             BattleCardItemView itemView,
             PointerEventData eventData)
         {
-            if (itemView == null ||
+            if (isMulliganActive ||
+                itemView == null ||
                 itemView.BoundCard == null ||
                 !CanPlayCard(itemView.BoundCard) ||
                 (selectionController != null && selectionController.IsBusyForCardInteraction))
@@ -694,6 +777,18 @@ namespace FE.Presentation
         {
             if (itemView == null || itemView.BoundCard == null)
             {
+                return;
+            }
+
+            if (isMulliganActive)
+            {
+                CardInstanceId id = itemView.BoundCard.InstanceId;
+                if (!mulliganSelectedIds.Remove(id))
+                {
+                    mulliganSelectedIds.Add(id);
+                }
+
+                RefreshHud();
                 return;
             }
 
@@ -1300,6 +1395,7 @@ namespace FE.Presentation
                 inputRouter.PointerMoved -= OnPointerMoved;
             }
 
+            CancelInlineMulligan();
             CancelCardAiming(refreshHud: false);
             ClearStagedCard(refreshHud: false);
             cardHudView?.CancelAllCardAnimations();

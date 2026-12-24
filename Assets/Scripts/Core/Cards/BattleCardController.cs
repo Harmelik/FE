@@ -80,13 +80,16 @@ namespace FE.Core
         private readonly CardInstance[] hand;
         private readonly CardInstance[] discardPile;
         private readonly CardInstance[] exhaustPile;
+        private readonly CardInstance[] deferredOpeningWeaknesses;
 
         public ReadOnlyCollection<CardInstance> DrawPile { get; }
         public ReadOnlyCollection<CardInstance> Hand { get; }
         public ReadOnlyCollection<CardInstance> DiscardPile { get; }
         public ReadOnlyCollection<CardInstance> ExhaustPile { get; }
+        public ReadOnlyCollection<CardInstance> DeferredOpeningWeaknesses { get; }
         public int NextInstanceId { get; }
         public bool IsInitialized { get; }
+        public bool IsMulliganPending { get; }
         public bool MoraleEarnedThisTurn { get; }
         public int PurpleUnitSkillsPlayedThisTurn { get; }
 
@@ -98,7 +101,9 @@ namespace FE.Core
             bool isInitialized,
             CardInstance[] exhaustPile = null,
             bool moraleEarnedThisTurn = false,
-            int purpleUnitSkillsPlayedThisTurn = 0)
+            int purpleUnitSkillsPlayedThisTurn = 0,
+            CardInstance[] deferredOpeningWeaknesses = null,
+            bool isMulliganPending = false)
         {
             this.drawPile = drawPile ??
                 throw new ArgumentNullException(nameof(drawPile));
@@ -107,14 +112,17 @@ namespace FE.Core
             this.discardPile = discardPile ??
                 throw new ArgumentNullException(nameof(discardPile));
             this.exhaustPile = exhaustPile ?? Array.Empty<CardInstance>();
+            this.deferredOpeningWeaknesses = deferredOpeningWeaknesses ?? Array.Empty<CardInstance>();
             NextInstanceId = nextInstanceId;
             IsInitialized = isInitialized;
+            IsMulliganPending = isMulliganPending;
             MoraleEarnedThisTurn = moraleEarnedThisTurn;
             PurpleUnitSkillsPlayedThisTurn = purpleUnitSkillsPlayedThisTurn;
             DrawPile = Array.AsReadOnly(this.drawPile);
             Hand = Array.AsReadOnly(this.hand);
             DiscardPile = Array.AsReadOnly(this.discardPile);
             ExhaustPile = Array.AsReadOnly(this.exhaustPile);
+            DeferredOpeningWeaknesses = Array.AsReadOnly(this.deferredOpeningWeaknesses);
         }
     }
 
@@ -171,8 +179,10 @@ namespace FE.Core
         private readonly List<CardInstance> hand = new();
         private readonly List<CardInstance> discardPile = new();
         private readonly List<CardInstance> exhaustPile = new();
+        private readonly List<CardInstance> deferredOpeningWeaknesses = new();
         private readonly List<CardDrawTriggerEvent> openingDrawTriggerEvents = new();
         private readonly List<CardFlowEvent> pendingFlowEvents = new();
+        private readonly bool enableOpeningMulligan;
         private readonly ReadOnlyCollection<CardInstance> drawPileView;
         private readonly ReadOnlyCollection<CardInstance> handView;
         private readonly ReadOnlyCollection<CardInstance> discardPileView;
@@ -189,16 +199,20 @@ namespace FE.Core
         public IReadOnlyList<CardDrawTriggerEvent> OpeningDrawTriggerEvents => openingDrawTriggerEventsView;
         public IReadOnlyList<CardFlowEvent> PendingFlowEvents => pendingFlowEventsView;
         public bool IsInitialized { get; private set; }
+        public bool IsMulliganPending { get; private set; }
+        public int DeferredWeaknessCount => deferredOpeningWeaknesses.Count;
         public bool MoraleEarnedThisTurn { get; private set; }
         public int PurpleUnitSkillsPlayedThisTurn { get; private set; }
         public bool HasDeck =>
-            drawPile.Count > 0 || hand.Count > 0 || discardPile.Count > 0 || exhaustPile.Count > 0;
+            drawPile.Count > 0 || hand.Count > 0 || discardPile.Count > 0 || exhaustPile.Count > 0 || deferredOpeningWeaknesses.Count > 0;
 
         public BattleCardController(
             BattleCardRules rules,
-            IEnumerable<CardProfile> initialDeck = null)
+            IEnumerable<CardProfile> initialDeck = null,
+            bool enableOpeningMulligan = false)
         {
             Rules = rules;
+            this.enableOpeningMulligan = enableOpeningMulligan;
             drawPileView = new ReadOnlyCollection<CardInstance>(drawPile);
             handView = new ReadOnlyCollection<CardInstance>(hand);
             discardPileView = new ReadOnlyCollection<CardInstance>(discardPile);
@@ -252,10 +266,92 @@ namespace FE.Core
                 throw new ArgumentNullException(nameof(random));
             }
 
+            if (enableOpeningMulligan)
+            {
+                deferredOpeningWeaknesses.Clear();
+                for (int i = drawPile.Count - 1; i >= 0; i--)
+                {
+                    if (drawPile[i].Profile != null && drawPile[i].Profile.Role == CardRole.Weakness)
+                    {
+                        deferredOpeningWeaknesses.Add(drawPile[i]);
+                        drawPile.RemoveAt(i);
+                    }
+                }
+            }
+
             Shuffle(drawPile, random);
             openingDrawTriggerEvents.Clear();
             IList<CardDrawTriggerEvent> targetEvents = triggerEvents ?? openingDrawTriggerEvents;
             Draw(Rules.OpeningHandSize, random, context, targetEvents);
+
+            if (enableOpeningMulligan && (hand.Count > 0 || deferredOpeningWeaknesses.Count > 0))
+            {
+                IsMulliganPending = true;
+            }
+        }
+
+        /// <summary>
+        /// Completes the one-time opening mulligan:
+        /// 1. Returns selected hand cards back into the weakness-free draw pile, shuffles, and draws replacements.
+        /// 2. Shuffles all deferred weakness cards into the draw pile so the opening hand is guaranteed weakness-free.
+        /// </summary>
+        public int ApplyOpeningMulligan(IReadOnlyCollection<CardInstanceId> replaceCardIds, IBattleRandom random)
+        {
+            if (!IsMulliganPending)
+            {
+                return 0;
+            }
+
+            if (random == null)
+            {
+                throw new ArgumentNullException(nameof(random));
+            }
+
+            pendingFlowEvents.Clear();
+            var returnedCards = new List<CardInstance>();
+            if (replaceCardIds != null && replaceCardIds.Count > 0)
+            {
+                var replaceSet = replaceCardIds as HashSet<CardInstanceId> ?? new HashSet<CardInstanceId>(replaceCardIds);
+                for (int i = hand.Count - 1; i >= 0; i--)
+                {
+                    if (replaceSet.Contains(hand[i].InstanceId))
+                    {
+                        returnedCards.Add(hand[i]);
+                        hand.RemoveAt(i);
+                    }
+                }
+
+                if (returnedCards.Count > 0)
+                {
+                    int firstDraw = Math.Min(returnedCards.Count, drawPile.Count);
+                    if (firstDraw > 0)
+                    {
+                        Draw(firstDraw, random, null, null);
+                    }
+
+                    drawPile.AddRange(returnedCards);
+                    int remainingDraw = returnedCards.Count - firstDraw;
+                    if (remainingDraw > 0)
+                    {
+                        Shuffle(drawPile, random);
+                        Draw(remainingDraw, random, null, null);
+                    }
+                }
+            }
+
+            if (deferredOpeningWeaknesses.Count > 0)
+            {
+                drawPile.AddRange(deferredOpeningWeaknesses);
+                deferredOpeningWeaknesses.Clear();
+            }
+
+            if (returnedCards.Count > 0 || drawPile.Count > 1)
+            {
+                Shuffle(drawPile, random);
+            }
+
+            IsMulliganPending = false;
+            return returnedCards.Count;
         }
 
         public List<CardFlowEvent> DrainFlowEvents()
@@ -474,7 +570,9 @@ namespace FE.Core
                 IsInitialized,
                 exhaustPile.ToArray(),
                 MoraleEarnedThisTurn,
-                PurpleUnitSkillsPlayedThisTurn);
+                PurpleUnitSkillsPlayedThisTurn,
+                deferredOpeningWeaknesses.ToArray(),
+                IsMulliganPending);
         }
 
         internal void RestoreState(BattleCardSnapshot snapshot)
@@ -492,8 +590,11 @@ namespace FE.Core
             discardPile.AddRange(snapshot.DiscardPile);
             exhaustPile.Clear();
             exhaustPile.AddRange(snapshot.ExhaustPile);
+            deferredOpeningWeaknesses.Clear();
+            deferredOpeningWeaknesses.AddRange(snapshot.DeferredOpeningWeaknesses);
             nextInstanceId = snapshot.NextInstanceId;
             IsInitialized = snapshot.IsInitialized;
+            IsMulliganPending = snapshot.IsMulliganPending;
             MoraleEarnedThisTurn = snapshot.MoraleEarnedThisTurn;
             PurpleUnitSkillsPlayedThisTurn = snapshot.PurpleUnitSkillsPlayedThisTurn;
             pendingFlowEvents.Clear();

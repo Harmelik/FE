@@ -65,6 +65,7 @@ namespace FE.Presentation
         private BattleObjectiveHudView activeObjectiveHud;
         private BattleLevelUpToastView levelUpToastView;
         private BattleSettlementPanelView settlementPanelView;
+        private BattleTradeView tradeView;
         private BattleContext activeBattleContext;
         private BattleCommandProcessor activeCommandProcessor;
         public BattleRewindCoordinator RewindCoordinator { get; private set; }
@@ -185,6 +186,9 @@ namespace FE.Presentation
             battleOutcomeView?.Hide();
             settlementPanelView?.Hide();
             levelUpToastView?.HideImmediate();
+            battleCardInteractionController?.CancelInlineMulligan();
+            battleSelectionController?.SetMulliganInspectMode(false);
+            tradeView?.HideImmediate();
 
             if (prepScreenController == null)
             {
@@ -262,7 +266,8 @@ namespace FE.Presentation
             activeCampaign?.CapturePrepState(prepSessionState);
             BattleContext finalContext = prepSessionState.BuildFinalBattleContext(
                 CreateMapForStage(prepSessionState.Stage, activeLubanMapConfig),
-                battleRandomSeed);
+                battleRandomSeed,
+                enableOpeningMulligan: true);
             prepScreenController?.ExitPrep();
             StartLiveBattle(finalContext, reuseExistingMapAndCamera: true);
         }
@@ -371,6 +376,7 @@ namespace FE.Presentation
             EnsureUnitInfoView();
             EnsureTerrainInfoView();
             EnsureInventoryView();
+            EnsureTradeView();
             EnsureAttackWeaponSelectView();
             EnsureUnitDetailView();
             levelUpToastView?.Bind(commandProcessor, context, battleInputRouter, RefreshUnitInfoAfterLevelUp);
@@ -386,6 +392,7 @@ namespace FE.Presentation
                 threatArrowPresenter);
             battleSelectionController.BindTerrainInfoView(terrainInfoView);
             battleSelectionController.BindInventoryView(battleInventoryView);
+            battleSelectionController.BindTradeView(tradeView);
             battleSelectionController.BindAttackWeaponSelectView(attackWeaponSelectView);
             battleSelectionController.BindUnitDetailView(unitDetailView);
             if (objectiveHudView != null)
@@ -513,6 +520,18 @@ namespace FE.Presentation
                     battleSelectionController,
                     battleOutcomeView);
             }
+
+            if (context.Cards != null && context.Cards.IsMulliganPending)
+            {
+                battleSelectionController.SetMulliganInspectMode(true);
+                battleTurnPresentationController.SetExternalInputSuspended(true);
+                battleCardInteractionController.BeginInlineMulligan(() =>
+                {
+                    battleSelectionController?.SetMulliganInspectMode(false);
+                    battleTurnPresentationController?.SetExternalInputSuspended(false);
+                    battleCardInteractionController?.RefreshHud();
+                });
+            }
         }
 
         private void OnCampaignVictory(BattleResultSummary summary)
@@ -570,6 +589,9 @@ namespace FE.Presentation
         private void OnCampaignDefeat(BattleResultSummary summary)
         {
             levelUpToastView?.HideImmediate();
+            battleCardInteractionController?.CancelInlineMulligan();
+            battleSelectionController?.SetMulliganInspectMode(false);
+            tradeView?.HideImmediate();
             bool canRewind = RewindCoordinator != null &&
                              RewindCoordinator.CanRewind &&
                              RewindCoordinator.History.Count > 0;
@@ -621,6 +643,20 @@ namespace FE.Presentation
             if (levelUpToastView == null)
             {
                 levelUpToastView = gameObject.AddComponent<BattleLevelUpToastView>();
+            }
+        }
+
+        private void EnsureTradeView()
+        {
+            if (tradeView != null)
+            {
+                return;
+            }
+
+            tradeView = GetComponent<BattleTradeView>();
+            if (tradeView == null)
+            {
+                tradeView = gameObject.AddComponent<BattleTradeView>();
             }
         }
 

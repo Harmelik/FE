@@ -18,6 +18,8 @@ namespace FE.Presentation
             ActionMenu,
             WeaponSelect,
             InventoryMenu,
+            TradeTarget,
+            TradeMenu,
             BattleForecast,
             CardSkillTargeting,
             UnitDetail,
@@ -49,7 +51,11 @@ namespace FE.Presentation
         private UnitInfoView unitInfoView;
         private TerrainInfoView terrainInfoView;
         private BattleInventoryView inventoryView;
+        private BattleTradeView tradeView;
         private BattleAttackWeaponSelectView attackWeaponSelectView;
+        private bool hasCommittedTradeThisAction;
+        private readonly List<BattleUnit> pendingTradePartners = new List<BattleUnit>();
+        private GridCoord? pendingTradeDestination;
         private BattleUnitDetailView unitDetailView;
         private ThreatArrowPresenter threatArrowPresenter;
         private BattleCardInteractionController cardInteractionController;
@@ -66,6 +72,7 @@ namespace FE.Presentation
         private BattleUnit inspectedDetailUnit;
         private BattleStatus detailReturnStatus;
         private bool isExternalInputSuspended;
+        private bool isMulliganInspectOnly;
         private bool isGlobalDangerZoneVisible;
 
         public event Action<BattleOutcomeResult> BattleEnded;
@@ -76,6 +83,7 @@ namespace FE.Presentation
 
         public bool CanOpenBattleMenu =>
             !isExternalInputSuspended &&
+            !isMulliganInspectOnly &&
             (cardInteractionController == null ||
              !cardInteractionController.IsAimingCard) &&
             (battleStatus == BattleStatus.Idle ||
@@ -99,6 +107,11 @@ namespace FE.Presentation
         public void BindInventoryView(BattleInventoryView view)
         {
             inventoryView = view;
+        }
+
+        public void BindTradeView(BattleTradeView view)
+        {
+            tradeView = view;
         }
 
         public void BindAttackWeaponSelectView(BattleAttackWeaponSelectView view)
@@ -181,6 +194,9 @@ namespace FE.Presentation
             this.combatPresentationController = combatPresentationController;
             this.unitInfoView = unitInfoView;
             this.threatArrowPresenter = threatArrowPresenter;
+            isMulliganInspectOnly = false;
+            pendingTradePartners.Clear();
+            pendingTradeDestination = null;
             skillTargetingController.Bind(
                 context,
                 gridMapView,
@@ -257,6 +273,12 @@ namespace FE.Presentation
             if (battleStatus == BattleStatus.CardSkillTargeting)
             {
                 HandleCardSkillTargetClick(grid);
+                return;
+            }
+
+            if (battleStatus == BattleStatus.TradeTarget)
+            {
+                HandleTradeTargetClick(grid);
                 return;
             }
 
@@ -937,6 +959,7 @@ namespace FE.Presentation
             }
 
             if (isExternalInputSuspended ||
+                isMulliganInspectOnly ||
                 (cardInteractionController != null && cardInteractionController.IsAimingCard) ||
                 (battleStatus != BattleStatus.Idle && battleStatus != BattleStatus.UnitSelected))
             {
@@ -962,6 +985,7 @@ namespace FE.Presentation
             if (unitDetailView == null ||
                 context == null ||
                 isExternalInputSuspended ||
+                isMulliganInspectOnly ||
                 (cardInteractionController != null && cardInteractionController.IsAimingCard) ||
                 (battleStatus != BattleStatus.Idle && battleStatus != BattleStatus.UnitSelected))
             {
@@ -1145,6 +1169,11 @@ namespace FE.Presentation
 
         private void OnEscapePressed()
         {
+            if (isExternalInputSuspended || isMulliganInspectOnly)
+            {
+                return;
+            }
+
             if (cardInteractionController != null &&
                 cardInteractionController.IsAimingCard)
             {
@@ -1161,6 +1190,12 @@ namespace FE.Presentation
             if (battleStatus == BattleStatus.WeaponSelect)
             {
                 CloseWeaponSelectToActionMenu();
+                return;
+            }
+
+            if (battleStatus == BattleStatus.TradeTarget)
+            {
+                CancelTradeTargetToActionMenu();
                 return;
             }
 
@@ -1353,6 +1388,15 @@ namespace FE.Presentation
                     destination))
                 : null;
 
+            List<BattleUnit> adjacentAllies = FindAdjacentAliveAllies(selectedUnit, destination);
+            bool canTrade = adjacentAllies.Count > 0 && tradeView != null;
+            Action tradeAction = canTrade
+                ? (Action)(() => EnterTradeTargetSelection(
+                    selectedUnit,
+                    destination,
+                    adjacentAllies))
+                : null;
+
             ChangeState(BattleStatus.ActionMenu);
             actionMenuView.Show(
                 selectedUnit,
@@ -1367,7 +1411,227 @@ namespace FE.Presentation
                 canUseSkill,
                 skillAction,
                 canOpenItems,
-                itemAction);
+                itemAction,
+                canTrade,
+                tradeAction,
+                canCancel: !hasCommittedTradeThisAction);
+        }
+
+        private List<BattleUnit> FindAdjacentAliveAllies(BattleUnit actor, GridCoord destination)
+        {
+            var allies = new List<BattleUnit>();
+            if (context == null || actor == null)
+            {
+                return allies;
+            }
+
+            IReadOnlyList<BattleUnit> all = context.Units.AllUnits;
+            for (int i = 0; i < all.Count; i++)
+            {
+                BattleUnit other = all[i];
+                if (other == null || other.IsDead || other.Fac != Faction.Player || other.Id == actor.Id)
+                {
+                    continue;
+                }
+
+                int dist = Math.Abs(destination.x - other.CurGrid.x) + Math.Abs(destination.y - other.CurGrid.y);
+                if (dist == 1)
+                {
+                    allies.Add(other);
+                }
+            }
+
+            return allies;
+        }
+
+        private void EnterTradeTargetSelection(
+            BattleUnit unit,
+            GridCoord destination,
+            List<BattleUnit> partners)
+        {
+            if (unit == null || partners == null || partners.Count == 0)
+            {
+                return;
+            }
+
+            actionMenuView?.Hide();
+            HideHoverInfoPanels();
+            threatArrowPresenter?.Hide();
+            battlePath?.HidePath();
+            gridMapView?.ClearPreviewAttackRange();
+            gridMapView?.ClearAttackTargets();
+
+            pendingTradePartners.Clear();
+            pendingTradePartners.AddRange(partners);
+            pendingTradeDestination = destination;
+
+            var highlights = new Dictionary<GridCoord, GridMapView.CardTileHighlight>(partners.Count);
+            Color baseCol = new Color(0.20f, 0.86f, 0.64f, 0.72f);
+            Color pulseCol = new Color(0.46f, 0.98f, 0.80f, 0.96f);
+            for (int i = 0; i < partners.Count; i++)
+            {
+                if (partners[i] != null && !partners[i].IsDead)
+                {
+                    highlights[partners[i].CurGrid] = new GridMapView.CardTileHighlight(baseCol, pulseCol, 4.2f);
+                }
+            }
+
+            gridMapView?.SetCardHighlights(highlights);
+            cardInteractionController?.ShowCustomPrompt("交换 · 请选择相邻友军（左键确认，右键 / Esc 返回行动菜单）");
+            ChangeState(BattleStatus.TradeTarget);
+        }
+
+        private BattleUnit FindPendingTradePartnerAt(GridCoord grid)
+        {
+            for (int i = 0; i < pendingTradePartners.Count; i++)
+            {
+                BattleUnit candidate = pendingTradePartners[i];
+                if (candidate != null && !candidate.IsDead && candidate.CurGrid == grid)
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+
+        private void HandleTradeTargetHover(GridCoord? grid)
+        {
+            RefreshUnitInfo(grid);
+            if (!grid.HasValue || !context.Map.IsInside(grid.Value))
+            {
+                gridMapView?.ClearHovered();
+                cardInteractionController?.ShowCustomPrompt("交换 · 请选择相邻友军（左键确认，右键 / Esc 返回行动菜单）");
+                return;
+            }
+
+            gridMapView?.SetHovered(grid.Value);
+            BattleUnit partner = FindPendingTradePartnerAt(grid.Value);
+            if (partner != null)
+            {
+                cardInteractionController?.ShowCustomPrompt($"交换 · 点击与「{partner.DisplayName}」交换物品（右键 / Esc 返回行动菜单）");
+            }
+            else
+            {
+                cardInteractionController?.ShowCustomPrompt("交换 · 请选择相邻友军（左键确认，右键 / Esc 返回行动菜单）");
+            }
+        }
+
+        private void HandleTradeTargetClick(GridCoord grid)
+        {
+            if (isExternalInputSuspended || curSelectPlayer == null || !pendingTradeDestination.HasValue)
+            {
+                return;
+            }
+
+            BattleUnit partner = FindPendingTradePartnerAt(grid);
+            if (partner == null)
+            {
+                return;
+            }
+
+            GridCoord destination = pendingTradeDestination.Value;
+            gridMapView?.ClearCardHighlights();
+            cardInteractionController?.HidePrompt();
+            OpenTradeMenu(curSelectPlayer, destination, partner);
+        }
+
+        private void CancelTradeTargetToActionMenu()
+        {
+            if (battleStatus != BattleStatus.TradeTarget)
+            {
+                return;
+            }
+
+            gridMapView?.ClearCardHighlights();
+            cardInteractionController?.HidePrompt();
+            pendingTradePartners.Clear();
+            pendingTradeDestination = null;
+
+            if (curSelectPlayer != null && previewGrid.HasValue)
+            {
+                RefreshPostMoveAttackTargets(curSelectPlayer, previewGrid.Value);
+            }
+
+            ShowMoveActionMenu();
+        }
+
+        private void OpenTradeMenu(
+            BattleUnit unit,
+            GridCoord destination,
+            BattleUnit partner)
+        {
+            if (unit == null || tradeView == null || partner == null)
+            {
+                return;
+            }
+
+            HideHoverInfoPanels();
+            threatArrowPresenter?.Hide();
+            ChangeState(BattleStatus.TradeMenu);
+            tradeView.Open(
+                unit,
+                partner,
+                () => hasCommittedTradeThisAction,
+                (BattleUnit targetPartner, int actorSlot, int partnerSlot, out string message) =>
+                {
+                    message = string.Empty;
+                    if (!unit.CanSwapInventorySlotWith(targetPartner, actorSlot, partnerSlot, out message))
+                    {
+                        return false;
+                    }
+
+                    // Keep one open UnitActionTransaction for the entire unit turn (merged with final Attack/UnitSkill/Item/Wait)
+                    commandProcessor.BeginUnitAction(unit.Id);
+                    BattleCommandResult res = commandProcessor.Execute(
+                        new TradeItemsCommand(unit.Id, destination, targetPartner.Id, actorSlot, partnerSlot));
+                    if (!res.IsSuccess)
+                    {
+                        message = res.ErrorMessage;
+                        if (!hasCommittedTradeThisAction)
+                        {
+                            commandProcessor.CancelUnitAction();
+                        }
+                        return false;
+                    }
+
+                    hasCommittedTradeThisAction = true;
+                    battleUnitsViewController?.RefreshAfterCommand(context);
+                    RefreshPostMoveAttackTargets(unit, destination);
+                    message = "交换完成，双方主手装备已自动重算。";
+                    return true;
+                },
+                CloseTradeMenuAfterAction);
+        }
+
+        private void CloseTradeMenuAfterAction()
+        {
+            if (battleStatus != BattleStatus.TradeMenu)
+            {
+                return;
+            }
+
+            if (!hasCommittedTradeThisAction &&
+                curSelectPlayer != null &&
+                pendingTradeDestination.HasValue &&
+                pendingTradePartners.Count > 0)
+            {
+                EnterTradeTargetSelection(
+                    curSelectPlayer,
+                    pendingTradeDestination.Value,
+                    new List<BattleUnit>(pendingTradePartners));
+                return;
+            }
+
+            pendingTradePartners.Clear();
+            pendingTradeDestination = null;
+
+            if (curSelectPlayer != null && previewGrid.HasValue)
+            {
+                RefreshPostMoveAttackTargets(curSelectPlayer, previewGrid.Value);
+            }
+
+            ShowMoveActionMenu();
         }
 
         private void OpenInventoryMenu(
@@ -1828,6 +2092,11 @@ namespace FE.Presentation
 
         private void CancelMovePreview()
         {
+            if (hasCommittedTradeThisAction)
+            {
+                return;
+            }
+
             if ((battleStatus != BattleStatus.MovePreviewing &&
                  battleStatus != BattleStatus.ActionMenu &&
                  battleStatus != BattleStatus.InventoryMenu) ||
@@ -1851,10 +2120,16 @@ namespace FE.Presentation
             preWeaponSelectEquippedIndex = null;
             forecastEnteredFromWeaponSelect = false;
             pendingQuickEngagePlan = null;
+            hasCommittedTradeThisAction = false;
+            pendingTradePartners.Clear();
+            pendingTradeDestination = null;
+            tradeView?.HideImmediate();
             battleCameraController?.ClearTrackedTarget();
             unitView.ClearHealthPreview();
             attackWeaponSelectView?.Hide();
             inventoryView?.Hide();
+            tradeView?.HideImmediate();
+            hasCommittedTradeThisAction = false;
             actionMenuView.Hide();
             resultView.Hide();
             battlePath.HidePath();
@@ -1906,6 +2181,11 @@ namespace FE.Presentation
                 return;
             }
 
+            if (isExternalInputSuspended || isMulliganInspectOnly)
+            {
+                return;
+            }
+
             if (cardInteractionController != null &&
                 cardInteractionController.IsAimingCard)
             {
@@ -1948,6 +2228,19 @@ namespace FE.Presentation
                 case BattleStatus.InventoryMenu:
                     CloseInventoryMenuToActionMenu();
                     break;
+                case BattleStatus.TradeTarget:
+                    CancelTradeTargetToActionMenu();
+                    break;
+                case BattleStatus.TradeMenu:
+                    if (tradeView != null && tradeView.IsOpen)
+                    {
+                        tradeView.Close();
+                    }
+                    else
+                    {
+                        CloseTradeMenuAfterAction();
+                    }
+                    break;
                 case BattleStatus.BattleForecast:
                     if (forecastEnteredFromWeaponSelect && attackWeaponSelectView != null)
                     {
@@ -1969,7 +2262,7 @@ namespace FE.Presentation
 
         private void OnSubmitRequested()
         {
-            if (isExternalInputSuspended)
+            if (isExternalInputSuspended || isMulliganInspectOnly)
             {
                 return;
             }
@@ -1977,6 +2270,16 @@ namespace FE.Presentation
             if (battleStatus == BattleStatus.BattleForecast)
             {
                 OnConfirmPressed();
+                return;
+            }
+
+            if (battleStatus == BattleStatus.TradeTarget)
+            {
+                if (gridCursor != null && gridCursor.CurrentGrid.HasValue)
+                {
+                    HandleTradeTargetClick(gridCursor.CurrentGrid.Value);
+                }
+
                 return;
             }
 
@@ -2055,6 +2358,11 @@ namespace FE.Presentation
 
         private void OnEscapeInputRequested()
         {
+            if (isMulliganInspectOnly)
+            {
+                return;
+            }
+
             if (battleStatus == BattleStatus.UnitDetail)
             {
                 CloseUnitDetail();
@@ -2064,6 +2372,8 @@ namespace FE.Presentation
             if ((cardInteractionController != null &&
                  cardInteractionController.IsAimingCard) ||
                 battleStatus == BattleStatus.InventoryMenu ||
+                battleStatus == BattleStatus.TradeTarget ||
+                battleStatus == BattleStatus.TradeMenu ||
                 battleStatus == BattleStatus.BattleForecast ||
                 battleStatus == BattleStatus.CardSkillTargeting)
             {
@@ -2095,6 +2405,10 @@ namespace FE.Presentation
             preWeaponSelectEquippedIndex = null;
             forecastEnteredFromWeaponSelect = false;
             pendingQuickEngagePlan = null;
+            hasCommittedTradeThisAction = false;
+            pendingTradePartners.Clear();
+            pendingTradeDestination = null;
+            tradeView?.HideImmediate();
             battleCameraController?.ClearTrackedTarget();
             curOpUnitView?.ClearHealthPreview();
             curOpUnitView = null;
@@ -2113,6 +2427,8 @@ namespace FE.Presentation
             resultView.Hide();
             attackWeaponSelectView?.Hide();
             inventoryView?.Hide();
+            tradeView?.HideImmediate();
+            hasCommittedTradeThisAction = false;
             actionMenuView.Hide();
             cardInteractionController?.HidePrompt();
             battleUnitsViewController.RefreshActionStates(context);
@@ -2324,6 +2640,10 @@ namespace FE.Presentation
             resultView.Hide();
             attackWeaponSelectView?.Hide();
             inventoryView?.Hide();
+            tradeView?.HideImmediate();
+            hasCommittedTradeThisAction = false;
+            pendingTradePartners.Clear();
+            pendingTradeDestination = null;
             actionMenuView.Hide();
             HideHoverInfoPanels();
             cardInteractionController?.HidePrompt();
@@ -2398,6 +2718,9 @@ namespace FE.Presentation
 
             ClearEnemySelections();
             ClearHoveredUnitRange();
+            pendingTradePartners.Clear();
+            pendingTradeDestination = null;
+            gridMapView?.ClearCardHighlights();
             HideHoverInfoPanels();
             threatArrowPresenter?.Hide();
             ChangeState(BattleStatus.BattleEnded);
@@ -2436,6 +2759,16 @@ namespace FE.Presentation
                 battlePath?.HidePath();
                 gridMapView.ClearPreviewAttackRange();
                 cardInteractionController.HandleHoverGrid(grid);
+                return;
+            }
+
+            if (battleStatus == BattleStatus.TradeTarget)
+            {
+                threatArrowPresenter?.Hide();
+                ClearHoveredUnitRange();
+                battlePath?.HidePath();
+                gridMapView?.ClearPreviewAttackRange();
+                HandleTradeTargetHover(grid);
                 return;
             }
 
@@ -2695,9 +3028,33 @@ namespace FE.Presentation
             terrainInfoView?.Hide();
         }
 
+        public void SetMulliganInspectMode(bool active)
+        {
+            if (isMulliganInspectOnly == active)
+            {
+                return;
+            }
+
+            isMulliganInspectOnly = active;
+            if (active)
+            {
+                battlePath?.HidePath();
+                ClearHoveredUnitRange();
+            }
+
+            RefreshPointerInputEnabled();
+            if (!active)
+            {
+                RefreshIdleThreatArrowsIfIdle();
+            }
+
+            cardInteractionController?.RefreshHud();
+        }
+
         private bool CanHandleGridInput()
         {
             return !isExternalInputSuspended &&
+                   !isMulliganInspectOnly &&
                    (battleStatus == BattleStatus.Idle ||
                     battleStatus == BattleStatus.UnitSelected);
         }
@@ -2844,6 +3201,7 @@ namespace FE.Presentation
             bool isPlayable =
                 battleStatus == BattleStatus.Idle ||
                 battleStatus == BattleStatus.UnitSelected ||
+                battleStatus == BattleStatus.TradeTarget ||
                 battleStatus == BattleStatus.BattleForecast ||
                 battleStatus == BattleStatus.CardSkillTargeting;
             bool isEnabled =
@@ -2852,11 +3210,13 @@ namespace FE.Presentation
             gridCursor.SetNavigationEnabled(
                 isEnabled &&
                 (battleStatus == BattleStatus.Idle ||
-                 battleStatus == BattleStatus.UnitSelected));
+                 battleStatus == BattleStatus.UnitSelected ||
+                 battleStatus == BattleStatus.TradeTarget));
             battleCameraController?.SetInputEnabled(
                 isEnabled &&
                 (battleStatus == BattleStatus.Idle ||
-                 battleStatus == BattleStatus.UnitSelected));
+                 battleStatus == BattleStatus.UnitSelected ||
+                 battleStatus == BattleStatus.TradeTarget));
         }
 
         public void Dispose()
@@ -2911,6 +3271,8 @@ namespace FE.Presentation
             {
                 inventoryView.Hide();
             }
+
+            tradeView?.HideImmediate();
 
             if (unitDetailView != null)
             {

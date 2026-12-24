@@ -91,14 +91,25 @@ namespace FE.Core
 
         internal void RecordCardPlay(
             BattleSnapshot beforeState,
-            CardPlayResult cardPlayResult)
+            CardPlayResult cardPlayResult,
+            IReadOnlyList<BattleHistoryStep> priorSteps = null)
         {
+            BattleHistoryStep[] copiedSteps = Array.Empty<BattleHistoryStep>();
+            if (priorSteps != null && priorSteps.Count > 0)
+            {
+                copiedSteps = new BattleHistoryStep[priorSteps.Count];
+                for (int i = 0; i < priorSteps.Count; i++)
+                {
+                    copiedSteps[i] = priorSteps[i];
+                }
+            }
+
             entries.Add(new BattleHistoryEntry(
                 BattleHistoryKind.CardPlay,
                 beforeState,
                 cardPlayResult.CasterUnitId,
                 cardPlayResult.CasterUnitId.HasValue ? Faction.Player : null,
-                Array.Empty<BattleHistoryStep>(),
+                copiedSteps,
                 null,
                 cardPlayResult));
             TrimOldestEntries();
