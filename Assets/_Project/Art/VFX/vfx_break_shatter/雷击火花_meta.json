@@ -1,0 +1,259 @@
+{
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "frameCount": 20,
+  "fps": 24,
+  "bakeMs": 83.43150000000001,
+  "telemetry": [
+    {
+      "layerId": "n_body",
+      "parentCompositeId": null,
+      "frame": 0,
+      "impact": 1,
+      "bounds": {
+        "minX": 27,
+        "minY": 36,
+        "maxX": 93,
+        "maxY": 89
+      },
+      "energy": 1,
+      "headX": 64,
+      "headY": 64,
+      "width": 18,
+      "maxWidth": 27.3,
+      "erode": 0,
+      "length": 56,
+      "head": 0
+    },
+    {
+      "layerId": "n_body",
+      "parentCompositeId": null,
+      "frame": 1,
+      "impact": 0.7023809523809524,
+      "bounds": {
+        "minX": 15,
+        "minY": 28,
+        "maxX": 117,
+        "maxY": 104
+      },
+      "energy": 1,
+      "headX": 64,
+      "headY": 64,
+      "width": 18,
+      "maxWidth": 27.3,
+      "erode": 0,
+      "length": 56,
+      "head": 0.9838506596405152
+    },
+    {
+      "layerId": "n_body",
+      "parentCompositeId": null,
+      "frame": 2,
+      "impact": 0.4047619047619049,
+      "bounds": {
+        "minX": 8,
+        "minY": 20,
+        "maxX": 126,
+        "maxY": 116
+      },
+      "energy": 1,
+      "headX": 64,
+      "headY": 64,
+      "width": 18,
+      "maxWidth": 27.3,
+      "erode": 0,
+      "length": 56,
+      "head": 1
+    },
+    {
+      "layerId": "n_body",
+      "parentCompositeId": null,
+      "frame": 3,
+      "impact": 0.1071428571428572,
+      "bounds": {
+        "minX": 2,
+        "minY": 23,
+        "maxX": 122,
+        "maxY": 108
+      },
+      "energy": 1,
+      "headX": 64,
+      "headY": 64,
+      "width": 18,
+      "maxWidth": 27.3,
+      "erode": 0,
+      "length": 56,
+      "head": 1
+    },
+    {
+      "layerId": "n_body",
+      "parentCompositeId": null,
+      "frame": 4,
+      "impact": 0,
+      "bounds": {
+        "minX": 7,
+        "minY": 20,
+        "maxX": 122,
+        "maxY": 119
+      },
+      "energy": 0.9754770676345658,
+      "headX": 64,
+      "headY": 64,
+      "width": 18,
+      "maxWidth": 27.3,
+      "erode": 0.024522932365434236,
+      "length": 56,
+      "head": 1
+    },
+    {
+      "layerId": "n_body",
+      "parentCompositeId": null,
+      "frame": 5,
+      "impact": 0,
+      "bounds": {
+        "minX": 11,
+        "minY": 16,
+        "maxX": 123,
+        "maxY": 109
+      },
+      "energy": 0.8822858788607195,
+      "headX": 64,
+      "headY": 64,
+      "width": 18,
+      "maxWidth": 27.3,
+      "erode": 0.1177141211392805,
+      "length": 56,
+      "head": 1
+    },
+    {
+      "layerId": "n_body",
+      "parentCompositeId": null,
+      "frame": 6,
+      "impact": 0,
+      "bounds": {
+        "minX": 12,
+        "minY": 18,
+        "maxX": 121,
+        "maxY": 118
+      },
+      "energy": 0.739196194373198,
+      "headX": 64,
+      "headY": 64,
+      "width": 18,
+      "maxWidth": 27.3,
+      "erode": 0.26080380562680205,
+      "length": 56,
+      "head": 1
+    },
+    {
+      "layerId": "n_body",
+      "parentCompositeId": null,
+      "frame": 7,
+      "impact": 0,
+      "bounds": {
+        "minX": 3,
+        "minY": 19,
+        "maxX": 123,
+        "maxY": 109
+      },
+      "energy": 0.5672373869441165,
+      "headX": 64,
+      "headY": 64,
+      "width": 18,
+      "maxWidth": 27.3,
+      "erode": 0.43276261305588354,
+      "length": 56,
+      "head": 1
+    },
+    {
+      "layerId": "n_body",
+      "parentCompositeId": null,
+      "frame": 8,
+      "impact": 0,
+      "bounds": {
+        "minX": 26,
+        "minY": 20,
+        "maxX": 121,
+        "maxY": 110
+      },
+      "energy": 0.3874388293455906,
+      "headX": 64,
+      "headY": 64,
+      "width": 18,
+      "maxWidth": 27.3,
+      "erode": 0.6125611706544094,
+      "length": 56,
+      "head": 1
+    },
+    {
+      "layerId": "n_body",
+      "parentCompositeId": null,
+      "frame": 9,
+      "impact": 0,
+      "bounds": {
+        "minX": 23,
+        "minY": 34,
+        "maxX": 112,
+        "maxY": 93
+      },
+      "energy": 0.2208298943497352,
+      "headX": 64,
+      "headY": 64,
+      "width": 18,
+      "maxWidth": 27.3,
+      "erode": 0.7791701056502648,
+      "length": 56,
+      "head": 1
+    },
+    {
+      "layerId": "n_body",
+      "parentCompositeId": null,
+      "frame": 10,
+      "impact": 0,
+      "bounds": {
+        "minX": 27,
+        "minY": 45,
+        "maxX": 101,
+        "maxY": 90
+      },
+      "energy": 0.08843995472866606,
+      "headX": 64,
+      "headY": 64,
+      "width": 18,
+      "maxWidth": 27.3,
+      "erode": 0.9115600452713339,
+      "length": 56,
+      "head": 1
+    },
+    {
+      "layerId": "n_body",
+      "parentCompositeId": null,
+      "frame": 11,
+      "impact": 0,
+      "bounds": null,
+      "energy": 0.011298383254498279,
+      "headX": 64,
+      "headY": 64,
+      "width": 18,
+      "maxWidth": 27.3,
+      "erode": 0.9887016167455017,
+      "length": 56,
+      "head": 1
+    },
+    {
+      "layerId": "n_body",
+      "parentCompositeId": null,
+      "frame": 12,
+      "impact": 0,
+      "bounds": null,
+      "energy": 0,
+      "headX": 64,
+      "headY": 64,
+      "width": 4,
+      "maxWidth": 21,
+      "erode": 1,
+      "length": 36,
+      "head": 1
+    }
+  ]
+}

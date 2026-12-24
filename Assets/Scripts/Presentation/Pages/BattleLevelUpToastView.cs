@@ -19,21 +19,27 @@ namespace FE.Presentation
         private enum ViewState
         {
             Idle,
+            EnteringStrip,
             RollingExp,
             HoldingSimpleStrip,
             FlashingOverflow,
+            ExitingStrip,
             ShowingLevelUpModal
         }
 
+        private const float EnterDuration = 0.22f;
         private const float RollDuration = 0.55f;
-        private const float SimpleHoldDuration = 2.0f;
-        private const float MasteryHoldDuration = 2.4f;
-        private const float OverflowFlashDuration = 0.45f;
-        private const float OverflowFlashWithMasteryDuration = 0.55f;
+        private const float SimpleHoldDuration = 0.78f;
+        private const float MasteryHoldDuration = 1.15f;
+        private const float OverflowFlashDuration = 0.48f;
+        private const float OverflowFlashWithMasteryDuration = 0.58f;
+        private const float ExitDuration = 0.18f;
+        private const float StripPostCombatY = 112f;
+        private const float StripIdleMapY = 240f;
         private const float StarPopDuration = 0.52f;
         private const float StarRingDuration = 0.58f;
         private const float MasteryBarFlashDuration = 0.45f;
-        private const float StatStaggerInterval = 0.08f;
+        private const float StatStaggerInterval = 0.035f;
         private const float ModalConfirmGuardDuration = 0.22f;
 
         private const float StripNormalHeight = 98f;
@@ -77,20 +83,22 @@ namespace FE.Presentation
         private Canvas toastCanvas;
         private bool isBuilt;
 
-        // Floating Combat EXP Strip (bottom-center above BattleCardHudView)
+        // Floating Combat EXP Strip (bottom-center after Clash or above BattleCardHudView)
         private GameObject stripRoot;
         private RectTransform stripRect;
+        private CanvasGroup stripCanvasGroup;
         private Image stripBg;
-        private Outline stripOutline;
+        private Image[] stripBorderLines;
         private TMP_Text stripPortraitGlyph;
         private TMP_Text stripNameText;
         private TMP_Text stripLvText;
+        private GameObject stripLevelUpPillRoot;
         private TMP_Text stripExpDeltaText;
         private TMP_Text stripExpNumText;
         private Image stripExpFill;
         private GameObject stripMasteryRowRoot;
         private TMP_Text stripMasteryClassText;
-        private Outline stripMasteryTrackOutline;
+        private Image[] stripMasteryTrackBorders;
         private Image stripMasteryFill;
         private TMP_Text stripMasteryNumText;
         private TMP_Text stripStarText;
@@ -126,6 +134,11 @@ namespace FE.Presentation
         private bool wasAlreadyMastered;
         private bool starAnimActive;
         private float starAnimTimer;
+        private bool isCombatDeferred;
+        private bool useLowerPostCombatAnchor;
+        private float stripTargetY = StripIdleMapY;
+
+        public bool IsBusyOrPending => viewState != ViewState.Idle || pendingQueue.Count > 0;
 
         public bool HasActiveOrPendingLevelUp
         {
@@ -183,6 +196,33 @@ namespace FE.Presentation
             callback?.Invoke();
         }
 
+        public void SetCombatDeferred(bool deferred)
+        {
+            isCombatDeferred = deferred;
+            if (!deferred && viewState == ViewState.Idle && pendingQueue.Count > 0)
+            {
+                useLowerPostCombatAnchor = false;
+                StartNextEventOrFinish();
+            }
+        }
+
+        public System.Collections.IEnumerator FlushAndWaitForCurrentSequenceRoutine(bool lowerPostCombatAnchor = true)
+        {
+            useLowerPostCombatAnchor = lowerPostCombatAnchor;
+            isCombatDeferred = false;
+            if (viewState == ViewState.Idle && pendingQueue.Count > 0)
+            {
+                StartNextEventOrFinish();
+            }
+
+            while (viewState != ViewState.Idle || pendingQueue.Count > 0)
+            {
+                yield return null;
+            }
+
+            useLowerPostCombatAnchor = false;
+        }
+
         public void HideImmediate()
         {
             pendingQueue.Clear();
@@ -193,6 +233,8 @@ namespace FE.Presentation
             modalElapsed = 0f;
             starAnimActive = false;
             starAnimTimer = 0f;
+            isCombatDeferred = false;
+            useLowerPostCombatAnchor = false;
             RestoreWorldInputIfSuspended();
 
             if (stripRoot != null)
@@ -236,7 +278,7 @@ namespace FE.Presentation
                 }
             }
 
-            if (viewState == ViewState.Idle)
+            if (!isCombatDeferred && viewState == ViewState.Idle)
             {
                 StartNextEventOrFinish();
             }
@@ -281,7 +323,7 @@ namespace FE.Presentation
             rollStartExp = Mathf.Clamp(currentEvent.OldExp, 0, 100);
             rollTargetExp = currentEvent.HasLevelUp ? 100 : Mathf.Clamp(currentEvent.NewExp, 0, 100);
             stateTimer = 0f;
-            viewState = ViewState.RollingExp;
+            viewState = ViewState.EnteringStrip;
         }
 
         private void TryFlushPostLevelUpCallback()
@@ -301,6 +343,17 @@ namespace FE.Presentation
             if (stripPortraitGlyph != null) stripPortraitGlyph.text = GetMonogram(evt.UnitName);
             if (stripNameText != null) stripNameText.text = evt.UnitName;
             if (stripLvText != null) stripLvText.text = $"LV.{evt.OldLevel}";
+            if (stripLevelUpPillRoot != null) stripLevelUpPillRoot.SetActive(false);
+
+            stripTargetY = useLowerPostCombatAnchor ? StripPostCombatY : StripIdleMapY;
+            if (stripCanvasGroup != null)
+            {
+                stripCanvasGroup.alpha = 0f;
+            }
+            if (stripRect != null)
+            {
+                stripRect.anchoredPosition = new Vector2(0f, stripTargetY - 18f);
+            }
 
             if (stripExpDeltaText != null)
             {
@@ -320,12 +373,11 @@ namespace FE.Presentation
                 stripExpFill.color = Color.Lerp(ExpCyanColor, ExpGoldColor, ratio * 0.65f);
             }
 
-            if (stripOutline != null)
-            {
-                stripOutline.effectColor = evt.HasLevelUp || evt.NewlyMasteredClass
+            SetBordersColor(
+                stripBorderLines,
+                evt.HasLevelUp || evt.NewlyMasteredClass
                     ? PrepUiTheme.GoldBright
-                    : PrepUiTheme.GoldBorder;
-            }
+                    : PrepUiTheme.GoldBorder);
 
             // Class mastery mini-bar initialization
             requiredMastery = Math.Max(0, evt.RequiredMasteryExp);
@@ -360,10 +412,7 @@ namespace FE.Presentation
                 stripMasteryFill.color = alreadyMastered ? MasteryMasteredColor : MasteryEmeraldColor;
             }
 
-            if (stripMasteryTrackOutline != null)
-            {
-                stripMasteryTrackOutline.effectColor = alreadyMastered ? MasteryMasteredBorder : MasteryTrackBorder;
-            }
+            SetBordersColor(stripMasteryTrackBorders, alreadyMastered ? MasteryMasteredBorder : MasteryTrackBorder);
 
             if (stripMasteryNumText != null)
             {
@@ -420,10 +469,7 @@ namespace FE.Presentation
                 stripMasteryFill.color = MasteryMasteredColor;
             }
 
-            if (stripMasteryTrackOutline != null)
-            {
-                stripMasteryTrackOutline.effectColor = MasteryMasteredBorder;
-            }
+            SetBordersColor(stripMasteryTrackBorders, MasteryMasteredBorder);
 
             if (stripMasteryNumText != null)
             {
@@ -674,7 +720,9 @@ namespace FE.Presentation
                 return;
             }
 
-            if (viewState == ViewState.RollingExp || viewState == ViewState.HoldingSimpleStrip)
+            if (viewState == ViewState.EnteringStrip ||
+                viewState == ViewState.RollingExp ||
+                viewState == ViewState.HoldingSimpleStrip)
             {
                 if (currentEvent.HasLevelUp)
                 {
@@ -700,9 +748,31 @@ namespace FE.Presentation
 
             switch (viewState)
             {
+                case ViewState.EnteringStrip:
+                {
+                    float enterDur = Mathf.Max(0.05f, BattlePresentationSettings.ScaleDuration(EnterDuration));
+                    float t = Mathf.Clamp01(stateTimer / enterDur);
+                    float eased = 1f - Mathf.Pow(1f - t, 3f);
+                    if (stripCanvasGroup != null)
+                    {
+                        stripCanvasGroup.alpha = eased;
+                    }
+                    if (stripRect != null)
+                    {
+                        stripRect.anchoredPosition = new Vector2(0f, Mathf.Lerp(stripTargetY - 18f, stripTargetY, eased));
+                    }
+                    if (t >= 1f)
+                    {
+                        stateTimer = 0f;
+                        viewState = ViewState.RollingExp;
+                    }
+                    break;
+                }
+
                 case ViewState.RollingExp:
                 {
-                    float t = Mathf.Clamp01(stateTimer / RollDuration);
+                    float rollDur = Mathf.Max(0.08f, BattlePresentationSettings.ScaleDuration(RollDuration));
+                    float t = Mathf.Clamp01(stateTimer / rollDur);
                     float eased = 1f - Mathf.Pow(1f - t, 3f);
 
                     float expVal = Mathf.Lerp(rollStartExp, rollTargetExp, eased);
@@ -738,6 +808,12 @@ namespace FE.Presentation
                             StartStarPopAnimation(currentEvent);
                         }
 
+                        if (currentEvent.HasLevelUp)
+                        {
+                            if (stripLvText != null) stripLvText.text = $"LV.{currentEvent.NewLevel}";
+                            if (stripLevelUpPillRoot != null) stripLevelUpPillRoot.SetActive(true);
+                        }
+
                         stateTimer = 0f;
                         viewState = currentEvent.HasLevelUp
                             ? ViewState.FlashingOverflow
@@ -748,10 +824,12 @@ namespace FE.Presentation
 
                 case ViewState.HoldingSimpleStrip:
                 {
-                    float holdDur = currentEvent.NewlyMasteredClass ? MasteryHoldDuration : SimpleHoldDuration;
+                    float baseHold = currentEvent.NewlyMasteredClass ? MasteryHoldDuration : SimpleHoldDuration;
+                    float holdDur = Mathf.Max(0.20f, BattlePresentationSettings.ScaleDuration(baseHold));
                     if (stateTimer >= holdDur)
                     {
-                        StartNextEventOrFinish();
+                        stateTimer = 0f;
+                        viewState = ViewState.ExitingStrip;
                     }
                     break;
                 }
@@ -764,15 +842,32 @@ namespace FE.Presentation
                         stripExpFill.fillAmount = 1f;
                         stripExpFill.color = Color.Lerp(ExpGoldColor, Color.white, pulse * 0.75f);
                     }
-                    if (stripOutline != null)
-                    {
-                        stripOutline.effectColor = Color.Lerp(PrepUiTheme.GoldBright, Color.white, pulse * 0.65f);
-                    }
+                    SetBordersColor(stripBorderLines, Color.Lerp(PrepUiTheme.GoldBright, Color.white, pulse * 0.65f));
 
-                    float dur = currentEvent.NewlyMasteredClass ? OverflowFlashWithMasteryDuration : OverflowFlashDuration;
+                    float baseDur = currentEvent.NewlyMasteredClass ? OverflowFlashWithMasteryDuration : OverflowFlashDuration;
+                    float dur = Mathf.Max(0.15f, BattlePresentationSettings.ScaleDuration(baseDur));
                     if (stateTimer >= dur)
                     {
                         OpenLevelUpModal(currentEvent);
+                    }
+                    break;
+                }
+
+                case ViewState.ExitingStrip:
+                {
+                    float exitDur = Mathf.Max(0.05f, BattlePresentationSettings.ScaleDuration(ExitDuration));
+                    float t = Mathf.Clamp01(stateTimer / exitDur);
+                    if (stripCanvasGroup != null)
+                    {
+                        stripCanvasGroup.alpha = 1f - t;
+                    }
+                    if (stripRect != null)
+                    {
+                        stripRect.anchoredPosition = new Vector2(0f, Mathf.Lerp(stripTargetY, stripTargetY - 14f, t));
+                    }
+                    if (t >= 1f)
+                    {
+                        StartNextEventOrFinish();
                     }
                     break;
                 }
@@ -785,7 +880,7 @@ namespace FE.Presentation
                     {
                         StatCellUi cell = modalStatCells[i];
                         if (cell == null || cell.Group == null) continue;
-                        float cellT = Mathf.Clamp01((modalElapsed - i * StatStaggerInterval) / 0.18f);
+                        float cellT = Mathf.Clamp01((modalElapsed - i * StatStaggerInterval) / 0.12f);
                         cell.Group.alpha = cellT;
                     }
 
@@ -828,15 +923,15 @@ namespace FE.Presentation
 
         private void BuildExpStrip(RectTransform root)
         {
-            stripBg = PrepUiTheme.CreatePanel("CombatExpStrip", root, StripBgColor, PrepUiTheme.GoldBorder);
+            stripBg = PrepUiTheme.CreateHairlinePanel("CombatExpStrip", root, StripBgColor, PrepUiTheme.GoldBorder, 1.5f, out stripBorderLines);
             stripRoot = stripBg.gameObject;
             stripRect = stripBg.rectTransform;
-            stripOutline = stripBg.GetComponent<Outline>();
+            stripCanvasGroup = stripRoot.AddComponent<CanvasGroup>();
 
             stripRect.anchorMin = new Vector2(0.5f, 0f);
             stripRect.anchorMax = new Vector2(0.5f, 0f);
             stripRect.pivot = new Vector2(0.5f, 0f);
-            stripRect.anchoredPosition = new Vector2(0f, 265f);
+            stripRect.anchoredPosition = new Vector2(0f, StripIdleMapY);
             stripRect.sizeDelta = new Vector2(540f, StripNormalHeight);
 
             Button skipBtn = stripRoot.AddComponent<Button>();
@@ -874,6 +969,18 @@ namespace FE.Presentation
             stripLvText.rectTransform.anchoredPosition = new Vector2(214f, -11f);
             stripLvText.rectTransform.sizeDelta = new Vector2(64f, 22f);
 
+            Image lvPill = PrepUiTheme.CreatePanel("LevelUpPill", stripRect, new Color(1f, 0.878f, 0.490f, 1f), new Color(1f, 0.96f, 0.81f, 1f));
+            stripLevelUpPillRoot = lvPill.gameObject;
+            lvPill.raycastTarget = false;
+            lvPill.rectTransform.anchorMin = new Vector2(0f, 1f);
+            lvPill.rectTransform.anchorMax = new Vector2(0f, 1f);
+            lvPill.rectTransform.pivot = new Vector2(0f, 1f);
+            lvPill.rectTransform.anchoredPosition = new Vector2(278f, -11f);
+            lvPill.rectTransform.sizeDelta = new Vector2(86f, 20f);
+            TMP_Text lvPillTxt = PrepUiTheme.CreateText("Label", lvPill.transform, "LEVEL UP!", 10.5f, new Color(0.086f, 0.063f, 0.016f, 1f), TextAlignmentOptions.Center, FontStyles.Bold);
+            PrepUiTheme.Stretch(lvPillTxt.rectTransform);
+            stripLevelUpPillRoot.SetActive(false);
+
             stripExpDeltaText = PrepUiTheme.CreateText("ExpDelta", stripRect, "", 13f, TextEmerald, TextAlignmentOptions.MidlineRight, FontStyles.Bold);
             stripExpDeltaText.rectTransform.anchorMin = new Vector2(1f, 1f);
             stripExpDeltaText.rectTransform.anchorMax = new Vector2(1f, 1f);
@@ -890,7 +997,7 @@ namespace FE.Presentation
             stripExpNumText.rectTransform.sizeDelta = new Vector2(86f, 24f);
 
             // Big EXP gauge (10-segment ticks)
-            Image track = PrepUiTheme.CreatePanel("ExpTrack", stripRect, new Color(0.025f, 0.045f, 0.08f, 0.95f), new Color(0.83f, 0.69f, 0.22f, 0.50f));
+            Image track = PrepUiTheme.CreateHairlinePanel("ExpTrack", stripRect, new Color(0.025f, 0.045f, 0.08f, 0.95f), new Color(0.83f, 0.69f, 0.22f, 0.50f), 1f);
             track.rectTransform.anchorMin = new Vector2(0f, 1f);
             track.rectTransform.anchorMax = new Vector2(1f, 1f);
             track.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -924,8 +1031,7 @@ namespace FE.Presentation
             stripMasteryClassText.rectTransform.anchoredPosition = Vector2.zero;
             stripMasteryClassText.rectTransform.sizeDelta = new Vector2(88f, 0f);
 
-            Image mTrack = PrepUiTheme.CreatePanel("MasteryTrack", mRowRect, new Color(0.025f, 0.045f, 0.08f, 0.95f), MasteryTrackBorder);
-            stripMasteryTrackOutline = mTrack.GetComponent<Outline>();
+            Image mTrack = PrepUiTheme.CreateHairlinePanel("MasteryTrack", mRowRect, new Color(0.025f, 0.045f, 0.08f, 0.95f), MasteryTrackBorder, 1f, out stripMasteryTrackBorders);
             mTrack.rectTransform.anchorMin = new Vector2(0f, 0.5f);
             mTrack.rectTransform.anchorMax = new Vector2(1f, 0.5f);
             mTrack.rectTransform.offsetMin = new Vector2(92f, -4f);
@@ -1189,6 +1295,15 @@ namespace FE.Presentation
             return unit?.UnitClass != null ? unit.UnitClass.DisplayName : string.Empty;
         }
 
+        private static void SetBordersColor(Image[] borders, Color color)
+        {
+            if (borders == null) return;
+            for (int i = 0; i < borders.Length; i++)
+            {
+                if (borders[i] != null) borders[i].color = color;
+            }
+        }
+
         private static string GetMonogram(string displayName)
         {
             return string.IsNullOrEmpty(displayName) ? "?" : displayName.Substring(0, 1);
@@ -1196,12 +1311,12 @@ namespace FE.Presentation
 
         private void SuspendWorldInput()
         {
-            if (suspendedWorldInput || inputRouter == null)
+            if (suspendedWorldInput || inputRouter == null || !inputRouter.WorldInputEnabled)
             {
                 return;
             }
 
-            prevWorldInputEnabled = inputRouter.WorldInputEnabled;
+            prevWorldInputEnabled = true;
             inputRouter.SetWorldInputEnabled(false);
             suspendedWorldInput = true;
         }

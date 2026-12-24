@@ -143,7 +143,8 @@ namespace FE.Presentation
             }
 
             if (entry.UnitView == null ||
-                !entry.UnitView.gameObject.activeInHierarchy)
+                !entry.UnitView.gameObject.activeInHierarchy ||
+                entry.UnitView.IsHealthBarHiddenForCombat)
             {
                 if (entry.BarView.gameObject.activeSelf)
                 {

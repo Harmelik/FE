@@ -1,0 +1,279 @@
+{
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "frameCount": 22,
+  "fps": 24,
+  "bakeMs": 60.79329999999999,
+  "telemetry": [
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 1,
+      "impact": 0,
+      "bounds": {
+        "minX": 1,
+        "minY": 55,
+        "maxX": 34,
+        "maxY": 73
+      },
+      "headX": 18,
+      "headY": 66,
+      "dirX": 0.9976472603523676,
+      "dirY": 0.06855613693474218,
+      "speed": 0.8,
+      "area": 0.55
+    },
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 2,
+      "impact": 0,
+      "bounds": {
+        "minX": 2,
+        "minY": 55,
+        "maxX": 41,
+        "maxY": 88
+      },
+      "headX": 34.45664783949439,
+      "headY": 70.12926695862882,
+      "dirX": 0.8063407019247387,
+      "dirY": -0.5914513271770718,
+      "speed": 0.8285714285714285,
+      "area": 0.55
+    },
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 3,
+      "impact": 0,
+      "bounds": {
+        "minX": 2,
+        "minY": 46,
+        "maxX": 65,
+        "maxY": 88
+      },
+      "headX": 48.071019082932615,
+      "headY": 53.34910018449401,
+      "dirX": 0.9501107985686957,
+      "dirY": -0.31191260064825077,
+      "speed": 0.8571428571428571,
+      "area": 0.55
+    },
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 4,
+      "impact": 0,
+      "bounds": {
+        "minX": 6,
+        "minY": 38,
+        "maxX": 73,
+        "maxY": 86
+      },
+      "headX": 60.28432124534859,
+      "headY": 67.39332266279077,
+      "dirX": 0.4803611560077708,
+      "dirY": 0.8770707838018994,
+      "speed": 0.8857142857142857,
+      "area": 0.55
+    },
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 5,
+      "impact": 0,
+      "bounds": {
+        "minX": 2,
+        "minY": 35,
+        "maxX": 80,
+        "maxY": 87
+      },
+      "headX": 70.40273829043694,
+      "headY": 76.45979177380444,
+      "dirX": 0.9056876878693493,
+      "dirY": -0.4239455295693918,
+      "speed": 0.9142857142857143,
+      "area": 0.55
+    },
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 6,
+      "impact": 0,
+      "bounds": {
+        "minX": 6,
+        "minY": 37,
+        "maxX": 92,
+        "maxY": 91
+      },
+      "headX": 78.26097245368751,
+      "headY": 66.41561404142072,
+      "dirX": 0.5338708291949317,
+      "dirY": -0.8455660457555733,
+      "speed": 0.9428571428571428,
+      "area": 0.55
+    },
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 7,
+      "impact": 0,
+      "bounds": {
+        "minX": 16,
+        "minY": 40,
+        "maxX": 97,
+        "maxY": 99
+      },
+      "headX": 84.57430661591873,
+      "headY": 59.23170244800275,
+      "dirX": 0.8931327281240616,
+      "dirY": -0.4497932079897062,
+      "speed": 0.9714285714285714,
+      "area": 0.55
+    },
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 8,
+      "impact": 0,
+      "bounds": {
+        "minX": 17,
+        "minY": 41,
+        "maxX": 99,
+        "maxY": 89
+      },
+      "headX": 89.6286974258293,
+      "headY": 59.27659445900132,
+      "dirX": 0.9211094672219307,
+      "dirY": 0.389303672464223,
+      "speed": 1,
+      "area": 0.55
+    },
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 9,
+      "impact": 0,
+      "bounds": {
+        "minX": 34,
+        "minY": 41,
+        "maxX": 113,
+        "maxY": 91
+      },
+      "headX": 93.48035551372406,
+      "headY": 61.49924078571839,
+      "dirX": 0.8470370339339324,
+      "dirY": 0.5315338777015123,
+      "speed": 0.9714285714285714,
+      "area": 0.55
+    },
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 10,
+      "impact": 0,
+      "bounds": {
+        "minX": 46,
+        "minY": 40,
+        "maxX": 119,
+        "maxY": 94
+      },
+      "headX": 96.24008807303018,
+      "headY": 63.08705122747384,
+      "dirX": 0.905329054009901,
+      "dirY": 0.42471084747806653,
+      "speed": 0.9428571428571428,
+      "area": 0.55
+    },
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 11,
+      "impact": 0,
+      "bounds": {
+        "minX": 46,
+        "minY": 40,
+        "maxX": 113,
+        "maxY": 86
+      },
+      "headX": 98.08075919688045,
+      "headY": 63.771768471515436,
+      "dirX": 0.9693705837851244,
+      "dirY": 0.24560266955407273,
+      "speed": 0.9142857142857143,
+      "area": 0.55
+    },
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 12,
+      "impact": 0,
+      "bounds": {
+        "minX": 40,
+        "minY": 37,
+        "maxX": 113,
+        "maxY": 89
+      },
+      "headX": 99.19194039293004,
+      "headY": 63.97013920051063,
+      "dirX": 0.9919215328075427,
+      "dirY": 0.12685295720926337,
+      "speed": 0.8857142857142857,
+      "area": 0.55
+    },
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 13,
+      "impact": 0,
+      "bounds": {
+        "minX": 48,
+        "minY": 40,
+        "maxX": 114,
+        "maxY": 87
+      },
+      "headX": 99.76082660412506,
+      "headY": 64.0014709440549,
+      "dirX": 0.9962825021452101,
+      "dirY": 0.08614624727333951,
+      "speed": 0.8571428571428572,
+      "area": 0.55
+    },
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 14,
+      "impact": 0.45,
+      "bounds": {
+        "minX": 52,
+        "minY": 39,
+        "maxX": 118,
+        "maxY": 83
+      },
+      "headX": 99.97011495611696,
+      "headY": 64.00066072266094,
+      "dirX": 0.9974928531670204,
+      "dirY": 0.07076727973235312,
+      "speed": 0.8285714285714285,
+      "area": 0.55
+    },
+    {
+      "layerId": "n_proj_1",
+      "parentCompositeId": null,
+      "frame": 15,
+      "impact": 1,
+      "bounds": {
+        "minX": 52,
+        "minY": 39,
+        "maxX": 120,
+        "maxY": 83
+      },
+      "headX": 100,
+      "headY": 64,
+      "dirX": 0.9976472603523681,
+      "dirY": 0.06855613693473664,
+      "speed": 0.8,
+      "area": 0.55
+    }
+  ]
+}

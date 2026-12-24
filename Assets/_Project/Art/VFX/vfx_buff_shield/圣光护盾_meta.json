@@ -1,0 +1,873 @@
+{
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "frameCount": 24,
+  "fps": 24,
+  "bakeMs": 40.20670000000001,
+  "telemetry": [
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 0,
+      "impact": 0,
+      "bounds": {
+        "minX": 34,
+        "minY": 39,
+        "maxX": 94,
+        "maxY": 97
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 1,
+      "impact": 0,
+      "bounds": {
+        "minX": 34,
+        "minY": 39,
+        "maxX": 94,
+        "maxY": 97
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 2,
+      "impact": 0,
+      "bounds": {
+        "minX": 34,
+        "minY": 39,
+        "maxX": 94,
+        "maxY": 97
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 3,
+      "impact": 0,
+      "bounds": {
+        "minX": 33,
+        "minY": 39,
+        "maxX": 95,
+        "maxY": 97
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 4,
+      "impact": 0,
+      "bounds": {
+        "minX": 33,
+        "minY": 38,
+        "maxX": 95,
+        "maxY": 98
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 5,
+      "impact": 0,
+      "bounds": {
+        "minX": 33,
+        "minY": 38,
+        "maxX": 95,
+        "maxY": 98
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 6,
+      "impact": 0,
+      "bounds": {
+        "minX": 33,
+        "minY": 38,
+        "maxX": 95,
+        "maxY": 98
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 7,
+      "impact": 0,
+      "bounds": {
+        "minX": 33,
+        "minY": 38,
+        "maxX": 95,
+        "maxY": 98
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 8,
+      "impact": 0,
+      "bounds": {
+        "minX": 33,
+        "minY": 38,
+        "maxX": 95,
+        "maxY": 98
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 9,
+      "impact": 0,
+      "bounds": {
+        "minX": 33,
+        "minY": 39,
+        "maxX": 95,
+        "maxY": 97
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 10,
+      "impact": 0,
+      "bounds": {
+        "minX": 34,
+        "minY": 39,
+        "maxX": 94,
+        "maxY": 97
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 11,
+      "impact": 0,
+      "bounds": {
+        "minX": 34,
+        "minY": 39,
+        "maxX": 94,
+        "maxY": 97
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 12,
+      "impact": 0,
+      "bounds": {
+        "minX": 34,
+        "minY": 39,
+        "maxX": 94,
+        "maxY": 97
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 13,
+      "impact": 0,
+      "bounds": {
+        "minX": 35,
+        "minY": 40,
+        "maxX": 93,
+        "maxY": 96
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 14,
+      "impact": 0,
+      "bounds": {
+        "minX": 35,
+        "minY": 40,
+        "maxX": 93,
+        "maxY": 96
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 15,
+      "impact": 0,
+      "bounds": {
+        "minX": 35,
+        "minY": 40,
+        "maxX": 93,
+        "maxY": 96
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 16,
+      "impact": 0,
+      "bounds": {
+        "minX": 35,
+        "minY": 40,
+        "maxX": 93,
+        "maxY": 96
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 17,
+      "impact": 0,
+      "bounds": {
+        "minX": 36,
+        "minY": 41,
+        "maxX": 92,
+        "maxY": 95
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 18,
+      "impact": 0,
+      "bounds": {
+        "minX": 36,
+        "minY": 41,
+        "maxX": 92,
+        "maxY": 95
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 19,
+      "impact": 0,
+      "bounds": {
+        "minX": 36,
+        "minY": 41,
+        "maxX": 92,
+        "maxY": 95
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 20,
+      "impact": 0,
+      "bounds": {
+        "minX": 35,
+        "minY": 40,
+        "maxX": 93,
+        "maxY": 96
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 21,
+      "impact": 0,
+      "bounds": {
+        "minX": 35,
+        "minY": 40,
+        "maxX": 93,
+        "maxY": 96
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 22,
+      "impact": 0,
+      "bounds": {
+        "minX": 35,
+        "minY": 40,
+        "maxX": 93,
+        "maxY": 96
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_shield",
+      "parentCompositeId": null,
+      "frame": 23,
+      "impact": 0,
+      "bounds": {
+        "minX": 35,
+        "minY": 40,
+        "maxX": 93,
+        "maxY": 96
+      },
+      "headX": 64,
+      "headY": 68,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.6666666666666666
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 0,
+      "impact": 0,
+      "bounds": {
+        "minX": 29,
+        "minY": 67,
+        "maxX": 99,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 1,
+      "impact": 0,
+      "bounds": {
+        "minX": 30,
+        "minY": 68,
+        "maxX": 98,
+        "maxY": 94
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 2,
+      "impact": 0,
+      "bounds": {
+        "minX": 32,
+        "minY": 67,
+        "maxX": 97,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 3,
+      "impact": 0,
+      "bounds": {
+        "minX": 30,
+        "minY": 67,
+        "maxX": 97,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 4,
+      "impact": 0,
+      "bounds": {
+        "minX": 29,
+        "minY": 67,
+        "maxX": 98,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 5,
+      "impact": 0,
+      "bounds": {
+        "minX": 30,
+        "minY": 68,
+        "maxX": 98,
+        "maxY": 94
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 6,
+      "impact": 0,
+      "bounds": {
+        "minX": 32,
+        "minY": 67,
+        "maxX": 97,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 7,
+      "impact": 0,
+      "bounds": {
+        "minX": 30,
+        "minY": 67,
+        "maxX": 97,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 8,
+      "impact": 0,
+      "bounds": {
+        "minX": 29,
+        "minY": 67,
+        "maxX": 98,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 9,
+      "impact": 0,
+      "bounds": {
+        "minX": 30,
+        "minY": 68,
+        "maxX": 98,
+        "maxY": 94
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 10,
+      "impact": 0,
+      "bounds": {
+        "minX": 31,
+        "minY": 67,
+        "maxX": 97,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 11,
+      "impact": 0,
+      "bounds": {
+        "minX": 30,
+        "minY": 67,
+        "maxX": 97,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 12,
+      "impact": 0,
+      "bounds": {
+        "minX": 29,
+        "minY": 67,
+        "maxX": 98,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 13,
+      "impact": 0,
+      "bounds": {
+        "minX": 30,
+        "minY": 68,
+        "maxX": 98,
+        "maxY": 94
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 14,
+      "impact": 0,
+      "bounds": {
+        "minX": 31,
+        "minY": 67,
+        "maxX": 97,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 15,
+      "impact": 0,
+      "bounds": {
+        "minX": 30,
+        "minY": 67,
+        "maxX": 97,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 16,
+      "impact": 0,
+      "bounds": {
+        "minX": 29,
+        "minY": 67,
+        "maxX": 98,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 17,
+      "impact": 0,
+      "bounds": {
+        "minX": 30,
+        "minY": 68,
+        "maxX": 98,
+        "maxY": 94
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 18,
+      "impact": 0,
+      "bounds": {
+        "minX": 31,
+        "minY": 67,
+        "maxX": 97,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 19,
+      "impact": 0,
+      "bounds": {
+        "minX": 30,
+        "minY": 67,
+        "maxX": 97,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 20,
+      "impact": 0,
+      "bounds": {
+        "minX": 29,
+        "minY": 67,
+        "maxX": 98,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 21,
+      "impact": 0,
+      "bounds": {
+        "minX": 30,
+        "minY": 68,
+        "maxX": 98,
+        "maxY": 94
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 22,
+      "impact": 0,
+      "bounds": {
+        "minX": 31,
+        "minY": 67,
+        "maxX": 97,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    },
+    {
+      "layerId": "n_emit_orbit",
+      "parentCompositeId": null,
+      "frame": 23,
+      "impact": 0,
+      "bounds": {
+        "minX": 30,
+        "minY": 67,
+        "maxX": 97,
+        "maxY": 93
+      },
+      "headX": 64,
+      "headY": 80,
+      "dirX": 0,
+      "dirY": -1,
+      "speed": 0.35,
+      "area": 0.7619047619047619
+    }
+  ]
+}

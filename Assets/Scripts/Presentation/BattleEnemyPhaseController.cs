@@ -227,6 +227,7 @@ namespace FE.Presentation
                     yield break;
                 }
 
+                combatPresentation?.BeginDeferringProgression();
                 result = commandProcessor.Execute(
                     new MoveAndAttackCommand(
                         enemy.Id,
@@ -264,6 +265,10 @@ namespace FE.Presentation
                         targetView,
                         result.AttackResult,
                         null);
+                }
+                else
+                {
+                    combatPresentation?.EndDeferringProgression();
                 }
             }
             else

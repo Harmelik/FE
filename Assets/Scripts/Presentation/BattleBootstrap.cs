@@ -66,6 +66,10 @@ namespace FE.Presentation
         private BattleLevelUpToastView levelUpToastView;
         private BattleSettlementPanelView settlementPanelView;
         private BattleTradeView tradeView;
+        private BattlePixelVfxPlayer pixelVfxPlayer;
+        private BattleAudioPlayer audioPlayer;
+        private BattleClashHudView clashHudView;
+        private BattleCritCutInView critCutInView;
         private BattleContext activeBattleContext;
         private BattleCommandProcessor activeCommandProcessor;
         public BattleRewindCoordinator RewindCoordinator { get; private set; }
@@ -138,6 +142,8 @@ namespace FE.Presentation
             battleSelectionController?.Dispose();
             battleSelectionController = null;
             battleEnemyPhaseController?.StopAllCoroutines();
+            battleCombatPresentationController?.ResetPresentationState();
+            battleCameraController?.ForceExitCombatFocus();
 
             if (enteringPrep)
             {
@@ -186,6 +192,7 @@ namespace FE.Presentation
             battleOutcomeView?.Hide();
             settlementPanelView?.Hide();
             levelUpToastView?.HideImmediate();
+            battleCombatPresentationController?.ResetPresentationState();
             battleCardInteractionController?.CancelInlineMulligan();
             battleSelectionController?.SetMulliganInspectMode(false);
             tradeView?.HideImmediate();
@@ -480,6 +487,14 @@ namespace FE.Presentation
             battleTurnPresentationController.BindPresentationHooks(
                 battleCombatPresentationController,
                 battleCardInteractionController);
+            EnsureCombatPresentationSystems();
+            battleCombatPresentationController.BindPresentationSystems(
+                battleCameraController,
+                pixelVfxPlayer,
+                audioPlayer,
+                clashHudView,
+                critCutInView,
+                levelUpToastView);
             battleHistoryPanelController ??=
                 FindObjectOfType<BattleHistoryPanelController>();
             battleHistoryPanelController?.Init(
@@ -589,6 +604,7 @@ namespace FE.Presentation
         private void OnCampaignDefeat(BattleResultSummary summary)
         {
             levelUpToastView?.HideImmediate();
+            battleCombatPresentationController?.ResetPresentationState();
             battleCardInteractionController?.CancelInlineMulligan();
             battleSelectionController?.SetMulliganInspectMode(false);
             tradeView?.HideImmediate();
@@ -643,6 +659,29 @@ namespace FE.Presentation
             if (levelUpToastView == null)
             {
                 levelUpToastView = gameObject.AddComponent<BattleLevelUpToastView>();
+            }
+        }
+
+        private void EnsureCombatPresentationSystems()
+        {
+            if (audioPlayer == null)
+            {
+                audioPlayer = GetComponent<BattleAudioPlayer>() ?? gameObject.AddComponent<BattleAudioPlayer>();
+            }
+
+            if (pixelVfxPlayer == null)
+            {
+                pixelVfxPlayer = GetComponent<BattlePixelVfxPlayer>() ?? gameObject.AddComponent<BattlePixelVfxPlayer>();
+            }
+
+            if (clashHudView == null)
+            {
+                clashHudView = GetComponent<BattleClashHudView>() ?? gameObject.AddComponent<BattleClashHudView>();
+            }
+
+            if (critCutInView == null)
+            {
+                critCutInView = GetComponent<BattleCritCutInView>() ?? gameObject.AddComponent<BattleCritCutInView>();
             }
         }
 

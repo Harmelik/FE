@@ -225,6 +225,59 @@ namespace FE.Presentation
             return bg;
         }
 
+        public static Image CreateHairlinePanel(
+            string name,
+            Transform parent,
+            Color fill,
+            Color borderColor,
+            float thickness = 1.5f)
+        {
+            return CreateHairlinePanel(name, parent, fill, borderColor, thickness, out _);
+        }
+
+        public static Image CreateHairlinePanel(
+            string name,
+            Transform parent,
+            Color fill,
+            Color borderColor,
+            float thickness,
+            out Image[] borderLines)
+        {
+            RectTransform rect = CreateRect(name, parent);
+            Image bg = rect.gameObject.AddComponent<Image>();
+            bg.sprite = BattleHudIconCatalog.GetSolidWhiteSprite();
+            bg.color = fill;
+
+            borderLines = new Image[4];
+            borderLines[0] = CreateEdgeLine("BorderTop", rect, borderColor, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, thickness));
+            borderLines[1] = CreateEdgeLine("BorderBottom", rect, borderColor, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, thickness));
+            borderLines[2] = CreateEdgeLine("BorderLeft", rect, borderColor, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(thickness, 0f));
+            borderLines[3] = CreateEdgeLine("BorderRight", rect, borderColor, new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(thickness, 0f));
+            return bg;
+        }
+
+        private static Image CreateEdgeLine(
+            string name,
+            Transform parent,
+            Color color,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            Vector2 pivot,
+            Vector2 sizeDelta)
+        {
+            RectTransform lineRect = CreateRect(name, parent);
+            lineRect.anchorMin = anchorMin;
+            lineRect.anchorMax = anchorMax;
+            lineRect.pivot = pivot;
+            lineRect.anchoredPosition = Vector2.zero;
+            lineRect.sizeDelta = sizeDelta;
+            Image img = lineRect.gameObject.AddComponent<Image>();
+            img.sprite = BattleHudIconCatalog.GetSolidWhiteSprite();
+            img.color = color;
+            img.raycastTarget = false;
+            return img;
+        }
+
         public static Image CreateDivider(string name, Transform parent, Color color, float height = 1.5f)
         {
             RectTransform rect = CreateRect(name, parent);

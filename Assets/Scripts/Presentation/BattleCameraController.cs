@@ -118,6 +118,14 @@ namespace FE.Presentation
         private bool isOrthographic;
         private BattleCameraFocusBounds focusBounds;
         private Vector3 mapCenterWorld;
+
+        private bool isInCombatFocus;
+        private float preCombatDistance;
+        private float preCombatOrthoSize;
+        private float shakeTimeRemaining;
+        private float shakeTotalDuration;
+        private float shakeIntensity;
+        private Vector3 shakeOffset;
         private Transform trackedTarget;
 
         private bool isOverviewActive;
@@ -253,6 +261,7 @@ namespace FE.Presentation
             lastManualPanTime = Time.unscaledTime - manualFollowPause;
             SubscribeEvents();
             isInitialized = true;
+            ForceExitCombatFocus();
             ApplyCameraTransform();
         }
 
@@ -359,6 +368,88 @@ namespace FE.Presentation
         public void ClearTrackedTarget()
         {
             trackedTarget = null;
+        }
+
+        public void EnterCombatFocus(Vector3 worldA, Vector3 worldB, float zoomRatio = 0.78f)
+        {
+            if (!isInitialized)
+            {
+                return;
+            }
+
+            if (!isInCombatFocus)
+            {
+                preCombatDistance = desiredDistance;
+                preCombatOrthoSize = desiredOrthographicSize;
+                isInCombatFocus = true;
+            }
+
+            trackedTarget = null;
+            Vector3 midpoint = (worldA + worldB) * 0.5f;
+            desiredFocus = new Vector3(midpoint.x, defaultFocusY, midpoint.z);
+            float clampedRatio = Mathf.Clamp(zoomRatio, 0.55f, 1f);
+            if (isOrthographic)
+            {
+                desiredOrthographicSize = Mathf.Max(minOrthographicSize, preCombatOrthoSize * clampedRatio);
+            }
+            else
+            {
+                desiredDistance = Mathf.Max(minDistance, preCombatDistance * clampedRatio);
+            }
+        }
+
+        public void ExitCombatFocus()
+        {
+            if (!isInCombatFocus)
+            {
+                return;
+            }
+
+            isInCombatFocus = false;
+            if (isOrthographic)
+            {
+                desiredOrthographicSize = Mathf.Clamp(preCombatOrthoSize, minOrthographicSize, maxOrthographicSize);
+            }
+            else
+            {
+                desiredDistance = Mathf.Clamp(preCombatDistance, minDistance, maxDistance);
+            }
+        }
+
+        public void ForceExitCombatFocus()
+        {
+            if (isInCombatFocus)
+            {
+                isInCombatFocus = false;
+                if (isOrthographic)
+                {
+                    desiredOrthographicSize = Mathf.Clamp(preCombatOrthoSize, minOrthographicSize, maxOrthographicSize);
+                }
+                else
+                {
+                    desiredDistance = Mathf.Clamp(preCombatDistance, minDistance, maxDistance);
+                }
+            }
+
+            shakeTimeRemaining = 0f;
+            shakeTotalDuration = 0f;
+            shakeIntensity = 0f;
+            shakeOffset = Vector3.zero;
+        }
+
+        public void PlayCameraShake(float intensity, float duration)
+        {
+            if (intensity <= 0.001f || duration <= 0.001f)
+            {
+                return;
+            }
+
+            if (intensity >= shakeIntensity || shakeTimeRemaining <= 0f)
+            {
+                shakeIntensity = intensity;
+                shakeTotalDuration = duration;
+                shakeTimeRemaining = duration;
+            }
         }
 
         public void StepRotateYaw(float deltaDegrees)
@@ -536,6 +627,28 @@ namespace FE.Presentation
                     Mathf.Infinity,
                     deltaTime);
                 battleCamera.orthographicSize = currentOrthographicSize;
+            }
+
+            if (shakeTimeRemaining > 0f)
+            {
+                shakeTimeRemaining = Mathf.Max(0f, shakeTimeRemaining - deltaTime);
+                float falloff = shakeTotalDuration > 0.001f
+                    ? shakeTimeRemaining / shakeTotalDuration
+                    : 0f;
+                float mag = shakeIntensity * falloff;
+                Vector2 rnd = UnityEngine.Random.insideUnitCircle * mag;
+                Vector3 right = battleCamera != null ? battleCamera.transform.right : Vector3.right;
+                Vector3 up = battleCamera != null ? battleCamera.transform.up : Vector3.up;
+                shakeOffset = right * rnd.x + up * rnd.y;
+                if (shakeTimeRemaining <= 0f)
+                {
+                    shakeIntensity = 0f;
+                    shakeOffset = Vector3.zero;
+                }
+            }
+            else
+            {
+                shakeOffset = Vector3.zero;
             }
 
             ApplyCameraTransform();
@@ -794,7 +907,7 @@ namespace FE.Presentation
             Quaternion orbitRotation = Quaternion.Euler(currentPitch, currentYaw, 0f);
             Vector3 forward = orbitRotation * Vector3.forward;
             battleCamera.transform.rotation = orbitRotation;
-            battleCamera.transform.position = currentFocus - forward * currentDistance;
+            battleCamera.transform.position = currentFocus - forward * currentDistance + shakeOffset;
         }
 
         private void SubscribeEvents()

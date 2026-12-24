@@ -115,6 +115,7 @@ namespace FE.Presentation
             BattleSnapshot backup = previewBackup;
             previewBackup = null;
             BattleSnapshotService.Restore(context, backup);
+            cameraController?.ForceExitCombatFocus();
             gridMapView.RefreshTerrain(context.Map);
             unitsViewController.RefreshAfterCommand(context);
             selectionController.RefreshAfterRewind(context);
@@ -151,6 +152,7 @@ namespace FE.Presentation
                 return false;
             }
 
+            cameraController?.ForceExitCombatFocus();
             gridMapView.RefreshTerrain(context.Map);
             unitsViewController.RefreshAfterCommand(context);
             selectionController.RefreshAfterRewind(context);

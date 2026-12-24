@@ -83,6 +83,7 @@ namespace FE.Presentation
 
                 view.gameObject.SetActive(!unit.IsDead);
                 view.ClearHealthPreview();
+                view.SetCombatHealthBarHidden(false);
 
                 if (!unit.IsDead)
                 {

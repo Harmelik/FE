@@ -35,9 +35,40 @@ namespace FE.Presentation
         private HD2DUnitSpritePresenter spritePresenter;
 
         public HD2DUnitSpritePresenter SpritePresenter => spritePresenter;
+        public BattleUnit BoundUnit => battleUnit;
+        public bool IsHealthBarHiddenForCombat { get; private set; }
+
+        public Vector3 CombatVisualCenterWorldPosition
+        {
+            get
+            {
+                if (spritePresenter != null &&
+                    spritePresenter.SpriteRenderer != null &&
+                    spritePresenter.SpriteRenderer.bounds.size.sqrMagnitude > 0.001f)
+                {
+                    return spritePresenter.SpriteRenderer.bounds.center;
+                }
+
+                return transform.position;
+            }
+        }
 
         public Vector3 HealthBarAnchorWorldPosition =>
             new Vector3(transform.position.x, transform.position.y - 0.58f, transform.position.z);
+
+        public void SetCombatHealthBarHidden(bool hidden)
+        {
+            IsHealthBarHiddenForCombat = hidden;
+            bool shouldShow = !hidden && gameObject.activeInHierarchy;
+            if (overlayHealthBar != null)
+            {
+                overlayHealthBar.gameObject.SetActive(shouldShow);
+            }
+            else if (worldHudView != null)
+            {
+                worldHudView.gameObject.SetActive(shouldShow);
+            }
+        }
 
         public void BindOverlayHealthBar(BattleUnitHealthBarView bar)
         {
@@ -286,6 +317,11 @@ namespace FE.Presentation
 
         public Tween PlayActionLunge(GridCoord targetGrid)
         {
+            return PlayActionLunge(targetGrid, 0.14f);
+        }
+
+        public Tween PlayActionLunge(GridCoord targetGrid, float duration)
+        {
             CancelCombatAnimation();
 
             Vector3 targetWorldPosition =
@@ -299,52 +335,111 @@ namespace FE.Presentation
                 return null;
             }
 
-            UpdateFacingToward(direction);
-            combatTween = transform
-                .DOMove(
-                    transform.position + direction.normalized * 0.25f,
-                    0.12f)
-                .SetEase(Ease.OutQuad);
+            Vector3 dirNorm = direction.normalized;
+            UpdateFacingToward(dirNorm);
+            Vector3 startPos = transform.position;
+            float total = Mathf.Max(0.06f, duration);
+            Sequence seq = DOTween.Sequence().SetUpdate(true);
+            seq.Append(transform.DOMove(startPos - dirNorm * 0.08f, total * 0.28f).SetEase(Ease.OutQuad));
+            seq.Append(transform.DOMove(startPos + dirNorm * 0.30f, total * 0.72f).SetEase(Ease.InQuad));
+            combatTween = seq;
+            return combatTween;
+        }
+
+        public Tween PlayRangedAttackPose(GridCoord targetGrid, float duration = 0.16f)
+        {
+            CancelCombatAnimation();
+            Vector3 targetWorldPosition = GetUnitWorldPosition(targetGrid);
+            Vector3 direction = targetWorldPosition - transform.position;
+            direction.y = 0f;
+            Vector3 dirNorm = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector3.right;
+            UpdateFacingToward(dirNorm);
+
+            Vector3 startPos = transform.position;
+            float total = Mathf.Max(0.06f, duration);
+            Sequence seq = DOTween.Sequence().SetUpdate(true);
+            seq.Append(transform.DOMove(startPos - dirNorm * 0.10f, total * 0.45f).SetEase(Ease.OutQuad));
+            seq.Append(transform.DOMove(startPos, total * 0.55f).SetEase(Ease.OutBack));
+            combatTween = seq;
+            return combatTween;
+        }
+
+        public Tween PlayDodgeSlip(GridCoord attackerGrid, float duration = 0.22f)
+        {
+            CancelCombatAnimation();
+            Vector3 attackerPos = GetUnitWorldPosition(attackerGrid);
+            Vector3 away = transform.position - attackerPos;
+            away.y = 0f;
+            Vector3 dirNorm = away.sqrMagnitude > 0.0001f ? away.normalized : Vector3.right;
+            Vector3 side = new Vector3(-dirNorm.z, 0f, dirNorm.x) * 0.18f + dirNorm * 0.12f;
+
+            Vector3 startPos = transform.position;
+            float total = Mathf.Max(0.10f, duration);
+            Sequence seq = DOTween.Sequence().SetUpdate(true);
+            seq.Append(transform.DOMove(startPos + side, total * 0.35f).SetEase(Ease.OutCubic));
+            seq.AppendInterval(total * 0.25f);
+            seq.Append(transform.DOMove(startPos, total * 0.40f).SetEase(Ease.OutQuad));
+            combatTween = seq;
             return combatTween;
         }
 
         public Tween PlayHitReaction()
         {
+            return PlayHitReaction(0.16f, 0.09f);
+        }
+
+        public Tween PlayHitReaction(float duration, float strength)
+        {
             CancelCombatAnimation();
-            spritePresenter?.TriggerHitFlash(0.20f);
+            spritePresenter?.TriggerHitFlash(Mathf.Max(0.08f, duration * 1.15f));
             combatTween = transform
                 .DOShakePosition(
-                    0.16f,
-                    0.08f,
-                    6,
+                    Mathf.Max(0.06f, duration),
+                    Mathf.Max(0.03f, strength),
+                    8,
                     45f,
                     false,
                     true)
-                .SetEase(Ease.OutQuad);
+                .SetEase(Ease.OutQuad)
+                .SetUpdate(true);
             return combatTween;
         }
 
         public Tween PlayReturnToGrid(GridCoord originGrid)
+        {
+            return PlayReturnToGrid(originGrid, 0.16f);
+        }
+
+        public Tween PlayReturnToGrid(GridCoord originGrid, float duration)
         {
             CancelCombatAnimation();
 
             combatTween = transform
                 .DOMove(
                     GetUnitWorldPosition(originGrid),
-                    0.16f)
-                .SetEase(Ease.OutQuad);
+                    Mathf.Max(0.06f, duration))
+                .SetEase(Ease.OutQuad)
+                .SetUpdate(true);
             return combatTween;
         }
 
         public Tween PlayDefeat()
         {
+            return PlayDefeat(0.32f);
+        }
+
+        public Tween PlayDefeat(float duration)
+        {
             CancelCombatAnimation();
+            spritePresenter?.TriggerHitFlash(Mathf.Max(0.14f, duration * 0.65f));
             Transform scaleTarget = spritePresenter != null
                 ? spritePresenter.transform
                 : modelRoot;
-            combatTween = scaleTarget
-                .DOScale(0f, 0.25f)
-                .SetEase(Ease.InQuad);
+            float total = Mathf.Max(0.12f, duration);
+            Sequence seq = DOTween.Sequence().SetUpdate(true);
+            seq.AppendInterval(total * 0.25f);
+            seq.Append(scaleTarget.DOScale(0f, total * 0.75f).SetEase(Ease.InBack));
+            combatTween = seq;
             return combatTween;
         }
 

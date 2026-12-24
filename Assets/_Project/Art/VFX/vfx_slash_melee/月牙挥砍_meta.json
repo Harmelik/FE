@@ -1,0 +1,209 @@
+{
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "frameCount": 20,
+  "fps": 24,
+  "bakeMs": 36.645399999999995,
+  "telemetry": [
+    {
+      "layerId": "n_curve",
+      "parentCompositeId": null,
+      "frame": 5,
+      "impact": 0,
+      "bounds": {
+        "minX": 97,
+        "minY": 67,
+        "maxX": 110,
+        "maxY": 108
+      },
+      "headX": 95.85626470658856,
+      "headY": 69.27031114059618,
+      "head": 0.253386807764738,
+      "tail": 0,
+      "width": 11.090096712264504,
+      "maxWidth": 9.630324433719094,
+      "erode": 0,
+      "length": 163.52358400138445
+    },
+    {
+      "layerId": "n_curve",
+      "parentCompositeId": null,
+      "frame": 6,
+      "impact": 0,
+      "bounds": {
+        "minX": 53,
+        "minY": 31,
+        "maxX": 110,
+        "maxY": 108
+      },
+      "headX": 54.019730676642595,
+      "headY": 42.510966648422524,
+      "head": 0.6002875984447378,
+      "tail": 0,
+      "width": 14.58783980109899,
+      "maxWidth": 14.806399240720646,
+      "erode": 0,
+      "length": 163.52358400138445
+    },
+    {
+      "layerId": "n_curve",
+      "parentCompositeId": null,
+      "frame": 7,
+      "impact": 0,
+      "bounds": {
+        "minX": 24,
+        "minY": 27,
+        "maxX": 109,
+        "maxY": 108
+      },
+      "headX": 26.652693661666355,
+      "headY": 59.50786417794219,
+      "head": 0.8213844930806926,
+      "tail": 0,
+      "width": 8.7966928134517,
+      "maxWidth": 16.418669644894116,
+      "erode": 0,
+      "length": 163.52358400138445
+    },
+    {
+      "layerId": "n_curve",
+      "parentCompositeId": null,
+      "frame": 8,
+      "impact": 0,
+      "bounds": {
+        "minX": 17,
+        "minY": 27,
+        "maxX": 109,
+        "maxY": 108
+      },
+      "headX": 18.595671980775833,
+      "headY": 76.98175871780548,
+      "head": 0.9426063777326945,
+      "tail": 0,
+      "width": 4.22150194549366,
+      "maxWidth": 16.72539034302939,
+      "erode": 0,
+      "length": 163.52358400138445
+    },
+    {
+      "layerId": "n_curve",
+      "parentCompositeId": null,
+      "frame": 9,
+      "impact": 0,
+      "bounds": {
+        "minX": 15,
+        "minY": 28,
+        "maxX": 109,
+        "maxY": 108
+      },
+      "headX": 16.69830191504601,
+      "headY": 84.72619572426645,
+      "head": 0.9917590050642782,
+      "tail": 0,
+      "width": 2.156967353756973,
+      "maxWidth": 16.9692014607923,
+      "erode": 0,
+      "length": 163.52358400138445
+    },
+    {
+      "layerId": "n_curve",
+      "parentCompositeId": null,
+      "frame": 10,
+      "impact": 1,
+      "bounds": {
+        "minX": 15,
+        "minY": 28,
+        "maxX": 109,
+        "maxY": 108
+      },
+      "headX": 16.447090397515876,
+      "headY": 86.0510898863448,
+      "head": 1,
+      "tail": 0,
+      "width": 1.7999999999999987,
+      "maxWidth": 17.18092068547201,
+      "erode": 0,
+      "length": 163.52358400138445
+    },
+    {
+      "layerId": "n_curve",
+      "parentCompositeId": null,
+      "frame": 11,
+      "impact": 0.65,
+      "bounds": {
+        "minX": 15,
+        "minY": 29,
+        "maxX": 109,
+        "maxY": 107
+      },
+      "headX": 16.420939127669122,
+      "headY": 86.04810116803205,
+      "head": 1,
+      "tail": 0.005693041037982125,
+      "width": 1.6947140007977666,
+      "maxWidth": 16.23013636602797,
+      "erode": 0.11248504188272852,
+      "length": 163.52358400138445
+    },
+    {
+      "layerId": "n_curve",
+      "parentCompositeId": null,
+      "frame": 12,
+      "impact": 0,
+      "bounds": {
+        "minX": 15,
+        "minY": 30,
+        "maxX": 106,
+        "maxY": 89
+      },
+      "headX": 16.37457162794083,
+      "headY": 86.04280202208744,
+      "head": 1,
+      "tail": 0.1213995980012805,
+      "width": 1.5080366972477053,
+      "maxWidth": 14.421779611964352,
+      "erode": 0.31192660550458734,
+      "length": 163.52358400138445
+    },
+    {
+      "layerId": "n_curve",
+      "parentCompositeId": null,
+      "frame": 13,
+      "impact": 0,
+      "bounds": {
+        "minX": 15,
+        "minY": 33,
+        "maxX": 65,
+        "maxY": 85
+      },
+      "headX": 16.328204128212544,
+      "headY": 86.03750287614284,
+      "head": 1,
+      "tail": 0.5333349724372072,
+      "width": 1.3213593936976478,
+      "maxWidth": 10.169487780388957,
+      "erode": 0.5113681691264462,
+      "length": 163.52358400138445
+    },
+    {
+      "layerId": "n_curve",
+      "parentCompositeId": null,
+      "frame": 14,
+      "impact": 0,
+      "bounds": {
+        "minX": 15,
+        "minY": 79,
+        "maxX": 18,
+        "maxY": 87
+      },
+      "headX": 16.281836628484253,
+      "headY": 86.03220373019823,
+      "head": 1,
+      "tail": 0.9032589026916596,
+      "width": 1.1346820901475847,
+      "maxWidth": 3.2515623533087163,
+      "erode": 0.7108097327483051,
+      "length": 163.52358400138445
+    }
+  ]
+}

@@ -9,13 +9,13 @@ namespace FE.Presentation
         [SerializeField] private BattlePopTextView floatingTextPrefab;
         [SerializeField]
         private Color normalDamageColor =
-            new Color(1f, 0.92f, 0.35f, 1f);
+            new Color(1f, 0.95f, 0.72f, 1f);
         [SerializeField]
         private Color counterDamageColor =
-            new Color(1f, 0.45f, 0.25f, 1f);
+            new Color(1f, 0.42f, 0.46f, 1f);
         [SerializeField]
         private Color critDamageColor =
-            new Color(1f, 0.36f, 0.14f, 1f);
+            new Color(1f, 0.82f, 0.24f, 1f);
         [SerializeField]
         private Color missColor =
             new Color(0.9f, 0.9f, 0.9f, 1f);
@@ -33,7 +33,8 @@ namespace FE.Presentation
             Show(
                 worldPosition,
                 Mathf.Max(0, damage).ToString(),
-                color);
+                color,
+                scaleMultiplier: 1.12f);
         }
 
         public void ShowCritDamage(
@@ -44,7 +45,8 @@ namespace FE.Presentation
             Show(
                 worldPosition,
                 $"暴击 {Mathf.Max(0, damage)}!",
-                critDamageColor);
+                critDamageColor,
+                scaleMultiplier: 1.35f);
         }
 
         public void ShowMiss(
@@ -54,7 +56,8 @@ namespace FE.Presentation
             Show(
                 worldPosition,
                 "MISS",
-                missColor);
+                missColor,
+                scaleMultiplier: 1.05f);
         }
 
         public void ShowStatus(
@@ -67,13 +70,14 @@ namespace FE.Presentation
                 return;
             }
 
-            Show(worldPosition, label, color);
+            Show(worldPosition, label, color, scaleMultiplier: 1.05f);
         }
 
         private void Show(
             Vector3 worldPosition,
             string value,
-            Color color)
+            Color color,
+            float scaleMultiplier = 1f)
         {
             if (battleCamera == null ||
                 floatingTextRoot == null ||
@@ -120,7 +124,7 @@ namespace FE.Presentation
                 {
                     Destroy(popup.gameObject);
                 }
-            });
+            }, scaleMultiplier);
         }
     }
 }

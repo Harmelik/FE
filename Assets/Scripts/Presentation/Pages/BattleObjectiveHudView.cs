@@ -21,6 +21,12 @@ namespace FE.Presentation
         private TMP_Text dangerZoneLabel;
         private Image rewindBadgeBg;
         private TMP_Text rewindBadgeLabel;
+        private Button speedToggleButton;
+        private Image speedToggleBg;
+        private TMP_Text speedToggleLabel;
+        private Button modeToggleButton;
+        private Image modeToggleBg;
+        private TMP_Text modeToggleLabel;
         private Action onDangerZoneToggle;
 
         public Button DangerZoneToggleButton => dangerZoneButton;
@@ -30,6 +36,10 @@ namespace FE.Presentation
         {
             objectiveText ??=
                 FindText("ObjectiveText");
+            EnsurePresentationToggleButtons();
+            BattlePresentationSettings.SettingsChanged -= RefreshPresentationToggles;
+            BattlePresentationSettings.SettingsChanged += RefreshPresentationToggles;
+            RefreshPresentationToggles();
         }
 
         public void Bind(
@@ -75,6 +85,8 @@ namespace FE.Presentation
                 : inProgressColor;
 
             RefreshRewindBadge();
+            EnsurePresentationToggleButtons();
+            RefreshPresentationToggles();
         }
 
         private void RefreshRewindBadge()
@@ -247,8 +259,133 @@ namespace FE.Presentation
             onDangerZoneToggle?.Invoke();
         }
 
+        private void EnsurePresentationToggleButtons()
+        {
+            if (speedToggleButton != null && modeToggleButton != null)
+            {
+                return;
+            }
+
+            Canvas canvas = GetComponentInParent<Canvas>();
+            if (canvas != null && canvas.GetComponent<GraphicRaycaster>() == null)
+            {
+                canvas.gameObject.AddComponent<GraphicRaycaster>();
+            }
+
+            TMP_FontAsset sharedFont = objectiveText != null && objectiveText.font != null
+                ? objectiveText.font
+                : BattleHudIconCatalog.ResolveSafeFont();
+
+            if (speedToggleButton == null)
+            {
+                speedToggleButton = CreateMiniToggleButton(
+                    "SpeedToggleButton",
+                    new Vector2(-140f, -280f),
+                    new Vector2(102f, 32f),
+                    sharedFont,
+                    out speedToggleBg,
+                    out speedToggleLabel);
+                speedToggleButton.onClick.AddListener(BattlePresentationSettings.ToggleSpeed);
+            }
+
+            if (modeToggleButton == null)
+            {
+                modeToggleButton = CreateMiniToggleButton(
+                    "ModeToggleButton",
+                    new Vector2(-32f, -280f),
+                    new Vector2(102f, 32f),
+                    sharedFont,
+                    out modeToggleBg,
+                    out modeToggleLabel);
+                modeToggleButton.onClick.AddListener(BattlePresentationSettings.ToggleCinemaMode);
+            }
+        }
+
+        private Button CreateMiniToggleButton(
+            string goName,
+            Vector2 anchoredPos,
+            Vector2 size,
+            TMP_FontAsset sharedFont,
+            out Image bg,
+            out TMP_Text label)
+        {
+            var go = new GameObject(goName, typeof(RectTransform), typeof(Image), typeof(Button), typeof(Outline));
+            var rect = go.GetComponent<RectTransform>();
+            rect.SetParent(transform, false);
+            rect.anchorMin = new Vector2(1f, 1f);
+            rect.anchorMax = new Vector2(1f, 1f);
+            rect.pivot = new Vector2(1f, 1f);
+            rect.anchoredPosition = anchoredPos;
+            rect.sizeDelta = size;
+
+            bg = go.GetComponent<Image>();
+            bg.raycastTarget = true;
+
+            var outline = go.GetComponent<Outline>();
+            outline.effectColor = new Color(0.90f, 0.74f, 0.38f, 0.58f);
+            outline.effectDistance = new Vector2(1f, -1f);
+
+            var btn = go.GetComponent<Button>();
+            btn.targetGraphic = bg;
+
+            var lblGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var lRect = lblGo.GetComponent<RectTransform>();
+            lRect.SetParent(rect, false);
+            lRect.anchorMin = Vector2.zero;
+            lRect.anchorMax = Vector2.one;
+            lRect.offsetMin = new Vector2(4f, 1f);
+            lRect.offsetMax = new Vector2(-4f, -1f);
+
+            label = lblGo.GetComponent<TextMeshProUGUI>();
+            if (sharedFont != null)
+            {
+                label.font = sharedFont;
+            }
+
+            label.fontSize = 14.5f;
+            label.fontStyle = FontStyles.Bold;
+            label.alignment = TextAlignmentOptions.Center;
+            label.enableWordWrapping = false;
+            label.raycastTarget = false;
+            return btn;
+        }
+
+        private void RefreshPresentationToggles()
+        {
+            bool fast = BattlePresentationSettings.IsDoubleSpeed;
+            if (speedToggleLabel != null)
+            {
+                speedToggleLabel.text = fast ? "速度：2×" : "速度：1×";
+                speedToggleLabel.color = fast
+                    ? new Color(1f, 0.88f, 0.48f, 1f)
+                    : new Color(0.92f, 0.94f, 0.97f, 1f);
+            }
+            if (speedToggleBg != null)
+            {
+                speedToggleBg.color = fast
+                    ? new Color(0.32f, 0.23f, 0.06f, 0.94f)
+                    : new Color(0.08f, 0.12f, 0.18f, 0.90f);
+            }
+
+            bool cinema = BattlePresentationSettings.IsCinemaMode;
+            if (modeToggleLabel != null)
+            {
+                modeToggleLabel.text = cinema ? "标准推镜" : "极速地图";
+                modeToggleLabel.color = cinema
+                    ? new Color(1f, 0.88f, 0.48f, 1f)
+                    : new Color(0.76f, 0.84f, 0.92f, 1f);
+            }
+            if (modeToggleBg != null)
+            {
+                modeToggleBg.color = cinema
+                    ? new Color(0.11f, 0.20f, 0.29f, 0.92f)
+                    : new Color(0.10f, 0.13f, 0.18f, 0.90f);
+            }
+        }
+
         private void OnDestroy()
         {
+            BattlePresentationSettings.SettingsChanged -= RefreshPresentationToggles;
             Unbind();
         }
 

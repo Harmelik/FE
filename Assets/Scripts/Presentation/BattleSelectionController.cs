@@ -1242,6 +1242,7 @@ namespace FE.Presentation
             resultView.Hide();
             forecastReachableWeaponSlots.Clear();
             ChangeState(BattleStatus.ResolvingCombat);
+            combatPresentationController?.BeginDeferringProgression();
             BattleCommandResult result = commandProcessor.Execute(
                 new MoveAndAttackCommand(
                     attacker.Id,
@@ -1251,6 +1252,7 @@ namespace FE.Presentation
 
             if (!result.IsSuccess)
             {
+                combatPresentationController?.EndDeferringProgression();
                 RestoreDesiredWeaponOnCommandFailure(attacker, pendingWeaponSlot);
                 Debug.LogError(result.ErrorMessage);
                 RefreshPostMoveAttackTargets(attacker, destination);
@@ -1275,6 +1277,7 @@ namespace FE.Presentation
 
             if (attackerView == null || defenderView == null)
             {
+                combatPresentationController?.EndDeferringProgression();
                 battleUnitsViewController.RefreshAfterCommand(context);
                 ClearInactiveEnemySelections();
                 ClearAllSelectionStatus(attacker);
@@ -1866,6 +1869,7 @@ namespace FE.Presentation
             skillTargetingController.Stop();
             HideHoverInfoPanels();
             ChangeState(BattleStatus.ResolvingCombat);
+            combatPresentationController?.BeginDeferringProgression();
 
             BattleCommandResult result = commandProcessor.Execute(
                 new PlayCardCommand(
@@ -1875,6 +1879,7 @@ namespace FE.Presentation
 
             if (!result.IsSuccess || !result.CardPlayResult.HasValue)
             {
+                combatPresentationController?.EndDeferringProgression();
                 RestoreDesiredWeaponOnCommandFailure(caster, pendingWeaponSlot);
                 Debug.LogError(result.ErrorMessage);
                 ReturnToActionMenuFromCardSkill();
