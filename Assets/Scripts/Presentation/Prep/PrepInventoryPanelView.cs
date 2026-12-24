@@ -467,10 +467,11 @@ namespace FE.Presentation
                 rendered++;
             }
 
-            for (int i = 0; i < st.ConsumableItemIds.Count && rendered < BattleUnit.MaxInventoryCapacity; i++)
+            for (int i = 0; i < st.Consumables.Count && rendered < BattleUnit.MaxInventoryCapacity; i++)
             {
                 int slotIdx = i;
-                if (!Config.Item.TryGet(st.ConsumableItemIds[i], out ItemConfig it)) continue;
+                ConsumableBackpackEntry entry = st.Consumables[i];
+                if (!Config.Item.TryGet(entry.ItemId, out ItemConfig it)) continue;
 
                 Image card = PrepUiTheme.CreatePanel($"BpIt_{i}", backpackListRoot, PrepUiTheme.InkBgRow, PrepUiTheme.GoldDim);
                 card.gameObject.AddComponent<LayoutElement>().preferredHeight = 68f;
@@ -481,7 +482,7 @@ namespace FE.Presentation
                 nameTxt.rectTransform.offsetMin = new Vector2(14f, 4f);
                 nameTxt.rectTransform.offsetMax = new Vector2(-84f, 28f);
 
-                TMP_Text metaTxt = PrepUiTheme.CreateText("Meta", card.transform, $"战内消耗品  ·  可使用 {it.MaxUses} 次  ·  {it.Desc}", 13f, PrepUiTheme.SuccessGreen, TextAlignmentOptions.Left);
+                TMP_Text metaTxt = PrepUiTheme.CreateText("Meta", card.transform, $"战内消耗品  ·  剩余 {entry.RemainingUses}/{it.MaxUses} 次  ·  {it.Desc}", 13f, PrepUiTheme.SuccessGreen, TextAlignmentOptions.Left);
                 metaTxt.rectTransform.anchorMin = new Vector2(0f, 0.5f);
                 metaTxt.rectTransform.anchorMax = new Vector2(1f, 0.5f);
                 metaTxt.rectTransform.offsetMin = new Vector2(14f, -24f);

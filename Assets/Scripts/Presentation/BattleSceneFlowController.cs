@@ -12,10 +12,45 @@ namespace FE.Presentation
         private BattleTurnPresentationController turnController;
         private BattleSelectionController selectionController;
         private BattleOutcomeView outcomeView;
+        private System.Action<BattleResultSummary> onCampaignVictory;
+        private System.Action<BattleResultSummary> onCampaignDefeat;
         private bool hasEnded;
         private bool isReloading;
 
         public void Init(
+            BattleContext context,
+            BattleCommandProcessor commandProcessor,
+            BattleTurnPresentationController turnController,
+            BattleSelectionController selectionController,
+            BattleOutcomeView outcomeView)
+        {
+            onCampaignVictory = null;
+            onCampaignDefeat = null;
+            InitInternal(context, commandProcessor, turnController, selectionController, outcomeView);
+        }
+
+        public void InitForCampaign(
+            BattleContext context,
+            BattleCommandProcessor commandProcessor,
+            BattleTurnPresentationController turnController,
+            BattleSelectionController selectionController,
+            BattleOutcomeView outcomeView,
+            System.Action<BattleResultSummary> victoryCallback,
+            System.Action<BattleResultSummary> defeatCallback)
+        {
+            onCampaignVictory = victoryCallback;
+            onCampaignDefeat = defeatCallback;
+            InitInternal(context, commandProcessor, turnController, selectionController, outcomeView);
+        }
+
+        public void ResumeAfterDefeatRewind()
+        {
+            hasEnded = false;
+            selectionController?.SetExternalInputSuspended(false);
+            turnController?.SetExternalInputSuspended(false);
+        }
+
+        private void InitInternal(
             BattleContext context,
             BattleCommandProcessor commandProcessor,
             BattleTurnPresentationController turnController,
@@ -62,6 +97,19 @@ namespace FE.Presentation
                 BattleResultSummaryQuery.Create(
                     context,
                     commandProcessor.RewindCount);
+
+            if (battleOutcome.OutcomeType == BattleOutcomeType.PlayerVictory && onCampaignVictory != null)
+            {
+                onCampaignVictory.Invoke(summary);
+                return;
+            }
+
+            if (battleOutcome.OutcomeType == BattleOutcomeType.PlayerDefeat && onCampaignDefeat != null)
+            {
+                onCampaignDefeat.Invoke(summary);
+                return;
+            }
+
             outcomeView.Show(summary, RetryCurrentScene);
         }
 

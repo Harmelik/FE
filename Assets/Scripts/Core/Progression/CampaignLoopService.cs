@@ -1,0 +1,340 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using FE.Core.Config;
+
+namespace FE.Core
+{
+    /// <summary>
+    /// Full persistent campaign state spanning multiple chapters, deck presets,
+    /// convoy inventory, XP budget cap, and every character's dual-track progression.
+    /// </summary>
+    public sealed class CampaignProgressState
+    {
+        public int CurrentStageId { get; set; }
+        public int CampaignXpCap { get; set; }
+        public int DifficultyId { get; set; }
+        public int SelectedCommanderId { get; set; }
+        public int SavedDeploymentStageId { get; set; }
+        public Dictionary<int, GridCoord> SavedDeployedPositions { get; } = new Dictionary<int, GridCoord>();
+        public List<int> CompletedStageIds { get; } = new List<int>();
+        public CampaignRosterState RosterState { get; }
+        public CommanderDeckPresetStore PresetStore { get; }
+
+        public CampaignProgressState(
+            int currentStageId,
+            int campaignXpCap,
+            int difficultyId,
+            CampaignRosterState rosterState = null,
+            CommanderDeckPresetStore presetStore = null,
+            IEnumerable<int> completedStageIds = null)
+        {
+            CurrentStageId = Math.Max(1, currentStageId);
+            CampaignXpCap = Math.Max(0, campaignXpCap);
+            DifficultyId = Math.Max(1, difficultyId);
+            RosterState = rosterState ?? new CampaignRosterState();
+            PresetStore = presetStore ?? new CommanderDeckPresetStore();
+
+            if (completedStageIds != null)
+            {
+                foreach (int id in completedStageIds)
+                {
+                    if (id > 0 && !CompletedStageIds.Contains(id))
+                    {
+                        CompletedStageIds.Add(id);
+                    }
+                }
+            }
+        }
+
+        public static CampaignProgressState CreateNewCampaign(int startStageId = 1)
+        {
+            int xpCap = 8;
+            int diffId = 2;
+            if (FE.Core.Config.Config.IsLoaded && FE.Core.Config.Config.Stage.TryGet(startStageId, out StageConfig st))
+            {
+                xpCap = st.CampaignXpCap;
+                diffId = st.DifficultyId;
+            }
+
+            var state = new CampaignProgressState(
+                startStageId,
+                xpCap,
+                diffId,
+                new CampaignRosterState(),
+                new CommanderDeckPresetStore());
+
+            if (FE.Core.Config.Config.IsLoaded &&
+                FE.Core.Config.Config.Stage.TryGet(startStageId, out StageConfig stageCfg))
+            {
+                state.SelectedCommanderId = stageCfg.DefaultCommanderId;
+                if (stageCfg.RosterCharacterIds != null)
+                {
+                    for (int i = 0; i < stageCfg.RosterCharacterIds.Count; i++)
+                    {
+                        state.RosterState.GetOrCreateCharacter(stageCfg.RosterCharacterIds[i]);
+                    }
+                }
+            }
+
+            return state;
+        }
+
+        public void CapturePrepState(PrepSessionState prep)
+        {
+            if (prep == null) return;
+            SelectedCommanderId = prep.CommanderId;
+            SavedDeploymentStageId = prep.Stage != null ? prep.Stage.Id : CurrentStageId;
+            SavedDeployedPositions.Clear();
+            foreach (KeyValuePair<int, GridCoord> kv in prep.DeployedPositions)
+            {
+                SavedDeployedPositions[kv.Key] = kv.Value;
+            }
+        }
+    }
+
+    public sealed class BattleSettlementUnitReport
+    {
+        public int CharacterId { get; }
+        public string CharacterName { get; }
+        public bool WasRetreated { get; }
+        public bool NewlyTraumatized { get; }
+        public int ExpEarned { get; }
+        public int LevelsGained { get; }
+        public int NewLevel { get; }
+        public int NewExp { get; }
+        public int MasteryEarned { get; }
+        public int UnlockedMasteryPassiveId { get; }
+        public int Kills { get; }
+
+        public BattleSettlementUnitReport(
+            int characterId,
+            string characterName,
+            bool wasRetreated,
+            bool newlyTraumatized,
+            int expEarned,
+            int levelsGained,
+            int newLevel,
+            int newExp,
+            int masteryEarned,
+            int unlockedMasteryPassiveId,
+            int kills)
+        {
+            CharacterId = characterId;
+            CharacterName = characterName ?? string.Empty;
+            WasRetreated = wasRetreated;
+            NewlyTraumatized = newlyTraumatized;
+            ExpEarned = expEarned;
+            LevelsGained = levelsGained;
+            NewLevel = newLevel;
+            NewExp = newExp;
+            MasteryEarned = masteryEarned;
+            UnlockedMasteryPassiveId = unlockedMasteryPassiveId;
+            Kills = kills;
+        }
+    }
+
+    public sealed class BattleSettlementReport
+    {
+        public int ClearedStageId { get; }
+        public string ClearedStageName { get; }
+        public int NextStageId { get; }
+        public int TurnCount { get; }
+        public int RewindCount { get; }
+        public int DefeatedEnemies { get; }
+        public int TotalEnemies { get; }
+        public bool BonusObjectiveAchieved { get; }
+        public string BonusObjectiveDesc { get; }
+        public int OldXpCap { get; }
+        public int NewXpCap { get; }
+        public IReadOnlyList<BattleSettlementUnitReport> UnitReports { get; }
+        public IReadOnlyList<int> RewardWeaponIds { get; }
+        public IReadOnlyList<int> RewardItemIds { get; }
+        public IReadOnlyList<int> BenchRecoveredCharacterIds { get; }
+
+        public BattleSettlementReport(
+            int clearedStageId,
+            string clearedStageName,
+            int nextStageId,
+            int turnCount,
+            int rewindCount,
+            int defeatedEnemies,
+            int totalEnemies,
+            bool bonusObjectiveAchieved,
+            string bonusObjectiveDesc,
+            int oldXpCap,
+            int newXpCap,
+            IList<BattleSettlementUnitReport> unitReports,
+            IList<int> rewardWeaponIds,
+            IList<int> rewardItemIds,
+            IList<int> benchRecoveredCharacterIds)
+        {
+            ClearedStageId = clearedStageId;
+            ClearedStageName = clearedStageName ?? string.Empty;
+            NextStageId = nextStageId;
+            TurnCount = turnCount;
+            RewindCount = rewindCount;
+            DefeatedEnemies = defeatedEnemies;
+            TotalEnemies = totalEnemies;
+            BonusObjectiveAchieved = bonusObjectiveAchieved;
+            BonusObjectiveDesc = bonusObjectiveDesc ?? string.Empty;
+            OldXpCap = oldXpCap;
+            NewXpCap = newXpCap;
+            UnitReports = new ReadOnlyCollection<BattleSettlementUnitReport>(unitReports ?? Array.Empty<BattleSettlementUnitReport>());
+            RewardWeaponIds = new ReadOnlyCollection<int>(rewardWeaponIds ?? Array.Empty<int>());
+            RewardItemIds = new ReadOnlyCollection<int>(rewardItemIds ?? Array.Empty<int>());
+            BenchRecoveredCharacterIds = new ReadOnlyCollection<int>(benchRecoveredCharacterIds ?? Array.Empty<int>());
+        }
+    }
+
+    public static class BattleSettlementService
+    {
+        public static BattleSettlementReport ApplyVictorySettlement(
+            CampaignProgressState campaign,
+            PrepSessionState prepSession,
+            BattleContext finishedContext,
+            int rewindCount)
+        {
+            if (campaign == null) throw new ArgumentNullException(nameof(campaign));
+            if (prepSession == null) throw new ArgumentNullException(nameof(prepSession));
+            if (finishedContext == null) throw new ArgumentNullException(nameof(finishedContext));
+
+            StageConfig stage = prepSession.Stage;
+            var deployedIds = new List<int>();
+            var unitReports = new List<BattleSettlementUnitReport>();
+            bool anyRetreated = false;
+            int defeatedEnemies = 0;
+            int totalEnemies = 0;
+
+            IReadOnlyList<BattleUnit> allUnits = finishedContext.Units.AllUnits;
+            for (int i = 0; i < allUnits.Count; i++)
+            {
+                BattleUnit u = allUnits[i];
+                if (u.Fac == Faction.Enemy)
+                {
+                    totalEnemies++;
+                    if (u.IsDead) defeatedEnemies++;
+                    continue;
+                }
+
+                if (u.Fac != Faction.Player || u.CharacterConfigId <= 0)
+                {
+                    continue;
+                }
+
+                deployedIds.Add(u.CharacterConfigId);
+                CharacterProgressionState prog = campaign.RosterState.GetOrCreateCharacter(u.CharacterConfigId);
+                if (prog == null)
+                {
+                    continue;
+                }
+
+                // Rule 1.2A: Retreated units keep earned EXP/mastery and gain Trauma post-battle.
+                // Rule 1.3B: SyncFromBattleUnit persists exact remaining consumable charges.
+                prog.SyncFromBattleUnit(u);
+
+                bool retreated = u.IsDead;
+                bool newlyTraumatized = false;
+                if (retreated)
+                {
+                    anyRetreated = true;
+                    if (!prog.HasTrauma)
+                    {
+                        prog.SetTrauma(true);
+                        newlyTraumatized = true;
+                    }
+                }
+
+                unitReports.Add(new BattleSettlementUnitReport(
+                    u.CharacterConfigId,
+                    u.DisplayName,
+                    retreated,
+                    newlyTraumatized,
+                    u.BattleExpEarnedTotal,
+                    u.BattleLevelsGained,
+                    prog.Level,
+                    prog.CurrentExp,
+                    u.BattleMasteryEarnedTotal,
+                    u.NewlyUnlockedMasteryPassiveId,
+                    u.BattleKillsCount));
+            }
+
+            // Bench recovery heals Trauma on characters who sat out this chapter.
+            List<int> benchRecovered = campaign.RosterState.ResolvePostBattleBenchRecovery(deployedIds);
+
+            // Bonus objective: zero allied retreats.
+            bool bonusAchieved = !anyRetreated;
+            int oldXpCap = campaign.CampaignXpCap;
+            int xpGain = Math.Max(0, stage.ClearXpCapReward) + (bonusAchieved ? Math.Max(0, stage.BonusXpCapReward) : 0);
+            campaign.CampaignXpCap = Math.Max(campaign.CampaignXpCap, oldXpCap + xpGain);
+
+            // Grant stage rewards directly into shared Convoy.
+            var rewardWeapons = new List<int>();
+            if (stage.RewardWeaponIds != null)
+            {
+                for (int i = 0; i < stage.RewardWeaponIds.Count; i++)
+                {
+                    int wId = stage.RewardWeaponIds[i];
+                    if (wId > 0)
+                    {
+                        campaign.RosterState.Convoy.AddWeapon(wId, 1);
+                        rewardWeapons.Add(wId);
+                    }
+                }
+            }
+
+            var rewardItems = new List<int>();
+            if (stage.RewardItemIds != null)
+            {
+                for (int i = 0; i < stage.RewardItemIds.Count; i++)
+                {
+                    int itId = stage.RewardItemIds[i];
+                    if (itId > 0)
+                    {
+                        campaign.RosterState.Convoy.AddItem(itId, 1);
+                        rewardItems.Add(itId);
+                    }
+                }
+            }
+
+            if (!campaign.CompletedStageIds.Contains(stage.Id))
+            {
+                campaign.CompletedStageIds.Add(stage.Id);
+            }
+
+            int nextStageId = 0;
+            if (stage.NextStageId > 0 && FE.Core.Config.Config.Stage.TryGet(stage.NextStageId, out StageConfig nextStage))
+            {
+                nextStageId = nextStage.Id;
+                campaign.CurrentStageId = nextStageId;
+                campaign.SelectedCommanderId = prepSession != null ? prepSession.CommanderId : campaign.SelectedCommanderId;
+                campaign.SavedDeploymentStageId = 0;
+                campaign.SavedDeployedPositions.Clear();
+                if (nextStage.RosterCharacterIds != null)
+                {
+                    for (int i = 0; i < nextStage.RosterCharacterIds.Count; i++)
+                    {
+                        campaign.RosterState.GetOrCreateCharacter(nextStage.RosterCharacterIds[i]);
+                    }
+                }
+            }
+
+            return new BattleSettlementReport(
+                stage.Id,
+                stage.Name,
+                nextStageId,
+                finishedContext.Turns.TurnNumber,
+                rewindCount,
+                defeatedEnemies,
+                totalEnemies,
+                bonusAchieved,
+                stage.BonusObjectiveDesc,
+                oldXpCap,
+                campaign.CampaignXpCap,
+                unitReports,
+                rewardWeapons,
+                rewardItems,
+                benchRecovered);
+        }
+    }
+}

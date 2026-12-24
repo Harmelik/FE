@@ -10,6 +10,14 @@
     "moraleBonusDrawCount": 1,
     "maxHandSize": 6,
     "minLevelUpStatGains": 2,
-    "maxCrossClassPassives": 2
+    "maxCrossClassPassives": 2,
+    "expKillBase": 30,
+    "expLevelDiffStep": 5,
+    "expBossKillBonus": 20,
+    "expEnemyChipCap": 30,
+    "expBossChipCap": 80,
+    "expSupportPerStageCap": 100,
+    "masteryPerCombat": 10,
+    "masteryKillBonus": 10
   }
 ]

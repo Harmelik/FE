@@ -34,6 +34,8 @@ namespace FE.Presentation
         private static Sprite factionHeaderSprite;
         private static Sprite hpBarFrameSprite;
         private static Sprite portraitFrameSprite;
+        private static Sprite solidWhiteSprite;
+        private static Sprite starRingSprite;
 
         public static TMP_FontAsset ResolveSafeFont(TMP_FontAsset preferred = null)
         {
@@ -746,6 +748,62 @@ namespace FE.Presentation
             tex.Apply();
             portraitFrameSprite = CreateSprite(tex, 64f);
             return portraitFrameSprite;
+        }
+
+        public static Sprite GetSolidWhiteSprite()
+        {
+            if (solidWhiteSprite != null)
+            {
+                return solidWhiteSprite;
+            }
+
+            const int size = 2;
+            var tex = CreateTexture("SolidWhite2x2", size, size);
+            var pixels = new Color[size * size];
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                pixels[i] = Color.white;
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply();
+            solidWhiteSprite = CreateSprite(tex, 2f);
+            return solidWhiteSprite;
+        }
+
+        public static Sprite GetStarRingSprite()
+        {
+            if (starRingSprite != null)
+            {
+                return starRingSprite;
+            }
+
+            const int size = 32;
+            var tex = CreateTexture("StarRing32x32", size, size);
+            var pixels = new Color[size * size];
+            float half = (size - 1) * 0.5f;
+            float ringRadius = size * 0.41f;
+            const float halfThickness = 1.35f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - half;
+                    float dy = y - half;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float d = Mathf.Abs(dist - ringRadius) - halfThickness;
+                    float alpha = Mathf.Clamp01(1f - d / 1.25f);
+                    pixels[y * size + x] = alpha > 0f
+                        ? new Color(1f, 1f, 1f, alpha)
+                        : Color.clear;
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply();
+            starRingSprite = CreateSprite(tex, 32f);
+            return starRingSprite;
         }
 
         private static Sprite CreateArrowSprite(string name, bool pointingUp, Color fill)

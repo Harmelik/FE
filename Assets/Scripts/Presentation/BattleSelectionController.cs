@@ -2116,6 +2116,7 @@ namespace FE.Presentation
             actionMenuView.Hide();
             cardInteractionController?.HidePrompt();
             battleUnitsViewController.RefreshActionStates(context);
+            RefreshIdleThreatArrowsIfIdle();
         }
 
         public void OnClickPlayer(BattleUnit unit)
@@ -2366,6 +2367,7 @@ namespace FE.Presentation
 
             RefreshGlobalDangerZone();
             battleUnitsViewController.RefreshActionStates(context);
+            RefreshIdleThreatArrowsIfIdle();
         }
 
         public void EnterBattleEnded(BattleOutcomeResult outcome)
@@ -2472,7 +2474,7 @@ namespace FE.Presentation
             }
             else if (battleStatus == BattleStatus.Idle)
             {
-                RefreshIdleThreatArrows(grid, isHoveringEnemy);
+                RefreshIdleThreatArrows(grid, unitAtGrid);
             }
             else
             {
@@ -2537,19 +2539,26 @@ namespace FE.Presentation
 
             GridCoord? grid = gridCursor.CurrentGrid;
             BattleUnit unitAtGrid = grid.HasValue ? context?.Units.GetUnitByGrid(grid.Value) : null;
-            bool isHoveringEnemy = unitAtGrid != null && unitAtGrid.Fac == Faction.Enemy;
-            RefreshIdleThreatArrows(grid, isHoveringEnemy);
+            RefreshIdleThreatArrows(grid, unitAtGrid);
         }
 
-        private void RefreshIdleThreatArrows(GridCoord? grid, bool isHoveringEnemy)
+        private void RefreshIdleThreatArrows(GridCoord? grid, BattleUnit unitAtGrid)
         {
-            if (context == null || !grid.HasValue || isHoveringEnemy)
+            if (context == null || !grid.HasValue)
             {
                 threatArrowPresenter?.Hide();
                 return;
             }
 
-            if (isGlobalDangerZoneVisible)
+            bool isHoveringEnemy = unitAtGrid != null && !unitAtGrid.IsDead && unitAtGrid.Fac == Faction.Enemy;
+            if (isHoveringEnemy)
+            {
+                threatArrowPresenter?.Hide();
+                return;
+            }
+
+            bool isHoveringPlayer = unitAtGrid != null && !unitAtGrid.IsDead && unitAtGrid.Fac == Faction.Player;
+            if (isHoveringPlayer || isGlobalDangerZoneVisible)
             {
                 threatArrowPresenter?.ShowForGrid(context, grid.Value, allowedEnemyIds: null);
             }
@@ -2639,6 +2648,10 @@ namespace FE.Presentation
 
             cardInteractionController?.SetExternalInputSuspended(isSuspended);
             RefreshPointerInputEnabled();
+            if (!isSuspended)
+            {
+                RefreshIdleThreatArrowsIfIdle();
+            }
         }
 
         private void RefreshUnitInfo(GridCoord? grid)

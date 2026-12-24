@@ -245,7 +245,8 @@ namespace FE.Presentation
                 return;
             }
 
-            Config.Class.TryGet(ch.InitClassId, out ClassConfig cls);
+            CharacterProgressionState st = session.RosterState.GetOrCreateCharacter(charId);
+            Config.Class.TryGet(st != null ? st.CurrentClassId : ch.InitClassId, out ClassConfig cls);
             bool isDeployed = session.IsDeployed(charId);
             bool isCommander = session.CommanderId == charId;
             bool isCmdCandidate = session.IsCommanderCandidate(charId);
@@ -323,7 +324,10 @@ namespace FE.Presentation
             nameTxt.rectTransform.offsetMin = new Vector2(96f, 2f);
             nameTxt.rectTransform.offsetMax = new Vector2(isCmdCandidate ? -98f : -12f, 28f);
 
-            TMP_Text subTxt = PrepUiTheme.CreateText("Sub", row.transform, $"{(cls != null ? cls.Name : string.Empty)}{sigText}", 13f, PrepUiTheme.TextSecondary, TextAlignmentOptions.Left);
+            int lv = st != null ? st.Level : ch.InitLevel;
+            int exp = st != null ? st.CurrentExp : 0;
+            TMP_Text subTxt = PrepUiTheme.CreateText("Sub", row.transform, $"Lv.{lv} · <color=#49C5E8>EXP {exp}/100</color> · {(cls != null ? cls.Name : string.Empty)}{sigText}", 12.5f, PrepUiTheme.TextSecondary, TextAlignmentOptions.Left);
+            subTxt.richText = true;
             subTxt.rectTransform.anchorMin = new Vector2(0f, 0.5f);
             subTxt.rectTransform.anchorMax = new Vector2(1f, 0.5f);
             subTxt.rectTransform.offsetMin = new Vector2(96f, -24f);

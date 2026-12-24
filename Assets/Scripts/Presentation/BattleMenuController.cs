@@ -20,6 +20,11 @@ namespace FE.Presentation
             BattleSelectionController selection,
             BattleInputRouter router)
         {
+            if (turnController != null)
+            {
+                turnController.BattleEnded -= OnBattleEnded;
+            }
+
             menuView = view;
             turnController = turns;
             selectionController = selection;
@@ -27,12 +32,22 @@ namespace FE.Presentation
             isBattleEnded = false;
 
             menuView.Init(OnEndPhaseRequested);
+            menuView.Hide();
             turnController.BattleEnded -= OnBattleEnded;
             turnController.BattleEnded += OnBattleEnded;
             inputRouter.EscapeRequested -= OnEscapeRequested;
             inputRouter.EscapeRequested += OnEscapeRequested;
             inputRouter.CancelRequested -= OnCancelRequested;
             inputRouter.CancelRequested += OnCancelRequested;
+        }
+
+        public void ForceHideForPrep()
+        {
+            isBattleEnded = true;
+            if (menuView != null)
+            {
+                menuView.Hide();
+            }
         }
 
         private void OnEscapeRequested()

@@ -31,6 +31,14 @@ public sealed partial class GlobalConst : Luban.BeanBase
         { if(!_buf["maxHandSize"].IsNumber) { throw new SerializationException(); }  MaxHandSize = _buf["maxHandSize"]; }
         { if(!_buf["minLevelUpStatGains"].IsNumber) { throw new SerializationException(); }  MinLevelUpStatGains = _buf["minLevelUpStatGains"]; }
         { if(!_buf["maxCrossClassPassives"].IsNumber) { throw new SerializationException(); }  MaxCrossClassPassives = _buf["maxCrossClassPassives"]; }
+        { if(!_buf["expKillBase"].IsNumber) { throw new SerializationException(); }  ExpKillBase = _buf["expKillBase"]; }
+        { if(!_buf["expLevelDiffStep"].IsNumber) { throw new SerializationException(); }  ExpLevelDiffStep = _buf["expLevelDiffStep"]; }
+        { if(!_buf["expBossKillBonus"].IsNumber) { throw new SerializationException(); }  ExpBossKillBonus = _buf["expBossKillBonus"]; }
+        { if(!_buf["expEnemyChipCap"].IsNumber) { throw new SerializationException(); }  ExpEnemyChipCap = _buf["expEnemyChipCap"]; }
+        { if(!_buf["expBossChipCap"].IsNumber) { throw new SerializationException(); }  ExpBossChipCap = _buf["expBossChipCap"]; }
+        { if(!_buf["expSupportPerStageCap"].IsNumber) { throw new SerializationException(); }  ExpSupportPerStageCap = _buf["expSupportPerStageCap"]; }
+        { if(!_buf["masteryPerCombat"].IsNumber) { throw new SerializationException(); }  MasteryPerCombat = _buf["masteryPerCombat"]; }
+        { if(!_buf["masteryKillBonus"].IsNumber) { throw new SerializationException(); }  MasteryKillBonus = _buf["masteryKillBonus"]; }
     }
 
     public static GlobalConst DeserializeGlobalConst(JSONNode _buf)
@@ -82,6 +90,38 @@ public sealed partial class GlobalConst : Luban.BeanBase
     /// 跨职业可装备特技槽上限
     /// </summary>
     public readonly int MaxCrossClassPassives;
+    /// <summary>
+    /// 同级击杀基准经验
+    /// </summary>
+    public readonly int ExpKillBase;
+    /// <summary>
+    /// 每级等级差经验步长
+    /// </summary>
+    public readonly int ExpLevelDiffStep;
+    /// <summary>
+    /// 击杀Boss额外经验
+    /// </summary>
+    public readonly int ExpBossKillBonus;
+    /// <summary>
+    /// 普通敌人单场刮痧经验池上限
+    /// </summary>
+    public readonly int ExpEnemyChipCap;
+    /// <summary>
+    /// Boss单场刮痧经验池上限
+    /// </summary>
+    public readonly int ExpBossChipCap;
+    /// <summary>
+    /// 单名角色每关纯辅助经验上限
+    /// </summary>
+    public readonly int ExpSupportPerStageCap;
+    /// <summary>
+    /// 有效交战/单位技职业精通经验
+    /// </summary>
+    public readonly int MasteryPerCombat;
+    /// <summary>
+    /// 击杀额外职业精通经验
+    /// </summary>
+    public readonly int MasteryKillBonus;
    
     public const int __ID__ = 800373088;
     public override int GetTypeId() => __ID__;
@@ -104,6 +144,14 @@ public sealed partial class GlobalConst : Luban.BeanBase
         + "maxHandSize:" + MaxHandSize + ","
         + "minLevelUpStatGains:" + MinLevelUpStatGains + ","
         + "maxCrossClassPassives:" + MaxCrossClassPassives + ","
+        + "expKillBase:" + ExpKillBase + ","
+        + "expLevelDiffStep:" + ExpLevelDiffStep + ","
+        + "expBossKillBonus:" + ExpBossKillBonus + ","
+        + "expEnemyChipCap:" + ExpEnemyChipCap + ","
+        + "expBossChipCap:" + ExpBossChipCap + ","
+        + "expSupportPerStageCap:" + ExpSupportPerStageCap + ","
+        + "masteryPerCombat:" + MasteryPerCombat + ","
+        + "masteryKillBonus:" + MasteryKillBonus + ","
         + "}";
     }
 }

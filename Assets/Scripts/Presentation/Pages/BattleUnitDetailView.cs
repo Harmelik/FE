@@ -48,6 +48,13 @@ namespace FE.Presentation
         private TMP_Text headerHpText;
         private TMP_Text headerFactionText;
         private TMP_Text headerLvText;
+        private TMP_Text headerExpText;
+        private GameObject headerExpBarRoot;
+        private Image headerExpBarFill;
+        private GameObject headerMasteryRoot;
+        private TMP_Text headerMasteryText;
+        private Image headerMasteryFill;
+        private Outline headerMasteryOutline;
         private TMP_Text headerMoveValueText;
         private TMP_Text headerShieldValueText;
         private Image headerPortraitRing;
@@ -449,6 +456,72 @@ namespace FE.Presentation
             if (headerHpText != null) headerHpText.text = $"{unit.CurHP}/{unit.BaseStats.MaxHP}";
             if (headerFactionText != null) headerFactionText.text = unit.Fac == Faction.Player ? "我方军团" : "敌方部队";
             if (headerLvText != null) headerLvText.text = unit.Level.ToString();
+
+            bool showExp = unit.Fac == Faction.Player && unit.HasBattleProgression;
+            if (headerExpText != null)
+            {
+                headerExpText.gameObject.SetActive(showExp);
+                if (showExp)
+                {
+                    headerExpText.text = $"EXP {unit.CurrentExp}/100";
+                }
+            }
+            if (headerExpBarRoot != null)
+            {
+                headerExpBarRoot.SetActive(showExp);
+                if (showExp && headerExpBarFill != null)
+                {
+                    headerExpBarFill.fillAmount = Mathf.Clamp01(unit.CurrentExp / 100f);
+                }
+            }
+            if (headerMasteryRoot != null)
+            {
+                headerMasteryRoot.SetActive(showExp);
+                if (showExp)
+                {
+                    int req = 0;
+                    if (unit.ClassConfigId > 0 && Config.IsLoaded && Config.Class.TryGet(unit.ClassConfigId, out ClassConfig clsCfg))
+                    {
+                        req = Mathf.Max(0, clsCfg.MasteryReqExp);
+                    }
+                    if (headerMasteryText != null)
+                    {
+                        if (unit.ClassMastered)
+                        {
+                            headerMasteryText.text = "★";
+                            headerMasteryText.fontSize = 19f;
+                            headerMasteryText.color = new Color(0.961f, 0.824f, 0.420f, 1f);
+                        }
+                        else if (req > 0)
+                        {
+                            headerMasteryText.text = $"{unit.ClassMasteryExp}/{req}";
+                            headerMasteryText.fontSize = 13f;
+                            headerMasteryText.color = new Color(0.36f, 0.84f, 0.54f, 1f);
+                        }
+                        else
+                        {
+                            headerMasteryText.text = unit.ClassMasteryExp.ToString();
+                            headerMasteryText.fontSize = 13f;
+                            headerMasteryText.color = new Color(0.36f, 0.84f, 0.54f, 1f);
+                        }
+                    }
+                    if (headerMasteryFill != null)
+                    {
+                        headerMasteryFill.fillAmount = unit.ClassMastered
+                            ? 1f
+                            : (req > 0 ? Mathf.Clamp01(unit.ClassMasteryExp / (float)req) : 0f);
+                        headerMasteryFill.color = unit.ClassMastered
+                            ? new Color(0.76f, 0.88f, 0.42f, 1f)
+                            : new Color(0.36f, 0.84f, 0.54f, 1f);
+                    }
+                    if (headerMasteryOutline != null)
+                    {
+                        headerMasteryOutline.effectColor = unit.ClassMastered
+                            ? new Color(0.961f, 0.824f, 0.420f, 0.78f)
+                            : new Color(0.36f, 0.84f, 0.54f, 0.35f);
+                    }
+                }
+            }
 
             if (headerMoveValueText != null)
             {
@@ -1163,15 +1236,82 @@ namespace FE.Presentation
 
             headerFactionText = CreateText("FactionName", card, new Vector2(16f, -150f), new Vector2(220f, 28f), "我方军团", 17f, TextAlignmentOptions.MidlineLeft, new Color(0.84f, 0.82f, 0.74f, 1f));
 
-            // Middle column: LV, 移动, 护盾
-            CreateText("LvCap", card, new Vector2(280f, -78f), new Vector2(64f, 28f), "LV", 17f, TextAlignmentOptions.MidlineLeft, new Color(0.72f, 0.77f, 0.81f, 1f));
-            headerLvText = CreateText("LvVal", card, new Vector2(360f, -78f), new Vector2(80f, 28f), "1", 21f, TextAlignmentOptions.MidlineRight, Color.white, FontStyles.Bold);
+            // Middle column: LV + EXP bar + Class Mastery bar + compact Move/Shield row
+            CreateText("LvCap", card, new Vector2(274f, -74f), new Vector2(28f, 24f), "LV", 15f, TextAlignmentOptions.MidlineLeft, new Color(0.72f, 0.77f, 0.81f, 1f));
+            headerLvText = CreateText("LvVal", card, new Vector2(302f, -74f), new Vector2(42f, 24f), "1", 20f, TextAlignmentOptions.MidlineLeft, Color.white, FontStyles.Bold);
 
-            CreateText("MoveCap", card, new Vector2(280f, -114f), new Vector2(64f, 28f), "移动", 17f, TextAlignmentOptions.MidlineLeft, new Color(0.72f, 0.77f, 0.81f, 1f));
-            headerMoveValueText = CreateText("MoveVal", card, new Vector2(360f, -114f), new Vector2(80f, 28f), "4", 21f, TextAlignmentOptions.MidlineRight, Color.white, FontStyles.Bold);
+            headerExpText = CreateText("ExpVal", card, new Vector2(350f, -74f), new Vector2(126f, 24f), "EXP 0/100", 14.5f, TextAlignmentOptions.MidlineRight, new Color(0.286f, 0.773f, 0.910f, 1f), FontStyles.Bold);
+            headerExpText.gameObject.SetActive(false);
 
-            CreateText("ShieldCap", card, new Vector2(280f, -150f), new Vector2(64f, 28f), "护盾", 17f, TextAlignmentOptions.MidlineLeft, new Color(0.72f, 0.77f, 0.81f, 1f));
-            headerShieldValueText = CreateText("ShieldVal", card, new Vector2(360f, -150f), new Vector2(80f, 28f), "0", 21f, TextAlignmentOptions.MidlineRight, Color.white, FontStyles.Bold);
+            headerExpBarRoot = CreateUiObject("ExpBarBg", card);
+            var expBgRect = TopLeftRect(headerExpBarRoot, new Vector2(274f, -101f), new Vector2(202f, 8f));
+            Image expBgImg = headerExpBarRoot.AddComponent<Image>();
+            expBgImg.color = new Color(0.03f, 0.05f, 0.09f, 0.95f);
+            expBgImg.raycastTarget = false;
+            Outline expOutline = headerExpBarRoot.AddComponent<Outline>();
+            expOutline.effectColor = new Color(0.83f, 0.69f, 0.22f, 0.45f);
+            expOutline.effectDistance = new Vector2(1f, -1f);
+
+            GameObject expFillGo = CreateUiObject("ExpFill", expBgRect);
+            var expFillRect = expFillGo.GetComponent<RectTransform>();
+            StretchRect(expFillRect);
+            expFillRect.offsetMin = new Vector2(1f, 1f);
+            expFillRect.offsetMax = new Vector2(-1f, -1f);
+            headerExpBarFill = expFillGo.AddComponent<Image>();
+            headerExpBarFill.sprite = BattleHudIconCatalog.GetSolidWhiteSprite();
+            headerExpBarFill.type = Image.Type.Filled;
+            headerExpBarFill.fillMethod = Image.FillMethod.Horizontal;
+            headerExpBarFill.color = new Color(0.286f, 0.773f, 0.910f, 1f);
+            headerExpBarFill.raycastTarget = false;
+
+            for (int t = 1; t <= 9; t++)
+            {
+                GameObject tickGo = CreateUiObject($"Tick_{t}", expBgRect);
+                var tr = tickGo.GetComponent<RectTransform>();
+                float x = t / 10f;
+                tr.anchorMin = new Vector2(x, 0f);
+                tr.anchorMax = new Vector2(x, 1f);
+                tr.offsetMin = new Vector2(-0.5f, 0f);
+                tr.offsetMax = new Vector2(0.5f, 0f);
+                Image ti = tickGo.AddComponent<Image>();
+                ti.color = new Color(0.03f, 0.05f, 0.08f, 0.72f);
+                ti.raycastTarget = false;
+            }
+            headerExpBarRoot.SetActive(false);
+
+            headerMasteryRoot = CreateUiObject("MasterySection", card);
+            TopLeftRect(headerMasteryRoot, new Vector2(274f, -118f), new Vector2(202f, 24f));
+            CreateText("MasteryCap", headerMasteryRoot.transform, new Vector2(0f, -1f), new Vector2(58f, 22f), "职业精通", 13f, TextAlignmentOptions.MidlineLeft, new Color(0.72f, 0.77f, 0.81f, 1f));
+
+            GameObject mBgGo = CreateUiObject("MasteryBarBg", headerMasteryRoot.transform);
+            var mBgRect = TopLeftRect(mBgGo, new Vector2(62f, -8f), new Vector2(94f, 7f));
+            Image mBgImg = mBgGo.AddComponent<Image>();
+            mBgImg.color = new Color(0.03f, 0.05f, 0.09f, 0.95f);
+            mBgImg.raycastTarget = false;
+            headerMasteryOutline = mBgGo.AddComponent<Outline>();
+            headerMasteryOutline.effectColor = new Color(0.36f, 0.84f, 0.54f, 0.35f);
+            headerMasteryOutline.effectDistance = new Vector2(1f, -1f);
+
+            GameObject mFillGo = CreateUiObject("MasteryFill", mBgRect);
+            var mFillRect = mFillGo.GetComponent<RectTransform>();
+            StretchRect(mFillRect);
+            mFillRect.offsetMin = new Vector2(1f, 1f);
+            mFillRect.offsetMax = new Vector2(-1f, -1f);
+            headerMasteryFill = mFillGo.AddComponent<Image>();
+            headerMasteryFill.sprite = BattleHudIconCatalog.GetSolidWhiteSprite();
+            headerMasteryFill.type = Image.Type.Filled;
+            headerMasteryFill.fillMethod = Image.FillMethod.Horizontal;
+            headerMasteryFill.color = new Color(0.36f, 0.84f, 0.54f, 1f);
+            headerMasteryFill.raycastTarget = false;
+
+            headerMasteryText = CreateText("MasteryVal", headerMasteryRoot.transform, new Vector2(160f, 0f), new Vector2(42f, 24f), "0/60", 13f, TextAlignmentOptions.MidlineRight, new Color(0.36f, 0.84f, 0.54f, 1f), FontStyles.Bold);
+            headerMasteryRoot.SetActive(false);
+
+            CreateText("MoveCap", card, new Vector2(274f, -152f), new Vector2(46f, 28f), "移动", 15.5f, TextAlignmentOptions.MidlineLeft, new Color(0.72f, 0.77f, 0.81f, 1f));
+            headerMoveValueText = CreateText("MoveVal", card, new Vector2(320f, -152f), new Vector2(40f, 28f), "4", 19f, TextAlignmentOptions.MidlineRight, Color.white, FontStyles.Bold);
+
+            CreateText("ShieldCap", card, new Vector2(374f, -152f), new Vector2(46f, 28f), "护盾", 15.5f, TextAlignmentOptions.MidlineLeft, new Color(0.72f, 0.77f, 0.81f, 1f));
+            headerShieldValueText = CreateText("ShieldVal", card, new Vector2(420f, -152f), new Vector2(56f, 28f), "0", 19f, TextAlignmentOptions.MidlineRight, Color.white, FontStyles.Bold);
 
             // Portrait Medallion
             GameObject portGo = CreateUiObject("PortraitMedallion", card);

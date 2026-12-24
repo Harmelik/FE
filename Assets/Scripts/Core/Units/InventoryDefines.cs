@@ -19,6 +19,7 @@ namespace FE.Core
     public sealed class ConsumableProfile
     {
         public string ItemId { get; }
+        public int ConfigItemId { get; }
         public string DisplayName { get; }
         public string Description { get; }
         public ConsumableEffectKind EffectKind { get; }
@@ -31,7 +32,8 @@ namespace FE.Core
             string description,
             ConsumableEffectKind effectKind,
             int power,
-            int maxUses)
+            int maxUses,
+            int configItemId = 0)
         {
             if (string.IsNullOrWhiteSpace(itemId))
             {
@@ -64,6 +66,7 @@ namespace FE.Core
             }
 
             ItemId = itemId;
+            ConfigItemId = configItemId;
             DisplayName = displayName;
             Description = description ?? string.Empty;
             EffectKind = effectKind;

@@ -82,6 +82,123 @@
         "isBoss": true
       }
     ],
-    "desc": "击破帝国百夫长即可获胜。"
+    "desc": "击破帝国百夫长即可获胜。",
+    "nextStageId": 2,
+    "clearXpCapReward": 2,
+    "bonusXpCapReward": 1,
+    "bonusObjectiveDesc": "全员无撤退过关",
+    "rewardWeaponIds": [
+      1006
+    ],
+    "rewardItemIds": [
+      101,
+      103,
+      201
+    ]
+  },
+  {
+    "id": 2,
+    "code": "ch02_village",
+    "name": "第2章·收复边境村",
+    "chapterNum": 2,
+    "mapAssetKey": "Chapter02Map",
+    "objectiveType": 1,
+    "objectiveParam": 0,
+    "campaignXpCap": 10,
+    "difficultyId": 2,
+    "maxDeployCount": 5,
+    "defaultCommanderId": 1001,
+    "rosterCharacterIds": [
+      1001,
+      1002,
+      1003,
+      1004,
+      1005
+    ],
+    "playerSpawnGrids": [
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 3
+      },
+      {
+        "x": 1,
+        "y": 5
+      },
+      {
+        "x": 2,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 4
+      }
+    ],
+    "enemySpawns": [
+      {
+        "characterId": 2001,
+        "classId": 0,
+        "level": 2,
+        "x": 7,
+        "y": 2,
+        "isBoss": false
+      },
+      {
+        "characterId": 2001,
+        "classId": 0,
+        "level": 2,
+        "x": 7,
+        "y": 6,
+        "isBoss": false
+      },
+      {
+        "characterId": 2003,
+        "classId": 0,
+        "level": 2,
+        "x": 8,
+        "y": 4,
+        "isBoss": false
+      },
+      {
+        "characterId": 2002,
+        "classId": 0,
+        "level": 2,
+        "x": 9,
+        "y": 1,
+        "isBoss": false
+      },
+      {
+        "characterId": 2002,
+        "classId": 0,
+        "level": 2,
+        "x": 9,
+        "y": 7,
+        "isBoss": false
+      },
+      {
+        "characterId": 2099,
+        "classId": 0,
+        "level": 4,
+        "x": 10,
+        "y": 4,
+        "isBoss": true
+      }
+    ],
+    "desc": "全灭盘踞边境村的帝国先遣队，夺回补给据点。",
+    "nextStageId": 0,
+    "clearXpCapReward": 2,
+    "bonusXpCapReward": 1,
+    "bonusObjectiveDesc": "全员无撤退过关",
+    "rewardWeaponIds": [
+      1005
+    ],
+    "rewardItemIds": [
+      101,
+      102,
+      1
+    ]
   }
 ]

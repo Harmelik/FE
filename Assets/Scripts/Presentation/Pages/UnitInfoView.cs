@@ -43,6 +43,9 @@ namespace FE.Presentation
         private GameObject commanderBadgeRoot;
         private Image commanderCrownIcon;
         private Image hpBarFillImage;
+        private TMP_Text expValueText;
+        private GameObject expBarBgRoot;
+        private Image expBarFillImage;
         private GameObject shieldPillRoot;
         private TMP_Text shieldValueText;
         private TMP_Text movementValueText;
@@ -203,6 +206,24 @@ namespace FE.Presentation
             SetText(m_UnitName, unit.DisplayName);
             SetText(m_OccupationName, unit.UnitClass != null ? unit.UnitClass.DisplayName : string.Empty);
             SetText(m_Lv, unit.Level.ToString());
+
+            bool showExp = unit.Fac == Faction.Player && unit.HasBattleProgression;
+            if (expValueText != null)
+            {
+                expValueText.gameObject.SetActive(showExp);
+                if (showExp)
+                {
+                    expValueText.text = $"EXP {unit.CurrentExp}";
+                }
+            }
+            if (expBarBgRoot != null)
+            {
+                expBarBgRoot.SetActive(showExp);
+            }
+            if (showExp && expBarFillImage != null)
+            {
+                expBarFillImage.fillAmount = Mathf.Clamp01(unit.CurrentExp / 100f);
+            }
 
             if (movementTypeIcon != null)
             {
@@ -493,17 +514,41 @@ namespace FE.Presentation
             movementTypeIcon.preserveAspect = true;
             movementTypeIcon.raycastTarget = false;
 
-            m_OccupationName = CreateText("OccupationName", root, new Vector2(40f, -40f), new Vector2(120f, 26f), "职业", 17f, TextAlignmentOptions.MidlineLeft, new Color(0.91f, 0.87f, 0.77f, 1f));
+            m_OccupationName = CreateText("OccupationName", root, new Vector2(38f, -40f), new Vector2(108f, 26f), "职业", 16f, TextAlignmentOptions.MidlineLeft, new Color(0.91f, 0.87f, 0.77f, 1f));
 
             commanderBadgeRoot = CreateUiObject("CommanderBadge", root);
-            TopLeftRect(commanderBadgeRoot, new Vector2(162f, -43f), new Vector2(20f, 20f));
+            TopLeftRect(commanderBadgeRoot, new Vector2(148f, -44f), new Vector2(18f, 18f));
             commanderCrownIcon = commanderBadgeRoot.AddComponent<Image>();
             commanderCrownIcon.preserveAspect = true;
             commanderCrownIcon.raycastTarget = false;
             commanderBadgeRoot.SetActive(false);
 
-            CreateText("LvLabel", root, new Vector2(194f, -41f), new Vector2(28f, 24f), "LV", 15f, TextAlignmentOptions.MidlineLeft, new Color(0.72f, 0.76f, 0.80f, 1f));
-            m_Lv = CreateText("LvText", root, new Vector2(222f, -40f), new Vector2(42f, 26f), "1", 20f, TextAlignmentOptions.MidlineRight, Color.white, FontStyles.Bold);
+            CreateText("LvLabel", root, new Vector2(170f, -41f), new Vector2(22f, 22f), "LV", 13.5f, TextAlignmentOptions.MidlineLeft, new Color(0.72f, 0.76f, 0.80f, 1f));
+            m_Lv = CreateText("LvText", root, new Vector2(190f, -40f), new Vector2(26f, 24f), "1", 17f, TextAlignmentOptions.MidlineRight, Color.white, FontStyles.Bold);
+
+            expValueText = CreateText("ExpText", root, new Vector2(218f, -41f), new Vector2(66f, 22f), "EXP 0", 13f, TextAlignmentOptions.MidlineRight, new Color(0.286f, 0.773f, 0.910f, 1f), FontStyles.Bold);
+            expValueText.gameObject.SetActive(false);
+
+            expBarBgRoot = CreateUiObject("ExpBarBg", root);
+            var expBgRect = TopLeftRect(expBarBgRoot, new Vector2(170f, -64f), new Vector2(114f, 4f));
+            Image expBgImg = expBarBgRoot.AddComponent<Image>();
+            expBgImg.color = new Color(0.03f, 0.05f, 0.09f, 0.95f);
+            expBgImg.raycastTarget = false;
+            Outline expBgOutline = expBarBgRoot.AddComponent<Outline>();
+            expBgOutline.effectColor = new Color(0.83f, 0.69f, 0.22f, 0.35f);
+            expBgOutline.effectDistance = new Vector2(0.8f, -0.8f);
+
+            GameObject expFillGo = CreateUiObject("ExpBarFill", expBgRect);
+            var expFillRect = expFillGo.GetComponent<RectTransform>();
+            StretchRect(expFillRect);
+            expBarFillImage = expFillGo.AddComponent<Image>();
+            expBarFillImage.sprite = BattleHudIconCatalog.GetSolidWhiteSprite();
+            expBarFillImage.type = Image.Type.Filled;
+            expBarFillImage.fillMethod = Image.FillMethod.Horizontal;
+            expBarFillImage.color = new Color(0.286f, 0.773f, 0.910f, 1f);
+            expBarFillImage.fillAmount = 0f;
+            expBarFillImage.raycastTarget = false;
+            expBarBgRoot.SetActive(false);
 
             // 4. HP Bar + Large Italic HP + Shield Pill (y -70..-110)
             CreateText("HpLabel", root, new Vector2(14f, -70f), new Vector2(36f, 22f), "HP", 14f, TextAlignmentOptions.MidlineLeft, new Color(0.72f, 0.76f, 0.80f, 1f));

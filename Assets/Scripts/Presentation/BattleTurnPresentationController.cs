@@ -57,6 +57,23 @@ namespace FE.Presentation
             BattleUnitsViewController unitsViewController,
             GridMapView gridMapView = null)
         {
+            if (this.selectionController != null)
+            {
+                this.selectionController.BattleEnded -= OnBattleEnded;
+            }
+            if (this.inputRouter != null)
+            {
+                this.inputRouter.EndTurnRequested -= OnEndTurnInputRequested;
+            }
+            if (enemyPhaseRoutine != null)
+            {
+                StopCoroutine(enemyPhaseRoutine);
+                enemyPhaseRoutine = null;
+            }
+
+            isTransitioning = false;
+            isExternalInputSuspended = false;
+
             this.context = context;
             this.commandProcessor = commandProcessor;
             this.selectionController = selectionController;
@@ -284,6 +301,7 @@ namespace FE.Presentation
         public void SetExternalInputSuspended(bool isSuspended)
         {
             isExternalInputSuspended = isSuspended;
+            UpdateView();
         }
     }
 }

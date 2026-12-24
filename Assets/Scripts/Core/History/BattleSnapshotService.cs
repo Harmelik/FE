@@ -32,7 +32,8 @@ namespace FE.Core
                     unit.CaptureTemporaryMovementBonuses(),
                     unit.CaptureInventory(),
                     unit.EquippedWeaponIndex,
-                    unit.CaptureStatuses());
+                    unit.CaptureStatuses(),
+                    unit.CaptureProgressionSnapshot());
             }
 
             return new BattleSnapshot(
@@ -87,7 +88,8 @@ namespace FE.Core
                     unitState.TemporaryMovementBonuses,
                     unitState.InventoryItems,
                     unitState.EquippedWeaponIndex,
-                    unitState.Statuses);
+                    unitState.Statuses,
+                    unitState.Progression);
             }
 
             context.Units.RebuildIndexes();
@@ -143,7 +145,10 @@ namespace FE.Core
                         $"Snapshot unit {unitState.UnitId} is missing.");
                 }
 
-                if (unitState.CurrentHP > unit.BaseStats.MaxHP)
+                int maxAllowedHp = unitState.Progression.HasValue
+                    ? unitState.Progression.Value.BaseStats.MaxHP
+                    : unit.BaseStats.MaxHP;
+                if (unitState.CurrentHP > maxAllowedHp)
                 {
                     throw new InvalidOperationException(
                         $"Snapshot HP for {unitState.UnitId} is too high.");

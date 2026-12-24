@@ -47,10 +47,26 @@ namespace FE.Core
         public UnitId Id { get; }
         public Faction Fac { get; }
         public string DisplayName { get; }
-        public int Level { get; }
+        public int Level { get; private set; }
         public UnitClassProfile UnitClass { get; }
         public WeaponProfile EquippedWeapon { get; private set; }
-        public UnitStats BaseStats { get; }
+        public UnitStats BaseStats { get; private set; }
+
+        // Live campaign progression state (enabled for player units spawned from Luban or initialized explicitly)
+        public bool HasBattleProgression { get; private set; }
+        public int CharacterConfigId { get; private set; }
+        public int ClassConfigId { get; private set; }
+        public int CurrentExp { get; private set; }
+        public StatBlock9Runtime GrowthAccumulators { get; private set; }
+        public int ClassMasteryExp { get; private set; }
+        public bool ClassMastered { get; private set; }
+        public int ChipExpGrantedPool { get; private set; }
+        public int SupportExpEarnedThisBattle { get; private set; }
+        public int BattleExpEarnedTotal { get; private set; }
+        public int BattleLevelsGained { get; private set; }
+        public int BattleMasteryEarnedTotal { get; private set; }
+        public int BattleKillsCount { get; private set; }
+        public int NewlyUnlockedMasteryPassiveId { get; private set; }
         public int Movement => IsRooted ? 0 : Math.Max(0, UnitClass.Movement + TurnMovementBonus);
         public MovementType MovementType => UnitClass.MovementType;
         public int AttackPower =>
@@ -822,6 +838,231 @@ namespace FE.Core
             return list.Count == 0 ? Array.Empty<TimedValue>() : list.ToArray();
         }
 
+        public void InitializeBattleProgression(
+            int characterConfigId,
+            int classConfigId,
+            int currentExp,
+            StatBlock9Runtime growthAccumulators,
+            int classMasteryExp,
+            bool classMastered)
+        {
+            HasBattleProgression = true;
+            CharacterConfigId = characterConfigId;
+            ClassConfigId = classConfigId;
+            CurrentExp = Math.Max(0, Math.Min(99, currentExp));
+            GrowthAccumulators = growthAccumulators;
+            ClassMasteryExp = Math.Max(0, classMasteryExp);
+            ClassMastered = classMastered;
+            SupportExpEarnedThisBattle = 0;
+            BattleExpEarnedTotal = 0;
+            BattleLevelsGained = 0;
+            BattleMasteryEarnedTotal = 0;
+            BattleKillsCount = 0;
+            NewlyUnlockedMasteryPassiveId = 0;
+        }
+
+        internal int ConsumeEnemyChipExpBudget(int requestedExp, int maxPool)
+        {
+            if (requestedExp <= 0 || maxPool <= 0)
+            {
+                return 0;
+            }
+
+            int remaining = Math.Max(0, maxPool - ChipExpGrantedPool);
+            int granted = Math.Min(requestedExp, remaining);
+            ChipExpGrantedPool += granted;
+            return granted;
+        }
+
+        internal int ConsumePlayerSupportExpBudget(int requestedExp, int maxPerStage)
+        {
+            if (requestedExp <= 0 || maxPerStage <= 0)
+            {
+                return 0;
+            }
+
+            int remaining = Math.Max(0, maxPerStage - SupportExpEarnedThisBattle);
+            int granted = Math.Min(requestedExp, remaining);
+            SupportExpEarnedThisBattle += granted;
+            return granted;
+        }
+
+        public BattleProgressionGainEvent ApplyBattleProgressionGain(int expGain, int masteryGain, bool isKill = false)
+        {
+            if (!HasBattleProgression)
+            {
+                return null;
+            }
+
+            if (isKill)
+            {
+                BattleKillsCount++;
+            }
+
+            int oldLevel = Level;
+            int oldExp = CurrentExp;
+            var levelUps = new List<LevelUpResult>();
+
+            if (expGain > 0)
+            {
+                BattleExpEarnedTotal += expGain;
+                int totalExp = CurrentExp + expGain;
+                while (totalExp >= 100)
+                {
+                    totalExp -= 100;
+                    LevelUpResult lvUp = ApplyBattleFixedLevelUp();
+                    levelUps.Add(lvUp);
+                    BattleLevelsGained++;
+                }
+
+                CurrentExp = totalExp;
+            }
+
+            int requiredMastery = 0;
+            bool newlyMastered = false;
+            int unlockedPassiveId = 0;
+            if (FE.Core.Config.Config.IsLoaded &&
+                FE.Core.Config.Config.Class.TryGet(ClassConfigId, out FE.Core.Config.ClassConfig cls))
+            {
+                requiredMastery = Math.Max(0, cls.MasteryReqExp);
+                if (masteryGain > 0)
+                {
+                    BattleMasteryEarnedTotal += masteryGain;
+                    ClassMasteryExp = requiredMastery > 0
+                        ? Math.Min(requiredMastery, ClassMasteryExp + masteryGain)
+                        : ClassMasteryExp + masteryGain;
+
+                    if (requiredMastery > 0 && ClassMasteryExp >= requiredMastery && !ClassMastered)
+                    {
+                        ClassMastered = true;
+                        newlyMastered = true;
+                        if (cls.MasteryPassiveId.HasValue && cls.MasteryPassiveId.Value > 0)
+                        {
+                            unlockedPassiveId = cls.MasteryPassiveId.Value;
+                            NewlyUnlockedMasteryPassiveId = unlockedPassiveId;
+                        }
+                    }
+                }
+            }
+            else if (masteryGain > 0)
+            {
+                BattleMasteryEarnedTotal += masteryGain;
+                ClassMasteryExp += masteryGain;
+            }
+
+            if (expGain <= 0 && masteryGain <= 0 && levelUps.Count == 0 && !newlyMastered)
+            {
+                return null;
+            }
+
+            return new BattleProgressionGainEvent(
+                Id,
+                DisplayName,
+                oldLevel,
+                Level,
+                oldExp,
+                CurrentExp,
+                expGain,
+                masteryGain,
+                ClassMasteryExp,
+                requiredMastery,
+                newlyMastered,
+                unlockedPassiveId,
+                levelUps);
+        }
+
+        private LevelUpResult ApplyBattleFixedLevelUp()
+        {
+            int oldLevel = Level;
+            Level++;
+
+            StatBlock9Runtime personalGrowth = default;
+            StatBlock9Runtime classGrowth = default;
+            if (FE.Core.Config.Config.IsLoaded)
+            {
+                if (FE.Core.Config.Config.Character.TryGet(CharacterConfigId, out FE.Core.Config.CharacterConfig ch))
+                {
+                    personalGrowth = StatBlock9Runtime.FromConfig(ch.GrowthRates);
+                }
+
+                if (FE.Core.Config.Config.Class.TryGet(ClassConfigId, out FE.Core.Config.ClassConfig cls))
+                {
+                    classGrowth = StatBlock9Runtime.FromConfig(cls.GrowthBonus);
+                }
+            }
+
+            StatBlock9Runtime cur = new StatBlock9Runtime
+            {
+                Hp = BaseStats.MaxHP,
+                Patk = BaseStats.PAtk,
+                Matk = BaseStats.MAtk,
+                Pdef = BaseStats.PhyDef,
+                Mdef = BaseStats.MagicDef,
+                Spd = BaseStats.Speed,
+                Dex = BaseStats.Dexterity,
+                Lck = BaseStats.Luck,
+                Build = BaseStats.Build
+            };
+            StatBlock9Runtime acc = GrowthAccumulators;
+            StatBlock9Runtime gains = default;
+
+            StepBattleStat(ref cur.Hp, ref acc.Hp, personalGrowth.Hp + classGrowth.Hp, StatBlock9Runtime.MaxHpCap, out gains.Hp);
+            StepBattleStat(ref cur.Patk, ref acc.Patk, personalGrowth.Patk + classGrowth.Patk, StatBlock9Runtime.MaxOtherCap, out gains.Patk);
+            StepBattleStat(ref cur.Matk, ref acc.Matk, personalGrowth.Matk + classGrowth.Matk, StatBlock9Runtime.MaxOtherCap, out gains.Matk);
+            StepBattleStat(ref cur.Pdef, ref acc.Pdef, personalGrowth.Pdef + classGrowth.Pdef, StatBlock9Runtime.MaxOtherCap, out gains.Pdef);
+            StepBattleStat(ref cur.Mdef, ref acc.Mdef, personalGrowth.Mdef + classGrowth.Mdef, StatBlock9Runtime.MaxOtherCap, out gains.Mdef);
+            StepBattleStat(ref cur.Spd, ref acc.Spd, personalGrowth.Spd + classGrowth.Spd, StatBlock9Runtime.MaxOtherCap, out gains.Spd);
+            StepBattleStat(ref cur.Dex, ref acc.Dex, personalGrowth.Dex + classGrowth.Dex, StatBlock9Runtime.MaxOtherCap, out gains.Dex);
+            StepBattleStat(ref cur.Lck, ref acc.Lck, personalGrowth.Lck + classGrowth.Lck, StatBlock9Runtime.MaxOtherCap, out gains.Lck);
+            StepBattleStat(ref cur.Build, ref acc.Build, personalGrowth.Build + classGrowth.Build, StatBlock9Runtime.MaxBuildCap, out gains.Build);
+
+            GrowthAccumulators = acc;
+            BaseStats = cur.ToUnitStats();
+            if (!IsDead && gains.Hp > 0)
+            {
+                CurHP = Math.Min(BaseStats.MaxHP, CurHP + gains.Hp);
+            }
+
+            return new LevelUpResult(oldLevel, Level, gains, Array.Empty<int>());
+        }
+
+        private static void StepBattleStat(ref int stat, ref int accumulator, int combinedGrowth, int cap, out int gain)
+        {
+            int g = Math.Max(0, combinedGrowth);
+            if (stat >= cap)
+            {
+                accumulator = Math.Min(99, accumulator);
+                gain = 0;
+                return;
+            }
+
+            accumulator += g;
+            int rawGain = accumulator / 100;
+            accumulator %= 100;
+
+            int actualGain = Math.Min(rawGain, cap - stat);
+            stat += actualGain;
+            gain = actualGain;
+        }
+
+        internal BattleUnitProgressionSnapshot CaptureProgressionSnapshot()
+        {
+            return new BattleUnitProgressionSnapshot(
+                Level,
+                BaseStats,
+                CurrentExp,
+                GrowthAccumulators,
+                ClassMasteryExp,
+                ClassMastered,
+                ChipExpGrantedPool,
+                SupportExpEarnedThisBattle,
+                BattleExpEarnedTotal,
+                BattleLevelsGained,
+                BattleMasteryEarnedTotal,
+                BattleKillsCount,
+                NewlyUnlockedMasteryPassiveId);
+        }
+
         internal UnitStatusInstance[] CaptureStatuses() =>
             statuses.Count == 0 ? Array.Empty<UnitStatusInstance>() : statuses.ToArray();
 
@@ -862,8 +1103,27 @@ namespace FE.Core
             TimedValue[] temporaryMovementEntries,
             InventoryItemEntry[] restoredInventory = null,
             int restoredEquippedWeaponIndex = -1,
-            UnitStatusInstance[] restoredStatuses = null)
+            UnitStatusInstance[] restoredStatuses = null,
+            BattleUnitProgressionSnapshot? restoredProgression = null)
         {
+            if (restoredProgression.HasValue)
+            {
+                BattleUnitProgressionSnapshot p = restoredProgression.Value;
+                Level = p.Level;
+                BaseStats = p.BaseStats;
+                CurrentExp = p.CurrentExp;
+                GrowthAccumulators = p.GrowthAccumulators;
+                ClassMasteryExp = p.ClassMasteryExp;
+                ClassMastered = p.ClassMastered;
+                ChipExpGrantedPool = p.ChipExpGrantedPool;
+                SupportExpEarnedThisBattle = p.SupportExpEarnedThisBattle;
+                BattleExpEarnedTotal = p.BattleExpEarnedTotal;
+                BattleLevelsGained = p.BattleLevelsGained;
+                BattleMasteryEarnedTotal = p.BattleMasteryEarnedTotal;
+                BattleKillsCount = p.BattleKillsCount;
+                NewlyUnlockedMasteryPassiveId = p.NewlyUnlockedMasteryPassiveId;
+            }
+
             if (curHP < 0 || curHP > BaseStats.MaxHP)
             {
                 throw new ArgumentOutOfRangeException(

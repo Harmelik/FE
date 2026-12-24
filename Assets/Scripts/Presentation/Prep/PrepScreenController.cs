@@ -68,6 +68,10 @@ namespace FE.Presentation
         private PrepInventoryPanelView inventoryPanel;
         private PrepSkillsPanelView skillsPanel;
         private PrepReclassPanelView reclassPanel;
+        private PrepSaveLoadModalView saveLoadModal;
+        private Func<CampaignProgressState> getCampaignCallback;
+        private Action<CampaignProgressState, string> onCampaignLoadedCallback;
+        private Action onNewCampaignCallback;
 
         private PrepMode currentMode = PrepMode.Hidden;
         private int lastSelectedCharacterId;
@@ -77,6 +81,27 @@ namespace FE.Presentation
         private bool isBuilt;
 
         public PrepMode CurrentMode => currentMode;
+
+        public void BindSaveLoadCallbacks(
+            Func<CampaignProgressState> getCampaign,
+            Action<CampaignProgressState, string> onLoaded,
+            Action onNewCampaign)
+        {
+            getCampaignCallback = getCampaign;
+            onCampaignLoadedCallback = onLoaded;
+            onNewCampaignCallback = onNewCampaign;
+        }
+
+        public void ShowMainToast(string msg, bool isError = false)
+        {
+            if (mainToastText == null)
+            {
+                return;
+            }
+
+            mainToastText.text = msg ?? string.Empty;
+            mainToastText.color = isError ? PrepUiTheme.ErrorRed : PrepUiTheme.SuccessGreen;
+        }
 
         public void Init(
             PrepSessionState prepSession,
@@ -107,6 +132,14 @@ namespace FE.Presentation
             onStartBattleRequested = onStartBattle;
 
             EnsureBuilt();
+            if (prepCanvas != null)
+            {
+                prepCanvas.gameObject.SetActive(true);
+            }
+            if (saveLoadModal != null)
+            {
+                saveLoadModal.Close();
+            }
             Subscribe();
             SetMode(PrepMode.MainMenu);
         }
@@ -187,6 +220,15 @@ namespace FE.Presentation
             inspectSub.text = "查看地形 / 敌军射程 / 单位详情";
             inspectBtn.onClick.AddListener(() => SetMode(PrepMode.InspectMap));
 
+            Button saveLoadBtn = PrepUiTheme.CreateButton("SaveLoadBtn", menuPanel.transform, "◆  存档 / 读档", 16f, PrepUiTheme.InkBgRow, PrepUiTheme.GoldBright, PrepUiTheme.GoldDim);
+            var slRect = (RectTransform)saveLoadBtn.transform;
+            slRect.anchorMin = new Vector2(0f, 0f);
+            slRect.anchorMax = new Vector2(1f, 0f);
+            slRect.pivot = new Vector2(0.5f, 0f);
+            slRect.anchoredPosition = new Vector2(0f, 168f);
+            slRect.sizeDelta = new Vector2(-44f, 44f);
+            saveLoadBtn.onClick.AddListener(OpenSaveLoadModal);
+
             Image div2 = PrepUiTheme.CreateDivider("Div2", menuPanel.transform, PrepUiTheme.GoldBorder, 2f);
             div2.rectTransform.anchorMin = new Vector2(0f, 0f);
             div2.rectTransform.anchorMax = new Vector2(1f, 0f);
@@ -260,6 +302,25 @@ namespace FE.Presentation
             reclassPanel = reclassGo.gameObject.AddComponent<PrepReclassPanelView>();
             reclassPanel.EnsureBuilt();
             reclassPanel.Close();
+
+            // Save / Load modal
+            RectTransform saveGo = PrepUiTheme.CreateRect("SaveLoadModal", root);
+            saveLoadModal = saveGo.gameObject.AddComponent<PrepSaveLoadModalView>();
+            saveLoadModal.EnsureBuilt();
+            saveLoadModal.Close();
+        }
+
+        private void OpenSaveLoadModal()
+        {
+            if (saveLoadModal == null)
+            {
+                return;
+            }
+
+            saveLoadModal.Open(
+                getCampaignCallback,
+                (loaded, msg) => onCampaignLoadedCallback?.Invoke(loaded, msg),
+                () => onNewCampaignCallback?.Invoke());
         }
 
         private static Button CreateMenuEntryButton(
@@ -306,6 +367,11 @@ namespace FE.Presentation
         {
             currentMode = mode;
             selectedSwapSource = null;
+
+            if (saveLoadModal != null && saveLoadModal.IsOpen)
+            {
+                saveLoadModal.Close();
+            }
 
             if (unitDetailView != null && unitDetailView.IsVisible)
             {
@@ -412,17 +478,14 @@ namespace FE.Presentation
         public void ExitPrep()
         {
             Unsubscribe();
+            if (saveLoadModal != null)
+            {
+                saveLoadModal.Close();
+            }
             SetMode(PrepMode.Hidden);
             if (prepCanvas != null)
             {
-                if (Application.isPlaying)
-                {
-                    Destroy(prepCanvas.gameObject);
-                }
-                else
-                {
-                    DestroyImmediate(prepCanvas.gameObject);
-                }
+                prepCanvas.gameObject.SetActive(false);
             }
         }
 
@@ -621,6 +684,11 @@ namespace FE.Presentation
         {
             if (currentMode == PrepMode.InspectMap || currentMode == PrepMode.RosterAndSwap)
             {
+                if (saveLoadModal != null && saveLoadModal.IsOpen)
+                {
+                    return;
+                }
+
                 if (unitDetailView != null && unitDetailView.IsVisible)
                 {
                     return;
@@ -633,6 +701,11 @@ namespace FE.Presentation
         private void OnSubmitRequested()
         {
             if (currentMode != PrepMode.RosterAndSwap)
+            {
+                return;
+            }
+
+            if (saveLoadModal != null && saveLoadModal.IsOpen)
             {
                 return;
             }
@@ -690,6 +763,12 @@ namespace FE.Presentation
 
         private void OnCancelOrEscapeRequested()
         {
+            if (saveLoadModal != null && saveLoadModal.IsOpen)
+            {
+                saveLoadModal.Close();
+                return;
+            }
+
             if (unitDetailView != null && unitDetailView.IsVisible)
             {
                 unitDetailView.Hide();

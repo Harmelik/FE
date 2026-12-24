@@ -1,0 +1,423 @@
+using System;
+using System.Collections.Generic;
+using FE.Core.Config;
+using Luban.SimpleJSON;
+
+namespace FE.Core
+{
+    public readonly struct SaveSlotSummary
+    {
+        public int SaveVersion { get; }
+        public int StageId { get; }
+        public string StageName { get; }
+        public int CampaignXpCap { get; }
+        public int CompletedCount { get; }
+        public string SavedAtUtc { get; }
+        public string Label { get; }
+
+        public SaveSlotSummary(
+            int saveVersion,
+            int stageId,
+            string stageName,
+            int campaignXpCap,
+            int completedCount,
+            string savedAtUtc,
+            string label)
+        {
+            SaveVersion = saveVersion;
+            StageId = stageId;
+            StageName = stageName ?? string.Empty;
+            CampaignXpCap = campaignXpCap;
+            CompletedCount = completedCount;
+            SavedAtUtc = savedAtUtc ?? string.Empty;
+            Label = label ?? string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Pure C# JSON serializer for CampaignProgressState using the existing Luban.SimpleJSON runtime
+    /// (zero UnityEngine dependencies). Preserves full Engage fixed-growth accumulators, reclass state,
+    /// consumable remaining charges (1.3B), convoy items, and commander deck presets.
+    /// </summary>
+    public static class CampaignSaveSerializer
+    {
+        public const int CurrentSaveVersion = 1;
+
+        public static string Serialize(CampaignProgressState state, string label = "")
+        {
+            if (state == null) throw new ArgumentNullException(nameof(state));
+
+            string stageName = FE.Core.Config.Config.IsLoaded && FE.Core.Config.Config.Stage.TryGet(state.CurrentStageId, out StageConfig st)
+                ? st.Name
+                : $"Stage {state.CurrentStageId}";
+
+            var root = new JSONObject();
+            root["saveVersion"] = CurrentSaveVersion;
+            root["label"] = label ?? string.Empty;
+            root["savedAtUtc"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss");
+            root["currentStageId"] = state.CurrentStageId;
+            root["stageName"] = stageName;
+            root["campaignXpCap"] = state.CampaignXpCap;
+            root["difficultyId"] = state.DifficultyId;
+            root["selectedCommanderId"] = state.SelectedCommanderId;
+            root["savedDeploymentStageId"] = state.SavedDeploymentStageId;
+
+            var savedPosArr = new JSONArray();
+            foreach (KeyValuePair<int, GridCoord> kv in state.SavedDeployedPositions)
+            {
+                var po = new JSONObject();
+                po["charId"] = kv.Key;
+                po["x"] = kv.Value.x;
+                po["y"] = kv.Value.y;
+                savedPosArr.Add(po);
+            }
+            root["savedDeployedPositions"] = savedPosArr;
+
+            var completed = new JSONArray();
+            for (int i = 0; i < state.CompletedStageIds.Count; i++)
+            {
+                completed.Add(state.CompletedStageIds[i]);
+            }
+            root["completedStageIds"] = completed;
+
+            // Convoy
+            var convoyObj = new JSONObject();
+            var convoyWeapons = new JSONArray();
+            List<KeyValuePair<int, int>> wpns = state.RosterState.Convoy.GetWeaponEntries();
+            for (int i = 0; i < wpns.Count; i++)
+            {
+                var e = new JSONObject();
+                e["id"] = wpns[i].Key;
+                e["qty"] = wpns[i].Value;
+                convoyWeapons.Add(e);
+            }
+            convoyObj["weapons"] = convoyWeapons;
+
+            var convoyItems = new JSONArray();
+            List<KeyValuePair<int, int>> items = state.RosterState.Convoy.GetItemEntries();
+            for (int i = 0; i < items.Count; i++)
+            {
+                var e = new JSONObject();
+                e["id"] = items[i].Key;
+                e["qty"] = items[i].Value;
+                convoyItems.Add(e);
+            }
+            convoyObj["items"] = convoyItems;
+            root["convoy"] = convoyObj;
+
+            // Characters
+            var charsArr = new JSONArray();
+            foreach (KeyValuePair<int, CharacterProgressionState> kv in state.RosterState.Characters)
+            {
+                CharacterProgressionState c = kv.Value;
+                var co = new JSONObject();
+                co["characterId"] = c.CharacterId;
+                co["level"] = c.Level;
+                co["currentExp"] = c.CurrentExp;
+                co["currentClassId"] = c.CurrentClassId;
+                co["hasTrauma"] = c.HasTrauma;
+                co["stats"] = WriteStatBlock(c.CurrentStats);
+                co["growthAcc"] = WriteStatBlock(c.GrowthAccumulators);
+
+                var profs = new JSONArray();
+                foreach (WeaponCategoryCfg p in c.UnlockedProficiencies)
+                {
+                    profs.Add((int)p);
+                }
+                co["profs"] = profs;
+
+                var mExp = new JSONArray();
+                foreach (KeyValuePair<int, int> mkv in c.ClassMasteryExpMap)
+                {
+                    var mo = new JSONObject();
+                    mo["classId"] = mkv.Key;
+                    mo["exp"] = mkv.Value;
+                    mExp.Add(mo);
+                }
+                co["masteryExp"] = mExp;
+
+                var mClasses = new JSONArray();
+                foreach (int cid in c.MasteredClassIds)
+                {
+                    mClasses.Add(cid);
+                }
+                co["masteredClasses"] = mClasses;
+
+                co["unlockedPassives"] = WriteIntList(c.UnlockedMasteryPassiveIds);
+                co["equippedPassives"] = WriteIntList(c.EquippedCrossClassPassiveIds);
+                co["weapons"] = WriteIntList(c.WeaponIds);
+
+                var consArr = new JSONArray();
+                for (int i = 0; i < c.Consumables.Count; i++)
+                {
+                    var ce = new JSONObject();
+                    ce["id"] = c.Consumables[i].ItemId;
+                    ce["uses"] = c.Consumables[i].RemainingUses;
+                    consArr.Add(ce);
+                }
+                co["consumables"] = consArr;
+
+                charsArr.Add(co);
+            }
+            root["characters"] = charsArr;
+
+            // Commander deck presets
+            var presetsArr = new JSONArray();
+            if (FE.Core.Config.Config.IsLoaded)
+            {
+                IReadOnlyList<CommanderConfig> commanders = FE.Core.Config.Config.Commander.List;
+                for (int i = 0; i < commanders.Count; i++)
+                {
+                    int cmdId = commanders[i].Id;
+                    if (!state.PresetStore.HasPreset(cmdId))
+                    {
+                        continue;
+                    }
+
+                    var po = new JSONObject();
+                    po["commanderId"] = cmdId;
+                    po["cardIds"] = WriteIntList(state.PresetStore.GetPreset(cmdId));
+                    presetsArr.Add(po);
+                }
+            }
+            root["deckPresets"] = presetsArr;
+
+            return root.ToString(2);
+        }
+
+        public static bool TryReadSummary(string json, out SaveSlotSummary summary)
+        {
+            summary = default;
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return false;
+            }
+
+            try
+            {
+                JSONNode root = JSON.Parse(json);
+                if (root == null || !root.IsObject)
+                {
+                    return false;
+                }
+
+                int completedCount = root["completedStageIds"].IsArray ? root["completedStageIds"].Count : 0;
+                summary = new SaveSlotSummary(
+                    root["saveVersion"].AsInt,
+                    root["currentStageId"].AsInt,
+                    root["stageName"].Value,
+                    root["campaignXpCap"].AsInt,
+                    completedCount,
+                    root["savedAtUtc"].Value,
+                    root["label"].Value);
+                return summary.SaveVersion > 0 && summary.StageId > 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool Deserialize(string json, out CampaignProgressState state, out SaveSlotSummary summary)
+        {
+            state = null;
+            summary = default;
+            if (!TryReadSummary(json, out summary))
+            {
+                return false;
+            }
+
+            try
+            {
+                JSONNode root = JSON.Parse(json);
+                var convoy = new ConvoyInventory();
+                JSONNode convoyObj = root["convoy"];
+                if (convoyObj != null && convoyObj.IsObject)
+                {
+                    JSONNode wArr = convoyObj["weapons"];
+                    if (wArr != null && wArr.IsArray)
+                    {
+                        for (int i = 0; i < wArr.Count; i++)
+                        {
+                            convoy.AddWeapon(wArr[i]["id"].AsInt, wArr[i]["qty"].AsInt);
+                        }
+                    }
+
+                    JSONNode iArr = convoyObj["items"];
+                    if (iArr != null && iArr.IsArray)
+                    {
+                        for (int i = 0; i < iArr.Count; i++)
+                        {
+                            convoy.AddItem(iArr[i]["id"].AsInt, iArr[i]["qty"].AsInt);
+                        }
+                    }
+                }
+
+                var roster = new CampaignRosterState(convoy);
+                JSONNode charsArr = root["characters"];
+                if (charsArr != null && charsArr.IsArray)
+                {
+                    for (int i = 0; i < charsArr.Count; i++)
+                    {
+                        JSONNode co = charsArr[i];
+                        int charId = co["characterId"].AsInt;
+                        CharacterProgressionState chState = roster.GetOrCreateCharacter(charId);
+                        if (chState == null)
+                        {
+                            continue;
+                        }
+
+                        var profs = new List<WeaponCategoryCfg>();
+                        JSONNode pArr = co["profs"];
+                        if (pArr != null && pArr.IsArray)
+                        {
+                            for (int p = 0; p < pArr.Count; p++)
+                            {
+                                profs.Add((WeaponCategoryCfg)pArr[p].AsInt);
+                            }
+                        }
+
+                        var mExpMap = new Dictionary<int, int>();
+                        JSONNode mArr = co["masteryExp"];
+                        if (mArr != null && mArr.IsArray)
+                        {
+                            for (int m = 0; m < mArr.Count; m++)
+                            {
+                                mExpMap[mArr[m]["classId"].AsInt] = mArr[m]["exp"].AsInt;
+                            }
+                        }
+
+                        var consList = new List<ConsumableBackpackEntry>();
+                        JSONNode cArr = co["consumables"];
+                        if (cArr != null && cArr.IsArray)
+                        {
+                            for (int k = 0; k < cArr.Count; k++)
+                            {
+                                consList.Add(new ConsumableBackpackEntry(cArr[k]["id"].AsInt, cArr[k]["uses"].AsInt));
+                            }
+                        }
+
+                        chState.RestoreFromSaveData(
+                            co["level"].AsInt,
+                            co["currentExp"].AsInt,
+                            co["currentClassId"].AsInt,
+                            ReadStatBlock(co["stats"]),
+                            ReadStatBlock(co["growthAcc"]),
+                            co["hasTrauma"].AsBool,
+                            profs,
+                            mExpMap,
+                            ReadIntList(co["masteredClasses"]),
+                            ReadIntList(co["unlockedPassives"]),
+                            ReadIntList(co["equippedPassives"]),
+                            ReadIntList(co["weapons"]),
+                            consList);
+                    }
+                }
+
+                var presetStore = new CommanderDeckPresetStore();
+                JSONNode presetsArr = root["deckPresets"];
+                if (presetsArr != null && presetsArr.IsArray)
+                {
+                    for (int i = 0; i < presetsArr.Count; i++)
+                    {
+                        int cmdId = presetsArr[i]["commanderId"].AsInt;
+                        presetStore.SavePreset(cmdId, ReadIntList(presetsArr[i]["cardIds"]));
+                    }
+                }
+
+                state = new CampaignProgressState(
+                    root["currentStageId"].AsInt,
+                    root["campaignXpCap"].AsInt,
+                    root["difficultyId"].AsInt,
+                    roster,
+                    presetStore,
+                    ReadIntList(root["completedStageIds"]));
+                if (root["selectedCommanderId"] != null)
+                {
+                    state.SelectedCommanderId = root["selectedCommanderId"].AsInt;
+                }
+                if (root["savedDeploymentStageId"] != null)
+                {
+                    state.SavedDeploymentStageId = root["savedDeploymentStageId"].AsInt;
+                }
+                JSONNode posArr = root["savedDeployedPositions"];
+                if (posArr != null && posArr.IsArray)
+                {
+                    for (int i = 0; i < posArr.Count; i++)
+                    {
+                        JSONNode po = posArr[i];
+                        int charId = po["charId"].AsInt;
+                        if (charId > 0)
+                        {
+                            state.SavedDeployedPositions[charId] = new GridCoord(po["x"].AsInt, po["y"].AsInt);
+                        }
+                    }
+                }
+                return true;
+            }
+            catch
+            {
+                state = null;
+                return false;
+            }
+        }
+
+        private static JSONObject WriteStatBlock(StatBlock9Runtime s)
+        {
+            var o = new JSONObject();
+            o["hp"] = s.Hp;
+            o["patk"] = s.Patk;
+            o["matk"] = s.Matk;
+            o["pdef"] = s.Pdef;
+            o["mdef"] = s.Mdef;
+            o["spd"] = s.Spd;
+            o["dex"] = s.Dex;
+            o["lck"] = s.Lck;
+            o["build"] = s.Build;
+            return o;
+        }
+
+        private static StatBlock9Runtime ReadStatBlock(JSONNode o)
+        {
+            if (o == null || !o.IsObject) return default;
+            return new StatBlock9Runtime
+            {
+                Hp = o["hp"].AsInt,
+                Patk = o["patk"].AsInt,
+                Matk = o["matk"].AsInt,
+                Pdef = o["pdef"].AsInt,
+                Mdef = o["mdef"].AsInt,
+                Spd = o["spd"].AsInt,
+                Dex = o["dex"].AsInt,
+                Lck = o["lck"].AsInt,
+                Build = o["build"].AsInt
+            };
+        }
+
+        private static JSONArray WriteIntList(IReadOnlyList<int> list)
+        {
+            var arr = new JSONArray();
+            if (list != null)
+            {
+                for (int i = 0; i < list.Count; i++)
+                {
+                    arr.Add(list[i]);
+                }
+            }
+            return arr;
+        }
+
+        private static List<int> ReadIntList(JSONNode node)
+        {
+            var list = new List<int>();
+            if (node != null && node.IsArray)
+            {
+                for (int i = 0; i < node.Count; i++)
+                {
+                    list.Add(node[i].AsInt);
+                }
+            }
+            return list;
+        }
+    }
+}

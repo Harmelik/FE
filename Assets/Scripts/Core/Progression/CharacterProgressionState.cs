@@ -20,11 +20,13 @@ namespace FE.Core
         private readonly HashSet<int> masteredClassIds = new HashSet<int>();
         private readonly List<int> unlockedMasteryPassiveIds = new List<int>();
         private readonly List<int> weaponIds = new List<int>();
+        private readonly List<ConsumableBackpackEntry> consumables = new List<ConsumableBackpackEntry>();
         private readonly List<int> consumableItemIds = new List<int>();
         private readonly List<int> equippedCrossClassPassiveIds = new List<int>();
 
         public int CharacterId { get; }
         public int Level { get; private set; }
+        public int CurrentExp { get; private set; }
         public int CurrentClassId { get; private set; }
         public StatBlock9Runtime CurrentStats { get; private set; }
         public StatBlock9Runtime GrowthAccumulators { get; private set; }
@@ -33,9 +35,10 @@ namespace FE.Core
         public IReadOnlyCollection<WeaponCategoryCfg> UnlockedProficiencies => unlockedProficiencies;
         public IReadOnlyList<int> UnlockedMasteryPassiveIds => new ReadOnlyCollection<int>(unlockedMasteryPassiveIds);
         public IReadOnlyList<int> WeaponIds => new ReadOnlyCollection<int>(weaponIds);
+        public IReadOnlyList<ConsumableBackpackEntry> Consumables => new ReadOnlyCollection<ConsumableBackpackEntry>(consumables);
         public IReadOnlyList<int> ConsumableItemIds => new ReadOnlyCollection<int>(consumableItemIds);
         public IReadOnlyList<int> EquippedCrossClassPassiveIds => new ReadOnlyCollection<int>(equippedCrossClassPassiveIds);
-        public int TotalInventoryCount => weaponIds.Count + consumableItemIds.Count;
+        public int TotalInventoryCount => weaponIds.Count + consumables.Count;
 
         public CharacterProgressionState(CharacterConfig cfg)
         {
@@ -78,6 +81,7 @@ namespace FE.Core
                 {
                     if (FE.Core.Config.Config.Item.TryGet(cfg.InitItemIds[i], out ItemConfig item) && item.UsableInBattle)
                     {
+                        consumables.Add(new ConsumableBackpackEntry(item.Id, Math.Max(1, item.MaxUses)));
                         consumableItemIds.Add(item.Id);
                     }
                 }
@@ -92,6 +96,175 @@ namespace FE.Core
         public bool IsClassMastered(int classId)
         {
             return masteredClassIds.Contains(classId);
+        }
+
+        public IReadOnlyCollection<int> MasteredClassIds => masteredClassIds;
+
+        public IReadOnlyDictionary<int, int> ClassMasteryExpMap => classMasteryExp;
+
+        public int AddExp(int amount, out List<LevelUpResult> levelUps)
+        {
+            levelUps = new List<LevelUpResult>();
+            if (amount <= 0)
+            {
+                return CurrentExp;
+            }
+
+            int total = CurrentExp + amount;
+            while (total >= 100)
+            {
+                total -= 100;
+                levelUps.Add(ApplyFixedLevelUp());
+            }
+
+            CurrentExp = total;
+            return CurrentExp;
+        }
+
+        public void SyncFromBattleUnit(BattleUnit unit)
+        {
+            if (unit == null)
+            {
+                return;
+            }
+
+            Level = Math.Max(1, unit.Level);
+            CurrentExp = Math.Max(0, Math.Min(99, unit.CurrentExp));
+            CurrentStats = new StatBlock9Runtime
+            {
+                Hp = Math.Max(1, unit.BaseStats.MaxHP),
+                Patk = Math.Max(0, unit.BaseStats.PAtk),
+                Matk = Math.Max(0, unit.BaseStats.MAtk),
+                Pdef = Math.Max(0, unit.BaseStats.PhyDef),
+                Mdef = Math.Max(0, unit.BaseStats.MagicDef),
+                Spd = Math.Max(0, unit.BaseStats.Speed),
+                Dex = Math.Max(0, unit.BaseStats.Dexterity),
+                Lck = Math.Max(0, unit.BaseStats.Luck),
+                Build = Math.Max(0, unit.BaseStats.Build)
+            };
+            GrowthAccumulators = unit.GrowthAccumulators;
+
+            if (unit.ClassConfigId > 0)
+            {
+                classMasteryExp[unit.ClassConfigId] = Math.Max(0, unit.ClassMasteryExp);
+                if (unit.ClassMastered)
+                {
+                    masteredClassIds.Add(unit.ClassConfigId);
+                    if (unit.NewlyUnlockedMasteryPassiveId > 0 && !unlockedMasteryPassiveIds.Contains(unit.NewlyUnlockedMasteryPassiveId))
+                    {
+                        unlockedMasteryPassiveIds.Add(unit.NewlyUnlockedMasteryPassiveId);
+                    }
+                    else if (FE.Core.Config.Config.Class.TryGet(unit.ClassConfigId, out ClassConfig cls) &&
+                             cls.MasteryPassiveId.HasValue && cls.MasteryPassiveId.Value > 0 &&
+                             !unlockedMasteryPassiveIds.Contains(cls.MasteryPassiveId.Value))
+                    {
+                        unlockedMasteryPassiveIds.Add(cls.MasteryPassiveId.Value);
+                    }
+                }
+            }
+
+            // Persist exact remaining consumable charges (1.3B strict consumption rule)
+            consumables.Clear();
+            consumableItemIds.Clear();
+            for (int i = 0; i < unit.Inventory.Count; i++)
+            {
+                InventoryItemEntry entry = unit.Inventory[i];
+                if (entry.Kind != BattleItemKind.Consumable || entry.Consumable == null || entry.RemainingUses <= 0)
+                {
+                    continue;
+                }
+
+                int cfgId = entry.Consumable.ConfigItemId;
+                if (cfgId <= 0)
+                {
+                    continue;
+                }
+
+                consumables.Add(new ConsumableBackpackEntry(cfgId, entry.RemainingUses));
+                consumableItemIds.Add(cfgId);
+            }
+        }
+
+        public void RestoreFromSaveData(
+            int level,
+            int currentExp,
+            int currentClassId,
+            StatBlock9Runtime currentStats,
+            StatBlock9Runtime growthAccumulators,
+            bool hasTrauma,
+            IEnumerable<WeaponCategoryCfg> profs,
+            IDictionary<int, int> masteryExpMap,
+            IEnumerable<int> masteredClasses,
+            IEnumerable<int> unlockedPassives,
+            IEnumerable<int> equippedPassives,
+            IEnumerable<int> weapons,
+            IEnumerable<ConsumableBackpackEntry> savedConsumables)
+        {
+            Level = Math.Max(1, level);
+            CurrentExp = Math.Max(0, Math.Min(99, currentExp));
+            CurrentClassId = currentClassId;
+            CurrentStats = currentStats;
+            GrowthAccumulators = growthAccumulators;
+            HasTrauma = hasTrauma;
+
+            unlockedProficiencies.Clear();
+            if (profs != null)
+            {
+                foreach (WeaponCategoryCfg p in profs) unlockedProficiencies.Add(p);
+            }
+
+            classMasteryExp.Clear();
+            if (masteryExpMap != null)
+            {
+                foreach (KeyValuePair<int, int> kv in masteryExpMap) classMasteryExp[kv.Key] = Math.Max(0, kv.Value);
+            }
+
+            masteredClassIds.Clear();
+            if (masteredClasses != null)
+            {
+                foreach (int cid in masteredClasses) masteredClassIds.Add(cid);
+            }
+
+            unlockedMasteryPassiveIds.Clear();
+            if (unlockedPassives != null)
+            {
+                foreach (int pid in unlockedPassives)
+                {
+                    if (pid > 0 && !unlockedMasteryPassiveIds.Contains(pid)) unlockedMasteryPassiveIds.Add(pid);
+                }
+            }
+
+            equippedCrossClassPassiveIds.Clear();
+            if (equippedPassives != null)
+            {
+                foreach (int pid in equippedPassives)
+                {
+                    if (pid > 0 && !equippedCrossClassPassiveIds.Contains(pid)) equippedCrossClassPassiveIds.Add(pid);
+                }
+            }
+
+            weaponIds.Clear();
+            if (weapons != null)
+            {
+                foreach (int wid in weapons)
+                {
+                    if (wid > 0) weaponIds.Add(wid);
+                }
+            }
+
+            consumables.Clear();
+            consumableItemIds.Clear();
+            if (savedConsumables != null)
+            {
+                foreach (ConsumableBackpackEntry c in savedConsumables)
+                {
+                    if (c.ItemId > 0 && c.RemainingUses > 0)
+                    {
+                        consumables.Add(c);
+                        consumableItemIds.Add(c.ItemId);
+                    }
+                }
+            }
         }
 
         public bool HasProficiency(WeaponCategoryCfg cat)
@@ -506,6 +679,7 @@ namespace FE.Core
                 return false;
             }
 
+            consumables.Add(new ConsumableBackpackEntry(itemId, Math.Max(1, item.MaxUses)));
             consumableItemIds.Add(itemId);
             feedback = $"已携带《{item.Name}》。";
             return true;
@@ -513,13 +687,14 @@ namespace FE.Core
 
         public bool TryStoreConsumableToConvoy(int consumableIndex, ConvoyInventory convoy, out string feedback)
         {
-            if (convoy == null || consumableIndex < 0 || consumableIndex >= consumableItemIds.Count)
+            if (convoy == null || consumableIndex < 0 || consumableIndex >= consumables.Count)
             {
                 feedback = "无效的道具槽位。";
                 return false;
             }
 
-            int id = consumableItemIds[consumableIndex];
+            int id = consumables[consumableIndex].ItemId;
+            consumables.RemoveAt(consumableIndex);
             consumableItemIds.RemoveAt(consumableIndex);
             convoy.AddItem(id, 1);
             feedback = FE.Core.Config.Config.Item.TryGet(id, out ItemConfig it)
@@ -621,7 +796,12 @@ namespace FE.Core
                 itemIdsOverride: new List<int>(consumableItemIds),
                 equippedPassiveIds: new List<int>(equippedCrossClassPassiveIds),
                 statsOverride: CurrentStats.ToUnitStats(),
-                hasTrauma: HasTrauma);
+                hasTrauma: HasTrauma,
+                currentExp: CurrentExp,
+                growthAccumulators: GrowthAccumulators,
+                classMasteryExp: GetClassMasteryExp(CurrentClassId),
+                classMastered: IsClassMastered(CurrentClassId),
+                consumableEntries: new List<ConsumableBackpackEntry>(consumables));
         }
     }
 }

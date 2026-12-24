@@ -16,6 +16,9 @@ namespace FE.Presentation
         private BattleTurnPresentationController turnController;
         private bool initialized;
         private bool isOpen;
+        private bool isDefeatRecoveryMode;
+        private System.Action onDefeatRewound;
+        private System.Action onDefeatCancelled;
 
         public bool IsOpen => isOpen;
 
@@ -26,6 +29,16 @@ namespace FE.Presentation
             BattleSelectionController selectionController,
             BattleTurnPresentationController turnController)
         {
+            if (this.turnController != null)
+            {
+                this.turnController.BattleEnded -= OnBattleEnded;
+            }
+
+            isOpen = false;
+            isDefeatRecoveryMode = false;
+            onDefeatRewound = null;
+            onDefeatCancelled = null;
+
             this.context = context;
             this.rewindCoordinator = rewindCoordinator;
             this.inputRouter = inputRouter;
@@ -135,10 +148,38 @@ namespace FE.Presentation
         private bool CanOpen()
         {
             return context != null &&
+                   rewindCoordinator != null &&
+                   rewindCoordinator.CanRewind &&
                    context.Turns.CurrentPhase ==
                    BattlePhase.PlayerPhase &&
                    turnController != null &&
                    turnController.CanOpenBattleMenu;
+        }
+
+        public void ForceCloseForPrep()
+        {
+            isOpen = false;
+            isDefeatRecoveryMode = false;
+            onDefeatRewound = null;
+            onDefeatCancelled = null;
+            if (view != null)
+            {
+                view.Hide();
+            }
+        }
+
+        public bool OpenForDefeatRecovery(System.Action onRewound, System.Action onCancelled)
+        {
+            if (!initialized || rewindCoordinator == null || !rewindCoordinator.CanRewind || history.Count == 0)
+            {
+                return false;
+            }
+
+            isDefeatRecoveryMode = true;
+            onDefeatRewound = onRewound;
+            onDefeatCancelled = onCancelled;
+            Open();
+            return true;
         }
 
         private void Open()
@@ -155,7 +196,7 @@ namespace FE.Presentation
             view.Show(history.Entries, context);
         }
 
-        private void Close(bool releaseInputNextFrame = false)
+        private void Close(bool releaseInputNextFrame = false, bool didRewind = false)
         {
             if (!isOpen)
             {
@@ -165,19 +206,48 @@ namespace FE.Presentation
             isOpen = false;
             view.Hide();
 
+            if (isDefeatRecoveryMode)
+            {
+                isDefeatRecoveryMode = false;
+                System.Action rewoundCb = onDefeatRewound;
+                System.Action cancelledCb = onDefeatCancelled;
+                onDefeatRewound = null;
+                onDefeatCancelled = null;
+
+                if (didRewind)
+                {
+                    if (releaseInputNextFrame)
+                    {
+                        StartCoroutine(ReleaseInputNextFrame(rewoundCb));
+                    }
+                    else
+                    {
+                        ReleaseInput();
+                        rewoundCb?.Invoke();
+                    }
+                }
+                else
+                {
+                    cancelledCb?.Invoke();
+                }
+
+                return;
+            }
+
             if (releaseInputNextFrame)
             {
-                StartCoroutine(ReleaseInputNextFrame());
+                StartCoroutine(ReleaseInputNextFrame(null));
                 return;
             }
 
             ReleaseInput();
         }
 
-        private IEnumerator ReleaseInputNextFrame()
+        private IEnumerator ReleaseInputNextFrame(System.Action afterRelease)
         {
             yield return null;
             ReleaseInput();
+            afterRelease?.Invoke();
         }
 
         private void ReleaseInput()
@@ -203,7 +273,7 @@ namespace FE.Presentation
             if (rewindCoordinator.TryRewindToBefore(
                     targetHistoryIndex))
             {
-                Close(releaseInputNextFrame: true);
+                Close(releaseInputNextFrame: true, didRewind: true);
             }
         }
 
@@ -214,7 +284,7 @@ namespace FE.Presentation
 
         private void OnBattleEnded(BattleOutcomeResult outcome)
         {
-            if (isOpen)
+            if (isOpen && !isDefeatRecoveryMode)
             {
                 Close();
             }

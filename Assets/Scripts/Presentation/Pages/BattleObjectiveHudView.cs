@@ -19,6 +19,8 @@ namespace FE.Presentation
         private Button dangerZoneButton;
         private Image dangerZoneBg;
         private TMP_Text dangerZoneLabel;
+        private Image rewindBadgeBg;
+        private TMP_Text rewindBadgeLabel;
         private Action onDangerZoneToggle;
 
         public Button DangerZoneToggleButton => dangerZoneButton;
@@ -71,6 +73,71 @@ namespace FE.Presentation
             objectiveText.color = progress.IsSatisfied
                 ? completedColor
                 : inProgressColor;
+
+            RefreshRewindBadge();
+        }
+
+        private void RefreshRewindBadge()
+        {
+            if (commandProcessor == null || commandProcessor.MaxRewinds < 0)
+            {
+                if (rewindBadgeBg != null) rewindBadgeBg.gameObject.SetActive(false);
+                return;
+            }
+
+            EnsureRewindBadge();
+            rewindBadgeBg.gameObject.SetActive(true);
+            int left = commandProcessor.RemainingRewinds;
+            int max = commandProcessor.MaxRewinds;
+            rewindBadgeLabel.text = $"回溯 [H]：{left} / {max}";
+            rewindBadgeBg.color = left > 0
+                ? new Color(0.08f, 0.12f, 0.18f, 0.90f)
+                : new Color(0.32f, 0.09f, 0.11f, 0.92f);
+            rewindBadgeLabel.color = left > 0
+                ? new Color(0.95f, 0.84f, 0.48f, 1f)
+                : new Color(0.96f, 0.42f, 0.42f, 1f);
+        }
+
+        private void EnsureRewindBadge()
+        {
+            if (rewindBadgeBg != null)
+            {
+                return;
+            }
+
+            var go = new GameObject("RewindCounterBadge", typeof(RectTransform), typeof(Image));
+            var rect = go.GetComponent<RectTransform>();
+            rect.SetParent(transform, false);
+            rect.anchorMin = new Vector2(1f, 1f);
+            rect.anchorMax = new Vector2(1f, 1f);
+            rect.pivot = new Vector2(1f, 1f);
+            rect.anchoredPosition = new Vector2(-32f, -238f);
+            rect.sizeDelta = new Vector2(210f, 34f);
+
+            rewindBadgeBg = go.GetComponent<Image>();
+            rewindBadgeBg.raycastTarget = false;
+
+            var lblGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var lRect = lblGo.GetComponent<RectTransform>();
+            lRect.SetParent(rect, false);
+            lRect.anchorMin = Vector2.zero;
+            lRect.anchorMax = Vector2.one;
+            lRect.offsetMin = new Vector2(8f, 2f);
+            lRect.offsetMax = new Vector2(-8f, -2f);
+
+            rewindBadgeLabel = lblGo.GetComponent<TextMeshProUGUI>();
+            TMP_FontAsset sharedFont = objectiveText != null && objectiveText.font != null
+                ? objectiveText.font
+                : BattleHudIconCatalog.ResolveSafeFont();
+            if (sharedFont != null)
+            {
+                rewindBadgeLabel.font = sharedFont;
+            }
+
+            rewindBadgeLabel.fontSize = 16f;
+            rewindBadgeLabel.alignment = TextAlignmentOptions.Center;
+            rewindBadgeLabel.enableWordWrapping = false;
+            rewindBadgeLabel.raycastTarget = false;
         }
 
         public void BindDangerZoneToggle(

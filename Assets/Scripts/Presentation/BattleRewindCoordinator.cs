@@ -16,6 +16,9 @@ namespace FE.Presentation
 
         public BattleHistoryService History =>
             commandProcessor.History;
+        public int MaxRewinds => commandProcessor.MaxRewinds;
+        public int RemainingRewinds => commandProcessor.RemainingRewinds;
+        public bool CanRewind => commandProcessor.CanRewind;
 
         public BattleRewindCoordinator(
             BattleContext context,
@@ -56,6 +59,11 @@ namespace FE.Presentation
 
         public bool TryRewindToBefore(int historyIndex)
         {
+            if (!commandProcessor.CanRewind)
+            {
+                return false;
+            }
+
             int safeIndex = ResolveSafePlayerPhaseIndex(historyIndex);
             GridCoord? focusGrid = safeIndex >= 0
                 ? ResolveRewindFocusGrid(commandProcessor.History.Entries[safeIndex])

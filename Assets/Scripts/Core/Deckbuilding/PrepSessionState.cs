@@ -38,7 +38,9 @@ namespace FE.Core
             StageConfig stage,
             CommanderDeckPresetStore presetStore = null,
             int? campaignXpCapOverride = null,
-            CampaignRosterState rosterState = null)
+            CampaignRosterState rosterState = null,
+            int preferredCommanderId = 0,
+            IReadOnlyDictionary<int, GridCoord> savedDeployedPositions = null)
         {
             Stage = stage ?? throw new ArgumentNullException(nameof(stage));
             PresetStore = presetStore ?? new CommanderDeckPresetStore();
@@ -77,15 +79,94 @@ namespace FE.Core
             }
 
             MaxDeployLimit = Math.Min(Math.Max(0, stage.MaxDeployCount), spawnGrids.Count);
-            CommanderId = stage.DefaultCommanderId;
+            CommanderId = (preferredCommanderId > 0 && rosterCharacterIds.Contains(preferredCommanderId) && IsCommanderCandidate(preferredCommanderId))
+                ? preferredCommanderId
+                : stage.DefaultCommanderId;
 
-            List<LubanUnitDeployment> defaults = LubanBattleFactory.BuildDefaultPlayerDeployments(stage);
-            for (int i = 0; i < defaults.Count; i++)
+            if (savedDeployedPositions != null && savedDeployedPositions.Count > 0)
             {
-                LubanUnitDeployment dep = defaults[i];
-                if (!deployedPositions.ContainsKey(dep.CharacterId))
+                foreach (KeyValuePair<int, GridCoord> kv in savedDeployedPositions)
                 {
-                    deployedPositions[dep.CharacterId] = dep.Grid;
+                    if (deployedPositions.Count >= MaxDeployLimit)
+                    {
+                        break;
+                    }
+
+                    if (!rosterCharacterIds.Contains(kv.Key) ||
+                        !spawnGrids.Contains(kv.Value) ||
+                        deployedPositions.ContainsKey(kv.Key))
+                    {
+                        continue;
+                    }
+
+                    bool gridOccupied = false;
+                    foreach (GridCoord existing in deployedPositions.Values)
+                    {
+                        if (existing == kv.Value)
+                        {
+                            gridOccupied = true;
+                            break;
+                        }
+                    }
+
+                    if (!gridOccupied)
+                    {
+                        deployedPositions[kv.Key] = kv.Value;
+                    }
+                }
+            }
+
+            if (deployedPositions.Count == 0)
+            {
+                List<LubanUnitDeployment> defaults = LubanBattleFactory.BuildDefaultPlayerDeployments(stage);
+                for (int i = 0; i < defaults.Count; i++)
+                {
+                    LubanUnitDeployment dep = defaults[i];
+                    if (!deployedPositions.ContainsKey(dep.CharacterId))
+                    {
+                        deployedPositions[dep.CharacterId] = dep.Grid;
+                    }
+                }
+            }
+
+            if (!deployedPositions.ContainsKey(CommanderId) &&
+                rosterCharacterIds.Contains(CommanderId) &&
+                IsCommanderCandidate(CommanderId))
+            {
+                if (deployedPositions.Count < MaxDeployLimit)
+                {
+                    for (int i = 0; i < spawnGrids.Count; i++)
+                    {
+                        GridCoord candidate = spawnGrids[i];
+                        bool occupied = false;
+                        foreach (GridCoord existing in deployedPositions.Values)
+                        {
+                            if (existing == candidate)
+                            {
+                                occupied = true;
+                                break;
+                            }
+                        }
+
+                        if (!occupied)
+                        {
+                            deployedPositions[CommanderId] = candidate;
+                            break;
+                        }
+                    }
+                }
+                else if (deployedPositions.Count > 0)
+                {
+                    int replaceKey = 0;
+                    GridCoord replaceGrid = default;
+                    foreach (KeyValuePair<int, GridCoord> kv in deployedPositions)
+                    {
+                        replaceKey = kv.Key;
+                        replaceGrid = kv.Value;
+                    }
+
+                    deployedPositions.Remove(replaceKey);
+                    deployedPositions[CommanderId] = replaceGrid;
                 }
             }
 

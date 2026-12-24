@@ -64,6 +64,14 @@ namespace FE.Tests
             Assert.AreEqual(3, Config.GlobalConst.MaxFieldConstructs);
             Assert.AreEqual(2, Config.GlobalConst.MinLevelUpStatGains);
             Assert.AreEqual(2, Config.GlobalConst.MaxCrossClassPassives);
+            Assert.AreEqual(30, Config.GlobalConst.ExpKillBase);
+            Assert.AreEqual(5, Config.GlobalConst.ExpLevelDiffStep);
+            Assert.AreEqual(20, Config.GlobalConst.ExpBossKillBonus);
+            Assert.AreEqual(30, Config.GlobalConst.ExpEnemyChipCap);
+            Assert.AreEqual(80, Config.GlobalConst.ExpBossChipCap);
+            Assert.AreEqual(100, Config.GlobalConst.ExpSupportPerStageCap);
+            Assert.AreEqual(10, Config.GlobalConst.MasteryPerCombat);
+            Assert.AreEqual(10, Config.GlobalConst.MasteryKillBonus);
 
             Assert.AreEqual(3, Config.Difficulty.Count);
             Assert.AreEqual(8, Config.Difficulty.Get(1).RewindLimit);
@@ -124,10 +132,15 @@ namespace FE.Tests
             Assert.Contains(1001, prf.ExclusiveCharacterIds);
             Assert.GreaterOrEqual(Config.Item.Count, 6);
 
-            Assert.GreaterOrEqual(Config.Stage.Count, 1);
+            Assert.GreaterOrEqual(Config.Stage.Count, 2);
             StageConfig stage1 = Config.Stage.Get(1);
             Assert.IsNotNull(stage1);
             Assert.AreEqual(4, stage1.MaxDeployCount);
+            Assert.AreEqual(2, stage1.NextStageId);
+            StageConfig stage2 = Config.Stage.Get(2);
+            Assert.IsNotNull(stage2);
+            Assert.AreEqual(5, stage2.MaxDeployCount);
+            Assert.AreEqual(StageObjectiveTypeCfg.Rout, stage2.ObjectiveType);
         }
 
         [Test]

@@ -1,5 +1,6 @@
 
 using System;
+using System.Collections.Generic;
 
 namespace FE.Core
 {
@@ -8,6 +9,8 @@ namespace FE.Core
     /// </summary>
     public class BattleContext
     {
+        private readonly List<BattleProgressionGainEvent> pendingProgressionEvents = new List<BattleProgressionGainEvent>();
+
         public BattleMap Map { get; }
         public BattleUnitController Units { get; }
         public IBattleRandom BattleRandom { get; }
@@ -17,6 +20,26 @@ namespace FE.Core
         public BattleCardController Cards { get; }
         public BattleRulePipeline Rules { get; }
         public BattleCounterStore Counters { get; }
+
+        public void RecordProgressionGain(BattleProgressionGainEvent evt)
+        {
+            if (evt != null)
+            {
+                pendingProgressionEvents.Add(evt);
+            }
+        }
+
+        public List<BattleProgressionGainEvent> DrainProgressionEvents()
+        {
+            if (pendingProgressionEvents.Count == 0)
+            {
+                return null;
+            }
+
+            var copy = new List<BattleProgressionGainEvent>(pendingProgressionEvents);
+            pendingProgressionEvents.Clear();
+            return copy;
+        }
 
         public BattleContext(
             BattleMap map,

@@ -37,6 +37,14 @@ namespace FE.Core
             bool targetDefeated = false;
             int energyGained = 0;
             bool dealtUnitSkillDamage = false;
+            int totalSkillExpGain = 0;
+            int totalSkillMasteryGain = 0;
+            int skillKills = 0;
+            bool allowUnitSkillExp = profile.CastMode == CardCastMode.UnitSkill &&
+                                     caster != null &&
+                                     !caster.IsDead &&
+                                     caster.Fac == Faction.Player &&
+                                     caster.HasBattleProgression;
 
             var unitHits = new List<CardUnitHitResult>();
             List<GridCoord> affectedGrids = ResolveAffectedGrids(
@@ -124,6 +132,19 @@ namespace FE.Core
 
                             appliedAmount += hpDamage;
                             shieldAbsorbed += absorbed;
+                            if (allowUnitSkillExp)
+                            {
+                                BattleExpCalculator.CalculateCombatGain(
+                                    caster,
+                                    victim,
+                                    hpDamage,
+                                    defeated,
+                                    out int dmgExp,
+                                    out int dmgMastery);
+                                totalSkillExpGain += dmgExp;
+                                totalSkillMasteryGain += dmgMastery;
+                                if (defeated) skillKills++;
+                            }
                             unitHits.Add(new CardUnitHitResult(
                                 victim.Id,
                                 victim.CurGrid,
@@ -158,6 +179,17 @@ namespace FE.Core
                             BattleUnit ally = targets[i];
                             int healed = ally.Heal(atom.Power);
                             appliedAmount += healed;
+                            if (allowUnitSkillExp && healed > 0)
+                            {
+                                BattleExpCalculator.CalculateUnitHealGain(
+                                    caster,
+                                    ally,
+                                    healed,
+                                    out int healExp,
+                                    out int healMastery);
+                                totalSkillExpGain += healExp;
+                                totalSkillMasteryGain += healMastery;
+                            }
                             unitHits.Add(new CardUnitHitResult(
                                 ally.Id,
                                 ally.CurGrid,
@@ -224,6 +256,22 @@ namespace FE.Core
             if (dealtUnitSkillDamage && caster != null)
             {
                 caster.ConsumeNextStrikeDamageBonus();
+            }
+
+            if (allowUnitSkillExp && (totalSkillExpGain > 0 || totalSkillMasteryGain > 0))
+            {
+                int cappedExp = Math.Min(100, totalSkillExpGain);
+                int cappedMastery = Math.Min(40, totalSkillMasteryGain);
+                BattleProgressionGainEvent gainEvt = caster.ApplyBattleProgressionGain(
+                    cappedExp,
+                    cappedMastery,
+                    isKill: skillKills > 0);
+                // If multiple enemies died from one AoE skill, account for extra kills
+                for (int k = 1; k < skillKills; k++)
+                {
+                    caster.ApplyBattleProgressionGain(0, 0, isKill: true);
+                }
+                context.RecordProgressionGain(gainEvt);
             }
 
             if (profile.CastMode == CardCastMode.UnitSkill && caster != null)

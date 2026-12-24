@@ -76,7 +76,7 @@ namespace FE.Presentation
             switcher.rectTransform.anchorMax = new Vector2(0f, 0.5f);
             switcher.rectTransform.pivot = new Vector2(0f, 0.5f);
             switcher.rectTransform.anchoredPosition = new Vector2(336f, 0f);
-            switcher.rectTransform.sizeDelta = new Vector2(440f, 40f);
+            switcher.rectTransform.sizeDelta = new Vector2(496f, 40f);
 
             Button prevBtn = PrepUiTheme.CreateButton("PrevChar", switcher.transform, "◀ Q", 13f, PrepUiTheme.InkBgDark, PrepUiTheme.GoldBright, PrepUiTheme.GoldDim);
             var prevRect = (RectTransform)prevBtn.transform;
@@ -296,8 +296,9 @@ namespace FE.Presentation
                 nameTxt.rectTransform.offsetMin = new Vector2(56f, 2f);
                 nameTxt.rectTransform.offsetMax = new Vector2(-54f, 26f);
 
-                string sub = $"Lv.{st.Level} {(cls != null ? cls.Name : string.Empty)}";
-                TMP_Text subTxt = PrepUiTheme.CreateText("Sub", row.transform, sub, 13f, PrepUiTheme.TextSecondary, TextAlignmentOptions.Left);
+                string sub = $"Lv.{st.Level} · <color=#49C5E8>EXP {st.CurrentExp}/100</color> · {(cls != null ? cls.Name : string.Empty)}";
+                TMP_Text subTxt = PrepUiTheme.CreateText("Sub", row.transform, sub, 12.5f, PrepUiTheme.TextSecondary, TextAlignmentOptions.Left);
+                subTxt.richText = true;
                 subTxt.rectTransform.anchorMin = new Vector2(0f, 0.5f);
                 subTxt.rectTransform.anchorMax = new Vector2(1f, 0.5f);
                 subTxt.rectTransform.offsetMin = new Vector2(56f, -24f);
@@ -328,7 +329,8 @@ namespace FE.Presentation
             string chName = ch != null ? ch.Name : st.CharacterId.ToString();
             string clsName = cls != null ? cls.Name : string.Empty;
             string traumaMark = st.HasTrauma ? "  <color=#F25C5C>[创伤]</color>" : string.Empty;
-            label.text = $"{chName} · Lv.{st.Level} {clsName}{traumaMark}";
+            label.richText = true;
+            label.text = $"{chName} · Lv.{st.Level} <color=#49C5E8>EXP {st.CurrentExp}/100</color> · {clsName}{traumaMark}";
         }
 
         public static Transform CreateScrollContent(Transform parent, string name, float padL, float padR, float padB, float padT, float spacing)

@@ -10,12 +10,17 @@ namespace FE.Core
 
         public BattleHistoryService History { get; }
         public int RewindCount { get; private set; }
+        public int MaxRewinds { get; }
+        public int RemainingRewinds => MaxRewinds < 0 ? int.MaxValue : Math.Max(0, MaxRewinds - RewindCount);
+        public bool CanRewind => MaxRewinds < 0 || RewindCount < MaxRewinds;
         public event Action<BattleContext> StateChanged;
+        public event Action<IReadOnlyList<BattleProgressionGainEvent>> ProgressionGained;
 
-        public BattleCommandProcessor(BattleContext context)
+        public BattleCommandProcessor(BattleContext context, int maxRewinds = -1)
         {
             this.context = context ??
                 throw new ArgumentNullException(nameof(context));
+            MaxRewinds = maxRewinds;
             History = new BattleHistoryService(context);
         }
 
@@ -63,7 +68,8 @@ namespace FE.Core
 
         public bool TryRewindToBefore(int historyIndex)
         {
-            if (historyIndex < 0 ||
+            if (!CanRewind ||
+                historyIndex < 0 ||
                 historyIndex >= History.Count)
             {
                 return false;
@@ -204,6 +210,12 @@ namespace FE.Core
                 activeUnitAction != null)
             {
                 CommitUnitAction();
+            }
+
+            List<BattleProgressionGainEvent> gains = context.DrainProgressionEvents();
+            if (gains != null && gains.Count > 0)
+            {
+                ProgressionGained?.Invoke(gains);
             }
 
             StateChanged?.Invoke(context);

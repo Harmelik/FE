@@ -285,4 +285,112 @@ namespace FE.Core
             return c;
         }
     }
+
+    public readonly struct ConsumableBackpackEntry
+    {
+        public int ItemId { get; }
+        public int RemainingUses { get; }
+
+        public ConsumableBackpackEntry(int itemId, int remainingUses)
+        {
+            ItemId = itemId;
+            RemainingUses = Math.Max(0, remainingUses);
+        }
+    }
+
+    public readonly struct BattleUnitProgressionSnapshot
+    {
+        public int Level { get; }
+        public UnitStats BaseStats { get; }
+        public int CurrentExp { get; }
+        public StatBlock9Runtime GrowthAccumulators { get; }
+        public int ClassMasteryExp { get; }
+        public bool ClassMastered { get; }
+        public int ChipExpGrantedPool { get; }
+        public int SupportExpEarnedThisBattle { get; }
+        public int BattleExpEarnedTotal { get; }
+        public int BattleLevelsGained { get; }
+        public int BattleMasteryEarnedTotal { get; }
+        public int BattleKillsCount { get; }
+        public int NewlyUnlockedMasteryPassiveId { get; }
+
+        public BattleUnitProgressionSnapshot(
+            int level,
+            UnitStats baseStats,
+            int currentExp,
+            StatBlock9Runtime growthAccumulators,
+            int classMasteryExp,
+            bool classMastered,
+            int chipExpGrantedPool,
+            int supportExpEarnedThisBattle,
+            int battleExpEarnedTotal,
+            int battleLevelsGained,
+            int battleMasteryEarnedTotal,
+            int battleKillsCount,
+            int newlyUnlockedMasteryPassiveId)
+        {
+            Level = level;
+            BaseStats = baseStats;
+            CurrentExp = currentExp;
+            GrowthAccumulators = growthAccumulators;
+            ClassMasteryExp = classMasteryExp;
+            ClassMastered = classMastered;
+            ChipExpGrantedPool = chipExpGrantedPool;
+            SupportExpEarnedThisBattle = supportExpEarnedThisBattle;
+            BattleExpEarnedTotal = battleExpEarnedTotal;
+            BattleLevelsGained = battleLevelsGained;
+            BattleMasteryEarnedTotal = battleMasteryEarnedTotal;
+            BattleKillsCount = battleKillsCount;
+            NewlyUnlockedMasteryPassiveId = newlyUnlockedMasteryPassiveId;
+        }
+    }
+
+    public sealed class BattleProgressionGainEvent
+    {
+        public UnitId UnitId { get; }
+        public string UnitName { get; }
+        public int OldLevel { get; }
+        public int NewLevel { get; }
+        public int OldExp { get; }
+        public int NewExp { get; }
+        public int ExpGained { get; }
+        public int MasteryGained { get; }
+        public int NewMasteryExp { get; }
+        public int RequiredMasteryExp { get; }
+        public bool NewlyMasteredClass { get; }
+        public int UnlockedMasteryPassiveId { get; }
+        public IReadOnlyList<LevelUpResult> LevelUps { get; }
+        public bool HasLevelUp => LevelUps.Count > 0;
+
+        public BattleProgressionGainEvent(
+            UnitId unitId,
+            string unitName,
+            int oldLevel,
+            int newLevel,
+            int oldExp,
+            int newExp,
+            int expGained,
+            int masteryGained,
+            int newMasteryExp,
+            int requiredMasteryExp,
+            bool newlyMasteredClass,
+            int unlockedMasteryPassiveId,
+            IList<LevelUpResult> levelUps)
+        {
+            UnitId = unitId;
+            UnitName = unitName ?? string.Empty;
+            OldLevel = oldLevel;
+            NewLevel = newLevel;
+            OldExp = oldExp;
+            NewExp = newExp;
+            ExpGained = expGained;
+            MasteryGained = masteryGained;
+            NewMasteryExp = newMasteryExp;
+            RequiredMasteryExp = requiredMasteryExp;
+            NewlyMasteredClass = newlyMasteredClass;
+            UnlockedMasteryPassiveId = unlockedMasteryPassiveId;
+            LevelUps = new ReadOnlyCollection<LevelUpResult>(
+                levelUps ?? Array.Empty<LevelUpResult>());
+        }
+    }
 }

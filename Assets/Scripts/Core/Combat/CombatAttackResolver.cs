@@ -185,6 +185,43 @@ namespace FE.Core
                 context.Units.RemoveFromBoard(attacker);
             }
 
+            // Award real-time Fire Emblem EXP & class mastery to the participating player unit
+            // (covers both player-phase offense and enemy-phase counterattacks).
+            BattleUnit playerUnit = null;
+            BattleUnit enemyUnit = null;
+            int playerHpDamage = 0;
+            bool enemyDefeated = false;
+            if (attacker.Fac == Faction.Player && defender.Fac == Faction.Enemy)
+            {
+                playerUnit = attacker;
+                enemyUnit = defender;
+                playerHpDamage = attackerTotalDamage;
+                enemyDefeated = defender.IsDead;
+            }
+            else if (defender.Fac == Faction.Player && attacker.Fac == Faction.Enemy)
+            {
+                playerUnit = defender;
+                enemyUnit = attacker;
+                playerHpDamage = defenderTotalDamage;
+                enemyDefeated = attacker.IsDead;
+            }
+
+            if (playerUnit != null && !playerUnit.IsDead && playerUnit.HasBattleProgression)
+            {
+                BattleExpCalculator.CalculateCombatGain(
+                    playerUnit,
+                    enemyUnit,
+                    playerHpDamage,
+                    enemyDefeated,
+                    out int expGain,
+                    out int masteryGain);
+                BattleProgressionGainEvent gainEvt = playerUnit.ApplyBattleProgressionGain(
+                    expGain,
+                    masteryGain,
+                    isKill: enemyDefeated);
+                context.RecordProgressionGain(gainEvt);
+            }
+
             return new CombatAttackResult(
                 attacker.Id,
                 defender.Id,

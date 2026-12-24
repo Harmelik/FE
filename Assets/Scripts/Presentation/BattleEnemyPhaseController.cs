@@ -44,6 +44,9 @@ namespace FE.Presentation
             EnemyAiDebugView debugView,
             IEnemyActionProvider actionProvider)
         {
+            StopAllCoroutines();
+            BattleOutcome = null;
+
             this.context = context;
             this.commandProcessor = commandProcessor;
             this.gridMapView = gridMapView;

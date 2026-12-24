@@ -17,6 +17,11 @@ namespace FE.Core
         public IReadOnlyList<int> EquippedPassiveIds { get; }
         public UnitStats? StatsOverride { get; }
         public bool HasTrauma { get; }
+        public int CurrentExp { get; }
+        public StatBlock9Runtime? GrowthAccumulators { get; }
+        public int ClassMasteryExp { get; }
+        public bool ClassMastered { get; }
+        public IReadOnlyList<ConsumableBackpackEntry> ConsumableEntries { get; }
 
         public LubanUnitDeployment(
             int characterId,
@@ -29,7 +34,12 @@ namespace FE.Core
             IReadOnlyList<int> itemIdsOverride = null,
             IReadOnlyList<int> equippedPassiveIds = null,
             UnitStats? statsOverride = null,
-            bool hasTrauma = false)
+            bool hasTrauma = false,
+            int currentExp = 0,
+            StatBlock9Runtime? growthAccumulators = null,
+            int classMasteryExp = 0,
+            bool classMastered = false,
+            IReadOnlyList<ConsumableBackpackEntry> consumableEntries = null)
         {
             CharacterId = characterId;
             Grid = grid;
@@ -42,6 +52,11 @@ namespace FE.Core
             EquippedPassiveIds = equippedPassiveIds;
             StatsOverride = statsOverride;
             HasTrauma = hasTrauma;
+            CurrentExp = currentExp;
+            GrowthAccumulators = growthAccumulators;
+            ClassMasteryExp = classMasteryExp;
+            ClassMastered = classMastered;
+            ConsumableEntries = consumableEntries;
         }
     }
 
@@ -420,7 +435,8 @@ namespace FE.Core
                 cfg.Desc,
                 ConsumableEffectKind.HealSelf,
                 Math.Max(1, cfg.Power),
-                Math.Max(1, cfg.MaxUses));
+                Math.Max(1, cfg.MaxUses),
+                configItemId: cfg.Id);
         }
 
         public static UnitClassProfile CreateClassProfile(ClassConfig cfg)
@@ -531,14 +547,34 @@ namespace FE.Core
                     $"Character '{ch.Name}' has no valid weapon to equip.");
             }
 
-            IReadOnlyList<int> itemIds = deployment.ItemIdsOverride ?? ch.InitItemIds;
-            if (itemIds != null)
+            if (deployment.ConsumableEntries != null)
             {
-                for (int i = 0; i < itemIds.Count; i++)
+                for (int i = 0; i < deployment.ConsumableEntries.Count; i++)
                 {
-                    if (FE.Core.Config.Config.Item.TryGet(itemIds[i], out ItemConfig itemCfg) && itemCfg.UsableInBattle && itemCfg.Power > 0 && itemCfg.MaxUses > 0)
+                    ConsumableBackpackEntry entry = deployment.ConsumableEntries[i];
+                    if (entry.RemainingUses <= 0)
                     {
-                        inventory.Add(InventoryItemEntry.FromConsumable(CreateConsumableProfile(itemCfg)));
+                        continue;
+                    }
+
+                    if (FE.Core.Config.Config.Item.TryGet(entry.ItemId, out ItemConfig itemCfg) && itemCfg.UsableInBattle && itemCfg.Power > 0 && itemCfg.MaxUses > 0)
+                    {
+                        int clampedUses = Math.Min(entry.RemainingUses, itemCfg.MaxUses);
+                        inventory.Add(InventoryItemEntry.FromConsumable(CreateConsumableProfile(itemCfg), clampedUses));
+                    }
+                }
+            }
+            else
+            {
+                IReadOnlyList<int> itemIds = deployment.ItemIdsOverride ?? ch.InitItemIds;
+                if (itemIds != null)
+                {
+                    for (int i = 0; i < itemIds.Count; i++)
+                    {
+                        if (FE.Core.Config.Config.Item.TryGet(itemIds[i], out ItemConfig itemCfg) && itemCfg.UsableInBattle && itemCfg.Power > 0 && itemCfg.MaxUses > 0)
+                        {
+                            inventory.Add(InventoryItemEntry.FromConsumable(CreateConsumableProfile(itemCfg)));
+                        }
                     }
                 }
             }
@@ -584,6 +620,20 @@ namespace FE.Core
                 deployment.IsCommander,
                 personalPassives,
                 deployment.EquippedPassiveIds);
+
+            if (faction == Faction.Player)
+            {
+                StatBlock9Runtime initAcc = deployment.GrowthAccumulators.HasValue
+                    ? deployment.GrowthAccumulators.Value
+                    : StatBlock9Runtime.FromConfig(ch.GrowthRates);
+                unit.InitializeBattleProgression(
+                    ch.Id,
+                    clsCfg.Id,
+                    deployment.CurrentExp,
+                    initAcc,
+                    deployment.ClassMasteryExp,
+                    deployment.ClassMastered);
+            }
 
             if (deployment.HasTrauma)
             {
@@ -797,7 +847,12 @@ namespace FE.Core
                     dep.ItemIdsOverride,
                     dep.EquippedPassiveIds,
                     dep.StatsOverride,
-                    dep.HasTrauma);
+                    dep.HasTrauma,
+                    dep.CurrentExp,
+                    dep.GrowthAccumulators,
+                    dep.ClassMasteryExp,
+                    dep.ClassMastered,
+                    dep.ConsumableEntries);
 
                 BattleUnit unit = CreateBattleUnit(new UnitId(nextUnitId++), Faction.Player, normalizedDep);
                 if (controller.AddUnit(unit, map) == null)

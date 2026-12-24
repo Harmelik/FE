@@ -11,6 +11,14 @@
         <var name="maxHandSize" type="int" comment="手牌上限"/>
         <var name="minLevelUpStatGains" type="int" comment="升级最低跳点保底"/>
         <var name="maxCrossClassPassives" type="int" comment="跨职业可装备特技槽上限"/>
+        <var name="expKillBase" type="int" comment="同级击杀基准经验"/>
+        <var name="expLevelDiffStep" type="int" comment="每级等级差经验步长"/>
+        <var name="expBossKillBonus" type="int" comment="击杀Boss额外经验"/>
+        <var name="expEnemyChipCap" type="int" comment="普通敌人单场刮痧经验池上限"/>
+        <var name="expBossChipCap" type="int" comment="Boss单场刮痧经验池上限"/>
+        <var name="expSupportPerStageCap" type="int" comment="单名角色每关纯辅助经验上限"/>
+        <var name="masteryPerCombat" type="int" comment="有效交战/单位技职业精通经验"/>
+        <var name="masteryKillBonus" type="int" comment="击杀额外职业精通经验"/>
     </bean>
 
     <table name="TbGlobalConst" value="GlobalConst" mode="one" input="GlobalConst@Const.xlsx" output="tbglobalconst" comment="全局常量表"/>

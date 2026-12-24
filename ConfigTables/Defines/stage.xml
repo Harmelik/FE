@@ -37,6 +37,12 @@
         <var name="playerSpawnGrids" type="(list#sep=|),GridCoordCfg" comment="我方初始蓝格坐标列表"/>
         <var name="enemySpawns" type="(list#sep=|),StageEnemySpawn" comment="敌方部署列表"/>
         <var name="desc" type="string" comment="关卡说明"/>
+        <var name="nextStageId" type="int" comment="通关后下一关ID（0表示暂无下一章）"/>
+        <var name="clearXpCapReward" type="int" comment="通关固定增加的战役XP上限"/>
+        <var name="bonusXpCapReward" type="int" comment="达成次要目标额外增加的战役XP上限"/>
+        <var name="bonusObjectiveDesc" type="string" comment="次要目标说明"/>
+        <var name="rewardWeaponIds" type="(list#sep=|),int#ref=TbWeapon" comment="通关奖励武器ID列表"/>
+        <var name="rewardItemIds" type="(list#sep=|),int#ref=TbItem" comment="通关奖励道具ID列表"/>
     </bean>
 
     <table name="TbStage" value="StageConfig" input="Stage@Stage.xlsx" output="tbstage" comment="关卡配置表"/>

@@ -19,6 +19,7 @@ namespace FE.Core
         public InventoryItemEntry[] InventoryItems { get; }
         public int EquippedWeaponIndex { get; }
         public UnitStatusInstance[] Statuses { get; }
+        public BattleUnitProgressionSnapshot? Progression { get; }
 
         public BattleUnitState(
             UnitId unitId,
@@ -34,7 +35,8 @@ namespace FE.Core
             TimedValue[] temporaryMovementBonuses = null,
             InventoryItemEntry[] inventoryItems = null,
             int equippedWeaponIndex = -1,
-            UnitStatusInstance[] statuses = null)
+            UnitStatusInstance[] statuses = null,
+            BattleUnitProgressionSnapshot? progression = null)
         {
             if (currentHP < 0)
             {
@@ -77,6 +79,7 @@ namespace FE.Core
             Statuses = statuses != null && statuses.Length > 0
                 ? (UnitStatusInstance[])statuses.Clone()
                 : Array.Empty<UnitStatusInstance>();
+            Progression = progression;
         }
     }
 

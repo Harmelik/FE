@@ -37,6 +37,12 @@ public sealed partial class StageConfig : Luban.BeanBase
         { var __json0 = _buf["playerSpawnGrids"]; if(!__json0.IsArray) { throw new SerializationException(); } PlayerSpawnGrids = new System.Collections.Generic.List<GridCoordCfg>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { GridCoordCfg __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.GridCoordCfg.DeserializeGridCoordCfg(__e0);  }  PlayerSpawnGrids.Add(__v0); }   }
         { var __json0 = _buf["enemySpawns"]; if(!__json0.IsArray) { throw new SerializationException(); } EnemySpawns = new System.Collections.Generic.List<StageEnemySpawn>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { StageEnemySpawn __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.StageEnemySpawn.DeserializeStageEnemySpawn(__e0);  }  EnemySpawns.Add(__v0); }   }
         { if(!_buf["desc"].IsString) { throw new SerializationException(); }  Desc = _buf["desc"]; }
+        { if(!_buf["nextStageId"].IsNumber) { throw new SerializationException(); }  NextStageId = _buf["nextStageId"]; }
+        { if(!_buf["clearXpCapReward"].IsNumber) { throw new SerializationException(); }  ClearXpCapReward = _buf["clearXpCapReward"]; }
+        { if(!_buf["bonusXpCapReward"].IsNumber) { throw new SerializationException(); }  BonusXpCapReward = _buf["bonusXpCapReward"]; }
+        { if(!_buf["bonusObjectiveDesc"].IsString) { throw new SerializationException(); }  BonusObjectiveDesc = _buf["bonusObjectiveDesc"]; }
+        { var __json0 = _buf["rewardWeaponIds"]; if(!__json0.IsArray) { throw new SerializationException(); } RewardWeaponIds = new System.Collections.Generic.List<int>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { int __v0;  { if(!__e0.IsNumber) { throw new SerializationException(); }  __v0 = __e0; }  RewardWeaponIds.Add(__v0); }   }
+        { var __json0 = _buf["rewardItemIds"]; if(!__json0.IsArray) { throw new SerializationException(); } RewardItemIds = new System.Collections.Generic.List<int>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { int __v0;  { if(!__e0.IsNumber) { throw new SerializationException(); }  __v0 = __e0; }  RewardItemIds.Add(__v0); }   }
     }
 
     public static StageConfig DeserializeStageConfig(JSONNode _buf)
@@ -107,6 +113,32 @@ public sealed partial class StageConfig : Luban.BeanBase
     /// 关卡说明
     /// </summary>
     public readonly string Desc;
+    /// <summary>
+    /// 通关后下一关ID（0表示暂无下一章）
+    /// </summary>
+    public readonly int NextStageId;
+    /// <summary>
+    /// 通关固定增加的战役XP上限
+    /// </summary>
+    public readonly int ClearXpCapReward;
+    /// <summary>
+    /// 达成次要目标额外增加的战役XP上限
+    /// </summary>
+    public readonly int BonusXpCapReward;
+    /// <summary>
+    /// 次要目标说明
+    /// </summary>
+    public readonly string BonusObjectiveDesc;
+    /// <summary>
+    /// 通关奖励武器ID列表
+    /// </summary>
+    public readonly System.Collections.Generic.List<int> RewardWeaponIds;
+    public System.Collections.Generic.List<WeaponConfig> RewardWeaponIds_Ref;
+    /// <summary>
+    /// 通关奖励道具ID列表
+    /// </summary>
+    public readonly System.Collections.Generic.List<int> RewardItemIds;
+    public System.Collections.Generic.List<ItemConfig> RewardItemIds_Ref;
    
     public const int __ID__ = 1215177664;
     public override int GetTypeId() => __ID__;
@@ -120,6 +152,12 @@ public sealed partial class StageConfig : Luban.BeanBase
 
         foreach (var _e in PlayerSpawnGrids) { _e?.ResolveRef(tables); }
         foreach (var _e in EnemySpawns) { _e?.ResolveRef(tables); }
+        RewardWeaponIds_Ref = new System.Collections.Generic.List<WeaponConfig>();
+        foreach (var _v in RewardWeaponIds) { RewardWeaponIds_Ref.Add(tables.TbWeapon.GetOrDefault(_v)); }
+
+        RewardItemIds_Ref = new System.Collections.Generic.List<ItemConfig>();
+        foreach (var _v in RewardItemIds) { RewardItemIds_Ref.Add(tables.TbItem.GetOrDefault(_v)); }
+
     }
 
     public override string ToString()
@@ -140,6 +178,12 @@ public sealed partial class StageConfig : Luban.BeanBase
         + "playerSpawnGrids:" + Luban.StringUtil.CollectionToString(PlayerSpawnGrids) + ","
         + "enemySpawns:" + Luban.StringUtil.CollectionToString(EnemySpawns) + ","
         + "desc:" + Desc + ","
+        + "nextStageId:" + NextStageId + ","
+        + "clearXpCapReward:" + ClearXpCapReward + ","
+        + "bonusXpCapReward:" + BonusXpCapReward + ","
+        + "bonusObjectiveDesc:" + BonusObjectiveDesc + ","
+        + "rewardWeaponIds:" + Luban.StringUtil.CollectionToString(RewardWeaponIds) + ","
+        + "rewardItemIds:" + Luban.StringUtil.CollectionToString(RewardItemIds) + ","
         + "}";
     }
 }

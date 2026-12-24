@@ -75,6 +75,38 @@ public partial class TbGlobalConst
     /// 跨职业可装备特技槽上限
     /// </summary>
      public int MaxCrossClassPassives => _data.MaxCrossClassPassives;
+    /// <summary>
+    /// 同级击杀基准经验
+    /// </summary>
+     public int ExpKillBase => _data.ExpKillBase;
+    /// <summary>
+    /// 每级等级差经验步长
+    /// </summary>
+     public int ExpLevelDiffStep => _data.ExpLevelDiffStep;
+    /// <summary>
+    /// 击杀Boss额外经验
+    /// </summary>
+     public int ExpBossKillBonus => _data.ExpBossKillBonus;
+    /// <summary>
+    /// 普通敌人单场刮痧经验池上限
+    /// </summary>
+     public int ExpEnemyChipCap => _data.ExpEnemyChipCap;
+    /// <summary>
+    /// Boss单场刮痧经验池上限
+    /// </summary>
+     public int ExpBossChipCap => _data.ExpBossChipCap;
+    /// <summary>
+    /// 单名角色每关纯辅助经验上限
+    /// </summary>
+     public int ExpSupportPerStageCap => _data.ExpSupportPerStageCap;
+    /// <summary>
+    /// 有效交战/单位技职业精通经验
+    /// </summary>
+     public int MasteryPerCombat => _data.MasteryPerCombat;
+    /// <summary>
+    /// 击杀额外职业精通经验
+    /// </summary>
+     public int MasteryKillBonus => _data.MasteryKillBonus;
     
     public void ResolveRef(Tables tables)
     {
