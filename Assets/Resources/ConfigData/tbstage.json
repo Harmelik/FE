@@ -47,7 +47,13 @@
         "level": 1,
         "x": 8,
         "y": 2,
-        "isBoss": false
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 1,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
       },
       {
         "characterId": 2001,
@@ -55,7 +61,13 @@
         "level": 1,
         "x": 8,
         "y": 4,
-        "isBoss": false
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 1,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
       },
       {
         "characterId": 2003,
@@ -63,7 +75,13 @@
         "level": 1,
         "x": 7,
         "y": 5,
-        "isBoss": false
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 2,
+        "aiGroupId": 1,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
       },
       {
         "characterId": 2002,
@@ -71,7 +89,13 @@
         "level": 1,
         "x": 9,
         "y": 2,
-        "isBoss": false
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 2,
+        "aiGroupId": 1,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
       },
       {
         "characterId": 2099,
@@ -79,7 +103,13 @@
         "level": 3,
         "x": 9,
         "y": 6,
-        "isBoss": true
+        "isBoss": true,
+        "aiActionPolicy": 2,
+        "aiMovePolicy": 4,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 50,
+        "allowRetreatToHeal": false
       }
     ],
     "desc": "击破帝国百夫长即可获胜。",
@@ -144,15 +174,27 @@
         "level": 2,
         "x": 7,
         "y": 2,
-        "isBoss": false
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 2,
+        "aiGroupId": 1,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
       },
       {
-        "characterId": 2001,
+        "characterId": 2005,
         "classId": 0,
-        "level": 2,
+        "level": 3,
         "x": 7,
         "y": 6,
-        "isBoss": false
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 1,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 50,
+        "allowRetreatToHeal": true
       },
       {
         "characterId": 2003,
@@ -160,7 +202,13 @@
         "level": 2,
         "x": 8,
         "y": 4,
-        "isBoss": false
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 1,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
       },
       {
         "characterId": 2002,
@@ -168,7 +216,13 @@
         "level": 2,
         "x": 9,
         "y": 1,
-        "isBoss": false
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 2,
+        "aiGroupId": 1,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
       },
       {
         "characterId": 2002,
@@ -176,7 +230,27 @@
         "level": 2,
         "x": 9,
         "y": 7,
-        "isBoss": false
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 3,
+        "aiGroupId": 2,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2004,
+        "classId": 0,
+        "level": 2,
+        "x": 9,
+        "y": 5,
+        "isBoss": false,
+        "aiActionPolicy": 3,
+        "aiMovePolicy": 2,
+        "aiGroupId": 2,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
       },
       {
         "characterId": 2099,
@@ -184,7 +258,13 @@
         "level": 4,
         "x": 10,
         "y": 4,
-        "isBoss": true
+        "isBoss": true,
+        "aiActionPolicy": 2,
+        "aiMovePolicy": 4,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 50,
+        "allowRetreatToHeal": false
       }
     ],
     "desc": "全灭盘踞边境村的帝国先遣队，夺回补给据点。",

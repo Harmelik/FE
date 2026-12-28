@@ -33,7 +33,10 @@ namespace FE.Core
                     unit.CaptureInventory(),
                     unit.EquippedWeaponIndex,
                     unit.CaptureStatuses(),
-                    unit.CaptureProgressionSnapshot());
+                    unit.CaptureProgressionSnapshot(),
+                    unit.AiProfile,
+                    unit.IsAiAggroActivated,
+                    unit.IsInRecoveryMode);
             }
 
             return new BattleSnapshot(
@@ -49,7 +52,8 @@ namespace FE.Core
                 context.Cards.CaptureState(),
                 context.Map.CaptureTemporaryTerrains(),
                 context.Map.CaptureOverlays(),
-                context.Counters.CaptureState());
+                context.Counters.CaptureState(),
+                context.EnemyAiRules);
         }
 
         public static void Restore(
@@ -89,10 +93,14 @@ namespace FE.Core
                     unitState.InventoryItems,
                     unitState.EquippedWeaponIndex,
                     unitState.Statuses,
-                    unitState.Progression);
+                    unitState.Progression,
+                    unitState.AiProfile,
+                    unitState.IsAiAggroActivated,
+                    unitState.IsInRecoveryMode);
             }
 
             context.Units.RebuildIndexes();
+            context.SetEnemyAiRules(snapshot.EnemyAiRules);
             context.Turns.RestoreState(
                 snapshot.TurnNumber,
                 snapshot.Phase,

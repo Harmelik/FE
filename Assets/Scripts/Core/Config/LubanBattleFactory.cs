@@ -490,7 +490,8 @@ namespace FE.Core
         public static BattleUnit CreateBattleUnit(
             UnitId id,
             Faction faction,
-            LubanUnitDeployment deployment)
+            LubanUnitDeployment deployment,
+            StageEnemySpawn enemySpawn = null)
         {
             if (deployment == null)
             {
@@ -621,7 +622,16 @@ namespace FE.Core
                 inventory,
                 deployment.IsCommander,
                 personalPassives,
-                deployment.EquippedPassiveIds);
+                deployment.EquippedPassiveIds,
+                new EnemyAiProfile(
+                    (EnemyAiActionPolicy)(enemySpawn?.AiActionPolicy ?? EnemyAiActionPolicyCfg.Attack),
+                    (EnemyAiMovePolicy)(enemySpawn?.AiMovePolicy ?? EnemyAiMovePolicyCfg.Aggressive),
+                    enemySpawn?.AiGroupId ?? 0,
+                    enemySpawn?.AiActivateTurn ?? 0,
+                    enemySpawn?.RecoveryThresholdPercent ?? 0,
+                    enemySpawn?.AllowRetreatToHeal ?? false,
+                    ch.HealAllyRange,
+                    ch.HealAllyPower));
 
             if (faction == Faction.Player)
             {
@@ -787,6 +797,16 @@ namespace FE.Core
             return result;
         }
 
+        public static EnemyAiDifficultyRules CreateEnemyAiRules(int difficultyId)
+        {
+            DifficultyConfig difficulty = FE.Core.Config.Config.Difficulty.Get(difficultyId);
+            return new EnemyAiDifficultyRules(
+                difficulty.AiDynamicActionOrder,
+                difficulty.AiCoordinatedLethal,
+                difficulty.AiIgnoreZeroDamageTargets,
+                difficulty.Id);
+        }
+
         public static BattleContext CreateBattleContextFromStage(
             StageConfig stage,
             BattleMap map,
@@ -796,7 +816,8 @@ namespace FE.Core
             IReadOnlyList<int> customCardIds,
             int? campaignXpCapOverride = null,
             IReadOnlyList<int> extraWeaknessCardIds = null,
-            bool enableOpeningMulligan = false)
+            bool enableOpeningMulligan = false,
+            int difficultyOverrideId = 0)
         {
             if (stage == null)
             {
@@ -876,7 +897,7 @@ namespace FE.Core
                     spawn.IsBoss,
                     isCommander: false);
 
-                BattleUnit unit = CreateBattleUnit(new UnitId(nextUnitId++), Faction.Enemy, enemyDep);
+                BattleUnit unit = CreateBattleUnit(new UnitId(nextUnitId++), Faction.Enemy, enemyDep, spawn);
                 if (controller.AddUnit(unit, map) == null)
                 {
                     throw new InvalidOperationException(
@@ -916,7 +937,8 @@ namespace FE.Core
                 objective,
                 energy,
                 cards,
-                rules);
+                rules,
+                enemyAiRules: CreateEnemyAiRules(difficultyOverrideId > 0 ? difficultyOverrideId : stage.DifficultyId));
         }
     }
 }

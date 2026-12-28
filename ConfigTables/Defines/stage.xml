@@ -12,6 +12,21 @@
         <var name="y" type="int" comment="Y坐标"/>
     </bean>
 
+    <enum name="EnemyAiActionPolicyCfg" comment="敌方行动策略">
+        <var name="Attack" alias="攻击" value="1"/>
+        <var name="AttackStationary" alias="原地攻击" value="2"/>
+        <var name="HealAndSupport" alias="治疗支援" value="3"/>
+        <var name="MoveOnly" alias="仅移动" value="4"/>
+    </enum>
+
+    <enum name="EnemyAiMovePolicyCfg" comment="敌方移动策略">
+        <var name="Aggressive" alias="主动" value="1"/>
+        <var name="Guard1Turn" alias="一回合警戒" value="2"/>
+        <var name="Guard2Turn" alias="两回合警戒" value="3"/>
+        <var name="Stationary" alias="固守" value="4"/>
+        <var name="ActivateOnTurn" alias="指定回合" value="5"/>
+    </enum>
+
     <bean name="StageEnemySpawn" sep=":" comment="关卡敌军部署条目">
         <var name="characterId" type="int#ref=TbCharacter" comment="角色模板编号"/>
         <var name="classId" type="int" comment="职业覆盖（0使用默认职业）"/>
@@ -19,6 +34,12 @@
         <var name="x" type="int" comment="X坐标"/>
         <var name="y" type="int" comment="Y坐标"/>
         <var name="isBoss" type="bool" comment="是否Boss"/>
+        <var name="aiActionPolicy" type="EnemyAiActionPolicyCfg" comment="行动策略"/>
+        <var name="aiMovePolicy" type="EnemyAiMovePolicyCfg" comment="移动策略"/>
+        <var name="aiGroupId" type="int" comment="联动组号（0不编组）"/>
+        <var name="aiActivateTurn" type="int" comment="激活回合（0未设）"/>
+        <var name="recoveryThresholdPercent" type="int" comment="进入回复态的生命百分比（0禁用）"/>
+        <var name="allowRetreatToHeal" type="bool" comment="允许撤退使用伤药"/>
     </bean>
 
     <bean name="StageConfig" comment="关卡配置">

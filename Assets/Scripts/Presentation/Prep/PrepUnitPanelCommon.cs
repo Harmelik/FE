@@ -16,10 +16,13 @@ namespace FE.Presentation
         public TMP_Text CharSwitcherLabel;
         public Button NextCharBtn;
         public TMP_Text ToastText;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         public Button DebugToggleBtn;
+#endif
         public Button BackBtn;
     }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
     public struct DebugDrawerRefs
     {
         public GameObject Root;
@@ -27,6 +30,7 @@ namespace FE.Presentation
         public Button MasteryBtn;
         public Button TraumaBtn;
     }
+#endif
 
     public struct RosterSidebarRefs
     {
@@ -46,7 +50,9 @@ namespace FE.Presentation
             string pageTitle,
             Action onPrevChar,
             Action onNextChar,
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             Action onToggleDebug,
+#endif
             Action onClose)
         {
             Image header = PrepUiTheme.CreatePanel("HeaderBar", root, PrepUiTheme.InkBgDark, PrepUiTheme.GoldBorder);
@@ -126,6 +132,7 @@ namespace FE.Presentation
             toast.rectTransform.anchorMin = new Vector2(0f, 0.5f);
             toast.rectTransform.anchorMax = new Vector2(1f, 0.5f);
             toast.rectTransform.offsetMin = new Vector2(796f, -18f);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             toast.rectTransform.offsetMax = new Vector2(-326f, 18f);
 
             Button debugBtn = PrepUiTheme.CreateButton("DebugToggleBtn", header.transform, "⚙ 调试", 14f, PrepUiTheme.InkBgRow, PrepUiTheme.TextSecondary, PrepUiTheme.GoldDim);
@@ -139,6 +146,9 @@ namespace FE.Presentation
             {
                 debugBtn.onClick.AddListener(() => onToggleDebug());
             }
+#else
+            toast.rectTransform.offsetMax = new Vector2(-196f, 18f);
+#endif
 
             Button backBtn = PrepUiTheme.CreateButton("BackBtn", header.transform, "返回整备 [Esc]", 15f, PrepUiTheme.InkBgRow, PrepUiTheme.GoldBright, PrepUiTheme.GoldBorder);
             var backRect = (RectTransform)backBtn.transform;
@@ -160,11 +170,14 @@ namespace FE.Presentation
                 CharSwitcherLabel = switcherLabel,
                 NextCharBtn = nextBtn,
                 ToastText = toast,
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 DebugToggleBtn = debugBtn,
+#endif
                 BackBtn = backBtn
             };
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         public static DebugDrawerRefs BuildCollapsibleDebugDrawer(
             RectTransform root,
             Action onLevelUp,
@@ -197,6 +210,7 @@ namespace FE.Presentation
             if (onToggleTrauma != null) trmBtn.onClick.AddListener(() => onToggleTrauma());
 
             drawer.gameObject.SetActive(false);
+            drawer.gameObject.AddComponent<BattleAiDebugDrawer>();
             return new DebugDrawerRefs
             {
                 Root = drawer.gameObject,
@@ -205,6 +219,7 @@ namespace FE.Presentation
                 TraumaBtn = trmBtn
             };
         }
+#endif
 
         public static RosterSidebarRefs BuildRosterSidebar(RectTransform root, float width = 250f)
         {
@@ -450,6 +465,7 @@ namespace FE.Presentation
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         public static string ExecuteDebugLevelUp(CharacterProgressionState st)
         {
             LevelUpResult r = st.ApplyFixedLevelUp();
@@ -486,6 +502,7 @@ namespace FE.Presentation
                 ? "已施加创伤（全属性-2 + 弱点《战地创伤》）。"
                 : "已清除创伤。";
         }
+#endif
 
         public static void ShowToast(TMP_Text toastText, string msg, bool isError = false)
         {

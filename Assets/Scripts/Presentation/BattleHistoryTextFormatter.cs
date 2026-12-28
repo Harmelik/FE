@@ -49,6 +49,11 @@ namespace FE.Presentation
                 case BattleHistoryActionType.UseItem:
                     return FormatUseItem(entry, context, actorName);
 
+                case BattleHistoryActionType.HealAlly:
+                    return entry.HealAllyResult.HasValue
+                        ? $"{actorName}治疗{GetUnitName(context, entry.TargetUnitId)}，回复{entry.HealAllyResult.Value.HealAmount}点生命"
+                        : $"{actorName}治疗中断";
+
                 default:
                     return $"{actorName}完成行动";
             }

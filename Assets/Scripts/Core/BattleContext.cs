@@ -20,6 +20,12 @@ namespace FE.Core
         public BattleCardController Cards { get; }
         public BattleRulePipeline Rules { get; }
         public BattleCounterStore Counters { get; }
+        public EnemyAiDifficultyRules EnemyAiRules { get; private set; }
+
+        public void SetEnemyAiRules(EnemyAiDifficultyRules rules)
+        {
+            EnemyAiRules = rules ?? throw new ArgumentNullException(nameof(rules));
+        }
 
         public void RecordProgressionGain(BattleProgressionGainEvent evt)
         {
@@ -50,7 +56,8 @@ namespace FE.Core
             BattleEnergyState energy = null,
             BattleCardController cards = null,
             BattleRulePipeline rules = null,
-            BattleCounterStore counters = null)
+            BattleCounterStore counters = null,
+            EnemyAiDifficultyRules enemyAiRules = null)
         {
             Map = map ?? throw new ArgumentNullException(nameof(map));
             Units = units ?? throw new ArgumentNullException(nameof(units));
@@ -62,6 +69,7 @@ namespace FE.Core
             Cards = cards ?? new BattleCardController();
             Rules = rules ?? new BattleRulePipeline();
             Counters = counters ?? new BattleCounterStore();
+            EnemyAiRules = enemyAiRules ?? EnemyAiDifficultyRules.Hard;
 
             if (Cards.HasDeck && !Cards.IsInitialized)
             {

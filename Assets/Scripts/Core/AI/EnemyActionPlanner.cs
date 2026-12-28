@@ -1,0 +1,317 @@
+using System;
+using System.Collections.Generic;
+using FE.Core.Config;
+
+namespace FE.Core
+{
+    internal sealed class EnemyAttackOption
+    {
+        public EnemyActionPlan Plan { get; }
+        public BattleUnit Target { get; }
+        public int RawDamage { get; }
+        public int Hit { get; }
+        public bool Breaks { get; }
+        public bool Ranged { get; }
+        public bool Effective => RawDamage > 0 && Hit > 0;
+
+        public EnemyAttackOption(BattleUnit unit, BattleUnit target, GridCoord position, int slot,
+            CombatForecastResult forecast, int positionScore)
+        {
+            Target = target;
+            Hit = forecast.AttackerForecast.HitChance;
+            RawDamage = forecast.TotalAttackerRawDamage;
+            Breaks = forecast.WillBreakDefender && Hit > 0;
+            Ranged = forecast.Distance > 1;
+            bool kill = forecast.DefenderForecast.ProjectedHp <= 0 && Hit > 0;
+            int counter = forecast.CanCounter && !kill
+                ? forecast.TotalDefenderRawDamage * forecast.DefenderForecast.HitChance / 100 : 0;
+            // Damage is evaluated before counter risk. A lethal counter never vetoes an attack.
+            int expected = RawDamage * Hit;
+            int score = expected * 10 + positionScore - Math.Min(200, counter * 5);
+            Plan = EnemyActionPlan.Attack(unit.Id, position, target.Id, score, expected / 100, kill, counter, slot);
+        }
+
+        public bool BetterThan(EnemyAttackOption other)
+        {
+            if (other == null) return true;
+            if (Plan.CanKill != other.Plan.CanKill) return Plan.CanKill;
+            if (Plan.CanKill && Target.IsCommander != other.Target.IsCommander) return Target.IsCommander;
+            if (Plan.CanKill && Hit != other.Hit) return Hit > other.Hit;
+            if (Breaks != other.Breaks) return Breaks;
+            if (Effective != other.Effective) return Effective;
+            if (Plan.Score != other.Plan.Score) return Plan.Score > other.Plan.Score;
+            if (Plan.UnitId != other.Plan.UnitId) return Plan.UnitId.Value < other.Plan.UnitId.Value;
+            if (Target.CurGrid != other.Target.CurGrid)
+                return EnemyActionPlanner.Earlier(Target.CurGrid, other.Target.CurGrid);
+            if (Plan.Destination != other.Plan.Destination)
+                return EnemyActionPlanner.Earlier(Plan.Destination, other.Plan.Destination);
+            return Plan.EquipWeaponSlotIndex < other.Plan.EquipWeaponSlotIndex;
+        }
+    }
+
+    // One actor on the current board. Keep every weapon and position for joint attacks.
+    internal sealed class EnemyActionPlanner
+    {
+        private readonly BattleContext context;
+        private readonly BattleUnit unit;
+        private readonly MovementRange movement;
+        private readonly bool stationary;
+        private HashSet<GridCoord> danger;
+        public List<EnemyAttackOption> Attacks { get; } = new List<EnemyAttackOption>();
+        public EnemyAttackOption BestAttack { get; private set; }
+        public EnemyActionPlan Plan { get; private set; }
+
+        public EnemyActionPlanner(BattleContext context, BattleUnit unit, MovementRange movement)
+        {
+            this.context = context;
+            this.unit = unit;
+            this.movement = movement;
+            EnemyAiProfile profile = unit.AiProfile;
+            stationary = profile.IsStationary || !unit.IsAiAggroActivated;
+            Plan = EnemyActionPlan.Wait(unit.Id, unit.CurGrid);
+
+            if (!unit.IsAiAggroActivated && profile.MovePolicy == EnemyAiMovePolicy.ActivateOnTurn) return;
+
+            if (profile.ActionPolicy != EnemyAiActionPolicy.MoveOnly)
+            {
+                FindAttacks();
+                bool killsCommander = BestAttack != null && BestAttack.Plan.CanKill && BestAttack.Target.IsCommander;
+                if (!killsCommander && (TryRecover() || TryHeal())) return;
+            }
+            if (BestAttack != null)
+            {
+                Plan = BestAttack.Plan;
+                return;
+            }
+            if (!stationary) Advance();
+        }
+
+        internal static bool Earlier(GridCoord a, GridCoord b)
+        {
+            return a.x < b.x || (a.x == b.x && a.y < b.y);
+        }
+
+        private static int Distance(GridCoord a, GridCoord b)
+        {
+            return Math.Abs(a.x - b.x) + Math.Abs(a.y - b.y);
+        }
+
+        private int PositionScore(GridCoord cell)
+        {
+            TerrainProfile terrain = context.Map.GetTerrain(cell);
+            int score = (terrain.PhysicalAvoidBonus + terrain.MagicalAvoidBonus) / 2 +
+                        (terrain.PhyDefBonus + terrain.MagicDefBonus) * 6;
+            if (terrain.Type == TerrainType.EmpowermentArray) score += 35;
+            foreach (TileAuraEntry aura in PassiveRuleEvaluator.QueryTileAuras(context, cell, unit, cell))
+            {
+                if (aura.SourceUnitId == unit.Id) continue;
+                bool friendly = aura.SourceFaction == unit.Fac;
+                if (friendly && aura.Scope == PassiveScope.AuraAllies) score += 20;
+                if (!friendly && aura.Scope == PassiveScope.AuraEnemies) score -= 20;
+            }
+            movement.TryGetCost(cell, out int cost);
+            return Math.Max(-80, Math.Min(80, score)) - cost - (context.Map.IsBurning(cell) ? 300 : 0);
+        }
+
+        private bool IsDangerous(GridCoord cell)
+        {
+            if (danger == null)
+            {
+                danger = new HashSet<GridCoord>();
+                foreach (BattleUnit player in context.Units.AllUnits)
+                {
+                    if (player.IsDead || player.Fac != Faction.Player) continue;
+                    if (MovementQuery.TryCalculate(player, context.Map, context.Units, out var range, unit))
+                        danger.UnionWith(AttackRangeQuery.CalculateCoverage(player, context.Map, range));
+                }
+            }
+            return danger.Contains(cell);
+        }
+
+        private void FindAttacks()
+        {
+            foreach (GridCoord cell in movement.Destinations)
+            {
+                if (stationary && cell != unit.CurGrid) continue;
+                int? positionScore = null;
+                foreach (BattleUnit target in context.Units.AllUnits)
+                {
+                    if (target.IsDead || target.Fac != Faction.Player) continue;
+                    int distance = Distance(cell, target.CurGrid);
+                    for (int slot = 0; slot < unit.Inventory.Count; slot++)
+                    {
+                        if (!unit.CanEquipInventorySlot(slot)) continue;
+                        WeaponProfile weapon = unit.Inventory[slot].Weapon;
+                        if (!weapon.CanAttackAtDistance(distance) ||
+                            !CombatForecastQuery.TryCalculate(context, unit, target, cell, out var forecast, weapon) ||
+                            !IsValidTarget(forecast)) continue;
+
+                        positionScore ??= PositionScore(cell);
+                        var option = new EnemyAttackOption(unit, target, cell, slot, forecast, positionScore.Value);
+                        Attacks.Add(option);
+                        if (option.BetterThan(BestAttack)) BestAttack = option;
+                    }
+                }
+            }
+        }
+
+        private bool IsValidTarget(CombatForecastResult forecast)
+        {
+            return !context.EnemyAiRules.IgnoreZeroDamageTargets ||
+                   (forecast.TotalAttackerRawDamage > 0 && forecast.AttackerForecast.HitChance > 0);
+        }
+
+        private bool TryRecover()
+        {
+            if (!unit.IsInRecoveryMode) return false;
+            for (int slot = 0; slot < unit.Inventory.Count; slot++)
+            {
+                if (!unit.CanUseConsumableSlot(slot) ||
+                    unit.Inventory[slot].Consumable.EffectKind != ConsumableEffectKind.HealSelf) continue;
+                GridCoord stop = unit.CurGrid;
+                if (unit.AiProfile.AllowRetreatToHeal && !unit.AiProfile.IsStationary &&
+                    !FindSupportPosition(null, out stop)) return false;
+
+                Plan = EnemyActionPlan.UseItem(unit.Id, stop, slot, Urgency(unit));
+                return true;
+            }
+            return false;
+        }
+
+        private bool TryHeal()
+        {
+            if (unit.AiProfile.ActionPolicy != EnemyAiActionPolicy.HealAndSupport ||
+                unit.AiProfile.HealAllyRange <= 0 || unit.HealAllyAmount <= 0) return false;
+
+            BattleUnit patient = null;
+            BattleUnit distant = null;
+            GridCoord destination = default;
+            foreach (BattleUnit ally in context.Units.AllUnits)
+            {
+                if (ally == unit || ally.Fac != unit.Fac || ally.IsDead || ally.CurHP >= ally.BaseStats.MaxHP ||
+                    (!ally.IsInRecoveryMode && ally.CurHP * 2L > ally.BaseStats.MaxHP)) continue;
+
+                if (FindSupportPosition(ally, out GridCoord stop))
+                {
+                    if (!MoreUrgent(ally, patient)) continue;
+                    patient = ally;
+                    destination = stop;
+                }
+                else if (MoreUrgent(ally, distant)) distant = ally;
+            }
+
+            if (patient != null)
+            {
+                Plan = EnemyActionPlan.HealAlly(unit.Id, destination, patient.Id, Urgency(patient));
+                return true;
+            }
+            if (stationary || distant == null || BestAttack != null) return false;
+            var positions = new List<GridCoord>();
+            int radius = unit.AiProfile.HealAllyRange;
+            for (int x = Math.Max(0, distant.CurGrid.x - radius); x <= Math.Min(context.Map.Width - 1, distant.CurGrid.x + radius); x++)
+            for (int y = Math.Max(0, distant.CurGrid.y - radius); y <= Math.Min(context.Map.Height - 1, distant.CurGrid.y + radius); y++)
+            {
+                var cell = new GridCoord(x, y);
+                if (Distance(cell, distant.CurGrid) <= radius) positions.Add(cell);
+            }
+            return MoveTowards(positions, true);
+        }
+
+        private static int Urgency(BattleUnit ally)
+        {
+            return (ally.IsBoss ? 200 : 100) - (int)(ally.CurHP * 100L / ally.BaseStats.MaxHP);
+        }
+
+        private static bool MoreUrgent(BattleUnit ally, BattleUnit current)
+        {
+            if (current == null) return true;
+            if (ally.IsBoss != current.IsBoss) return ally.IsBoss;
+            long diff = (long)ally.CurHP * current.BaseStats.MaxHP - (long)current.CurHP * ally.BaseStats.MaxHP;
+            return diff != 0 ? diff < 0 : ally.Id.Value < current.Id.Value;
+        }
+
+        // A potion requires safety. A healer can still rescue an ally under fire.
+        private bool FindSupportPosition(BattleUnit patient, out GridCoord stop)
+        {
+            int best = int.MinValue;
+            stop = unit.CurGrid;
+            foreach (GridCoord cell in movement.Destinations)
+            {
+                if (stationary && cell != unit.CurGrid) continue;
+                if (patient != null && Distance(cell, patient.CurGrid) > unit.AiProfile.HealAllyRange) continue;
+                bool unsafeCell = IsDangerous(cell);
+                if (patient == null && unsafeCell) continue;
+                int score = PositionScore(cell) - (unsafeCell ? 1000 : 0);
+                if (score > best || (score == best && Earlier(cell, stop)))
+                {
+                    best = score;
+                    stop = cell;
+                }
+            }
+            return best != int.MinValue;
+        }
+
+        private void Advance()
+        {
+            var goals = new HashSet<GridCoord>();
+            var blockers = new HashSet<GridCoord>();
+            foreach (BattleUnit target in context.Units.AllUnits)
+            {
+                if (target.IsDead || target.Fac != Faction.Player) continue;
+                bool effective = false;
+                foreach (GridCoord cell in AttackRangeQuery.TryCalculateAttackRangesByGrid(unit, context.Map, target.CurGrid))
+                {
+                    if (!context.Map.CanEnter(cell, unit.MovementType)) continue;
+                    if (!context.EnemyAiRules.IgnoreZeroDamageTargets || CanDamageFrom(cell, target))
+                    {
+                        effective = true;
+                        goals.Add(cell);
+                    }
+                }
+                if (!effective) blockers.Add(target.CurGrid);
+            }
+            if (goals.Count > 0) MoveTowards(goals, false, blockers);
+        }
+
+        private bool CanDamageFrom(GridCoord cell, BattleUnit target)
+        {
+            for (int slot = 0; slot < unit.Inventory.Count; slot++)
+            {
+                if (unit.CanEquipInventorySlot(slot) &&
+                    CombatForecastQuery.TryCalculate(context, unit, target, cell, out var forecast, unit.Inventory[slot].Weapon) &&
+                    IsValidTarget(forecast)) return true;
+            }
+            return false;
+        }
+
+        private bool MoveTowards(IEnumerable<GridCoord> goals, bool supporting, ISet<GridCoord> blockers = null)
+        {
+            var costs = MovementQuery.ReverseCosts(unit, context.Map, context.Units, goals);
+            if (!costs.TryGetValue(unit.CurGrid, out int originCost))
+            {
+                if (blockers == null || blockers.Count == 0) return false;
+                // Only a valid target beyond a blockade can attract us. Measure the
+                // route through that front, but stop strictly within real movement.
+                costs = MovementQuery.ReverseCosts(unit, context.Map, context.Units, goals, blockers: blockers);
+                if (!costs.TryGetValue(unit.CurGrid, out originCost)) return false;
+            }
+
+            int best = int.MinValue;
+            GridCoord stop = unit.CurGrid;
+            foreach (GridCoord cell in movement.Destinations)
+            {
+                if (!costs.TryGetValue(cell, out int remaining) || remaining >= originCost) continue;
+                // Require progress to avoid oscillating between two equally good terrain bonuses.
+                int score = -remaining * 180 + PositionScore(cell);
+                if (supporting && IsDangerous(cell)) score -= 200;
+                if (score > best || (score == best && Earlier(cell, stop)))
+                {
+                    best = score;
+                    stop = cell;
+                }
+            }
+            if (stop != unit.CurGrid) Plan = EnemyActionPlan.Move(unit.Id, stop, best);
+            return true;
+        }
+    }
+}

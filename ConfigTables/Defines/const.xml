@@ -30,6 +30,9 @@
         <var name="fixedGrowthDefault" type="bool" comment="是否默认固定成长"/>
         <var name="enableTraumaWeakness" type="bool" comment="是否启用创伤弱点"/>
         <var name="enemyStatBonus" type="int" comment="敌方全局属性补正"/>
+        <var name="aiDynamicActionOrder" type="bool" comment="敌方动态出手顺序"/>
+        <var name="aiCoordinatedLethal" type="bool" comment="敌方合击集火"/>
+        <var name="aiIgnoreZeroDamageTargets" type="bool" comment="敌方跳过零伤害或零命中目标"/>
     </bean>
 
     <table name="TbDifficulty" value="DifficultyConfig" input="Difficulty@Const.xlsx" output="tbdifficulty" comment="难度配置表"/>

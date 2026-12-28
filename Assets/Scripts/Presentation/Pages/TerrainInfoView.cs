@@ -84,7 +84,7 @@ namespace FE.Presentation
             SetVisible(false);
         }
 
-        private void UpdatePosition(bool hasUnitAbove, RectTransform unitInfoPanelRect)
+        internal void UpdatePosition(bool hasUnitAbove, RectTransform unitInfoPanelRect)
         {
             if (rootRect == null)
             {

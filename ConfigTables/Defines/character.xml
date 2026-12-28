@@ -49,6 +49,8 @@
         <var name="signatureCardIds" type="(list#sep=|),int#ref=TbCard" comment="角色专属卡"/>
         <var name="spriteKey" type="string" comment="像素小人资源键"/>
         <var name="portraitKey" type="string" comment="立绘头像资源键"/>
+        <var name="healAllyRange" type="int" comment="治疗友军射程（0禁用）"/>
+        <var name="healAllyPower" type="int" comment="治疗基础威力（另加一半魔攻）"/>
     </bean>
 
     <table name="TbCharacter" value="CharacterConfig" input="Character@Character.xlsx" output="tbcharacter" comment="角色表"/>

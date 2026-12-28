@@ -11,19 +11,22 @@ namespace FE.Core
         public GridCoord? Destination { get; }
         public CombatAttackResult? AttackResult { get; }
         public UseConsumableResult? ItemUseResult { get; }
+        public HealAllyResult? HealAllyResult { get; }
 
         public BattleHistoryStep(
             BattleHistoryActionType actionType,
             UnitId? targetUnitId,
             GridCoord? destination,
             CombatAttackResult? attackResult,
-            UseConsumableResult? itemUseResult = null)
+            UseConsumableResult? itemUseResult = null,
+            HealAllyResult? healAllyResult = null)
         {
             ActionType = actionType;
             TargetUnitId = targetUnitId;
             Destination = destination;
             AttackResult = attackResult;
             ItemUseResult = itemUseResult;
+            HealAllyResult = healAllyResult;
         }
     }
 
@@ -67,6 +70,8 @@ namespace FE.Core
             steps.Length > 0
                 ? steps[steps.Length - 1].ItemUseResult
                 : null;
+        public HealAllyResult? HealAllyResult =>
+            steps.Length > 0 ? steps[steps.Length - 1].HealAllyResult : null;
 
         internal BattleHistoryEntry(
             BattleHistoryKind kind,

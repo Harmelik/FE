@@ -27,7 +27,9 @@ namespace FE.Presentation
         private Action onCloseRequested;
 
         private FullScreenHeaderRefs headerRefs;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private DebugDrawerRefs debugRefs;
+#endif
         private RosterSidebarRefs rosterRefs;
         private readonly List<GameObject> spawnedCharRows = new List<GameObject>();
 
@@ -88,7 +90,9 @@ namespace FE.Presentation
                 "▌ 转职 & 资质",
                 () => CycleCharacter(-1),
                 () => CycleCharacter(1),
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 ToggleDebugDrawer,
+#endif
                 () => onCloseRequested?.Invoke());
 
             rosterRefs = PrepUnitPanelCommon.BuildRosterSidebar(root, width: 234f);
@@ -321,7 +325,9 @@ namespace FE.Presentation
             cbRect.sizeDelta = new Vector2(290f, 52f);
             confirmButton.onClick.AddListener(() => TryConfirmReclass());
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             debugRefs = PrepUnitPanelCommon.BuildCollapsibleDebugDrawer(root, ClickDebugLevelUp, ClickDebugMastery, ClickDebugToggleTrauma);
+#endif
         }
 
         public void Open(
@@ -342,7 +348,9 @@ namespace FE.Presentation
             PickDefaultTargetClass(CurrentState());
             PrepUnitPanelCommon.ShowToast(headerRefs.ToastText, string.Empty);
             if (manualsPopoverRoot != null) manualsPopoverRoot.SetActive(false);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (debugRefs.Root != null) debugRefs.Root.SetActive(false);
+#endif
 
             gameObject.SetActive(true);
             RefreshAll();
@@ -351,7 +359,9 @@ namespace FE.Presentation
         public void Close()
         {
             if (manualsPopoverRoot != null) manualsPopoverRoot.SetActive(false);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (debugRefs.Root != null) debugRefs.Root.SetActive(false);
+#endif
             gameObject.SetActive(false);
         }
 
@@ -402,6 +412,7 @@ namespace FE.Presentation
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void ToggleDebugDrawer()
         {
             if (debugRefs.Root != null)
@@ -409,6 +420,7 @@ namespace FE.Presentation
                 debugRefs.Root.SetActive(!debugRefs.Root.activeSelf);
             }
         }
+#endif
 
         public bool TryClickQuickManual()
         {
@@ -446,6 +458,7 @@ namespace FE.Presentation
             return ok;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         public void ClickDebugLevelUp()
         {
             CharacterProgressionState st = CurrentState();
@@ -470,6 +483,7 @@ namespace FE.Presentation
             PrepUnitPanelCommon.ShowToast(headerRefs.ToastText, msg, isErr);
             NotifyChanged();
         }
+#endif
 
         private void Update()
         {

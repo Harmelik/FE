@@ -585,7 +585,8 @@ namespace FE.Core
                 BattleUnit unit = LubanBattleFactory.CreateBattleUnit(
                     new UnitId(nextUnitId++),
                     Faction.Enemy,
-                    enemyDep);
+                    enemyDep,
+                    spawn);
                 controller.AddUnit(unit, map);
             }
 
@@ -610,7 +611,8 @@ namespace FE.Core
                 LubanBattleFactory.CreateObjective(Stage),
                 energy,
                 cards,
-                rules);
+                rules,
+                enemyAiRules: LubanBattleFactory.CreateEnemyAiRules(Stage.DifficultyId));
         }
 
         public BattleContext BuildFinalBattleContext(BattleMap map, int randomSeed, bool enableOpeningMulligan = false)

@@ -27,7 +27,7 @@ namespace FE.Core
         /// 12x10 border village layout with north/south ambush lanes, central village walls,
         /// forest flanks, and two empowerment arrays. All Stage 2 spawn coordinates are guaranteed walkable.
         /// Player spawns: (1,1), (1,3), (1,5), (2,2), (2,4)
-        /// Enemy spawns:  (7,2), (7,6), (8,4), (9,1), (9,7), (10,4)
+        /// Enemy spawns:  (7,2), (7,6), (8,4), (9,1), (9,7), (9,5), (10,4)
         /// </summary>
         public static BattleMap CreateChapter02VillageMap()
         {

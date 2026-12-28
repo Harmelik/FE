@@ -141,6 +141,12 @@ namespace FE.Core
             return _overlays.TryGetValue(grid, out overlay);
         }
 
+        public bool IsBurning(GridCoord grid)
+        {
+            return _overlays.TryGetValue(grid, out TileOverlayInstance overlay) &&
+                   overlay.Type == TileOverlayType.Burning;
+        }
+
         public void SetOverlay(
             GridCoord grid,
             TileOverlayType overlayType,

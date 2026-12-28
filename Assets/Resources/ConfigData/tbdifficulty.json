@@ -5,7 +5,10 @@
     "rewindLimit": 8,
     "fixedGrowthDefault": true,
     "enableTraumaWeakness": false,
-    "enemyStatBonus": 0
+    "enemyStatBonus": 0,
+    "aiDynamicActionOrder": true,
+    "aiCoordinatedLethal": false,
+    "aiIgnoreZeroDamageTargets": false
   },
   {
     "id": 2,
@@ -13,7 +16,10 @@
     "rewindLimit": 5,
     "fixedGrowthDefault": true,
     "enableTraumaWeakness": true,
-    "enemyStatBonus": 1
+    "enemyStatBonus": 1,
+    "aiDynamicActionOrder": true,
+    "aiCoordinatedLethal": true,
+    "aiIgnoreZeroDamageTargets": false
   },
   {
     "id": 3,
@@ -21,6 +27,9 @@
     "rewindLimit": 3,
     "fixedGrowthDefault": true,
     "enableTraumaWeakness": true,
-    "enemyStatBonus": 2
+    "enemyStatBonus": 2,
+    "aiDynamicActionOrder": true,
+    "aiCoordinatedLethal": true,
+    "aiIgnoreZeroDamageTargets": true
   }
 ]

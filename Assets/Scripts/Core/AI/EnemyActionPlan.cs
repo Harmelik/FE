@@ -6,7 +6,9 @@ namespace FE.Core
     {
         Attack,
         Move,
-        Wait
+        Wait,
+        UseItem,
+        HealAlly
     }
 
     public readonly struct EnemyActionPlan
@@ -20,6 +22,7 @@ namespace FE.Core
         public bool CanKill { get; }
         public int ExpectedCounterDamage { get; }
         public int? EquipWeaponSlotIndex { get; }
+        public int ItemSlotIndex { get; }
 
         private EnemyActionPlan(
             EnemyActionType actionType,
@@ -30,7 +33,8 @@ namespace FE.Core
             int expectedDamage,
             bool canKill,
             int expectedCounterDamage,
-            int? equipWeaponSlotIndex = null)
+            int? equipWeaponSlotIndex = null,
+            int itemSlotIndex = -1)
         {
             ActionType = actionType;
             UnitId = unitId;
@@ -41,6 +45,7 @@ namespace FE.Core
             CanKill = canKill;
             ExpectedCounterDamage = expectedCounterDamage;
             EquipWeaponSlotIndex = equipWeaponSlotIndex;
+            ItemSlotIndex = itemSlotIndex;
         }
 
         public static EnemyActionPlan Attack(
@@ -60,6 +65,18 @@ namespace FE.Core
                     nameof(targetUnitId));
             }
             return new EnemyActionPlan(EnemyActionType.Attack, unitId, destination, targetUnitId, score, expectedDamage, canKill, expectedCounterDamage, equipWeaponSlotIndex);
+        }
+
+        public static EnemyActionPlan UseItem(UnitId unitId, GridCoord destination, int itemSlotIndex, int score = 0)
+        {
+            if (itemSlotIndex < 0) throw new ArgumentOutOfRangeException(nameof(itemSlotIndex));
+            return new EnemyActionPlan(EnemyActionType.UseItem, unitId, destination, null, score,
+                0, false, 0, itemSlotIndex: itemSlotIndex);
+        }
+
+        public static EnemyActionPlan HealAlly(UnitId unitId, GridCoord destination, UnitId targetUnitId, int score = 0)
+        {
+            return new EnemyActionPlan(EnemyActionType.HealAlly, unitId, destination, targetUnitId, score, 0, false, 0);
         }
 
         public static EnemyActionPlan Move(

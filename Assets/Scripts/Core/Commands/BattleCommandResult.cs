@@ -8,6 +8,7 @@ namespace FE.Core
         public BattlePhaseTransitionResult? PhaseTransition { get; }
         public CardPlayResult? CardPlayResult { get; }
         public UseConsumableResult? ItemUseResult { get; }
+        public HealAllyResult? HealAllyResult { get; }
         public MovementTrapTriggerResult? TrapTrigger { get; }
         public BattleOutcomeResult? BattleOutcome { get; }
 
@@ -19,7 +20,8 @@ namespace FE.Core
             CardPlayResult? cardPlayResult,
             BattleOutcomeResult? battleOutcome,
             UseConsumableResult? itemUseResult = null,
-            MovementTrapTriggerResult? trapTrigger = null)
+            MovementTrapTriggerResult? trapTrigger = null,
+            HealAllyResult? healAllyResult = null)
         {
             IsSuccess = isSuccess;
             ErrorMessage = errorMessage;
@@ -29,6 +31,7 @@ namespace FE.Core
             BattleOutcome = battleOutcome;
             ItemUseResult = itemUseResult;
             TrapTrigger = trapTrigger;
+            HealAllyResult = healAllyResult;
         }
 
         public static BattleCommandResult Success()
@@ -105,6 +108,12 @@ namespace FE.Core
                 trapTrigger);
         }
 
+        public static BattleCommandResult Success(HealAllyResult healAllyResult)
+        {
+            return new BattleCommandResult(true, string.Empty, null, null, null, null,
+                healAllyResult: healAllyResult);
+        }
+
         public static BattleCommandResult Failure(string errorMessage)
         {
             return new BattleCommandResult(
@@ -127,7 +136,8 @@ namespace FE.Core
                 CardPlayResult,
                 battleOutcome,
                 ItemUseResult,
-                TrapTrigger);
+                TrapTrigger,
+                HealAllyResult);
         }
     }
 }

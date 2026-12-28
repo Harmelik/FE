@@ -200,6 +200,10 @@ namespace FE.Core
         public bool HasActed { get; private set; }
         public bool IsBoss { get; }
         public bool IsCommander { get; }
+        public EnemyAiProfile AiProfile { get; private set; }
+        public bool IsAiAggroActivated { get; internal set; }
+        public bool IsInRecoveryMode { get; private set; }
+        public int HealAllyAmount => AiProfile.HealAllyPower + BaseStats.MAtk / 2;
         public bool CanAct => !HasActed && CurHP > 0;
         public bool IsDead => CurHP <= 0;
 
@@ -216,7 +220,8 @@ namespace FE.Core
             IReadOnlyList<InventoryItemEntry> initialInventory = null,
             bool isCommander = false,
             IReadOnlyList<int> personalPassiveIds = null,
-            IReadOnlyList<int> equippedPassiveIds = null)
+            IReadOnlyList<int> equippedPassiveIds = null,
+            EnemyAiProfile aiProfile = null)
         {
             if (string.IsNullOrWhiteSpace(displayName))
             {
@@ -262,6 +267,8 @@ namespace FE.Core
             HasActed = false;
             IsBoss = isBoss;
             IsCommander = isCommander && fac == Faction.Player;
+            AiProfile = aiProfile ?? EnemyAiProfile.Default;
+            IsAiAggroActivated = fac == Faction.Enemy && AiProfile.MovePolicy == EnemyAiMovePolicy.Aggressive;
             PersonalPassiveIds = SanitizePassiveIds(personalPassiveIds);
             EquippedPassiveIds = SanitizePassiveIds(equippedPassiveIds);
             AllPassiveIds = BuildAllPassiveIds(PersonalPassiveIds, ClassPassiveIds, EquippedPassiveIds);
@@ -282,7 +289,8 @@ namespace FE.Core
             UnitStats stats,
             GridCoord curGrid,
             bool isBoss = false,
-            bool isCommander = false)
+            bool isCommander = false,
+            EnemyAiProfile aiProfile = null)
             : this(
                 id,
                 fac,
@@ -305,7 +313,8 @@ namespace FE.Core
                 curGrid,
                 isBoss,
                 null,
-                isCommander)
+                isCommander,
+                aiProfile: aiProfile)
         {
         }
 
@@ -324,7 +333,21 @@ namespace FE.Core
 
             int oldHp = CurHP;
             CurHP = Math.Min(BaseStats.MaxHP, CurHP + amount);
+            UpdateRecoveryMode();
             return CurHP - oldHp;
+        }
+
+        private void UpdateRecoveryMode()
+        {
+            int threshold = AiProfile.RecoveryThresholdPercent;
+            if (Fac != Faction.Enemy || threshold == 0 || IsDead || CurHP * 100L >= BaseStats.MaxHP * 80L)
+            {
+                IsInRecoveryMode = false;
+            }
+            else if (CurHP * 100L <= BaseStats.MaxHP * (long)threshold)
+            {
+                IsInRecoveryMode = true;
+            }
         }
 
         public bool CanEquipWeapon(WeaponProfile weapon)
@@ -641,6 +664,7 @@ namespace FE.Core
             if (remaining > 0)
             {
                 CurHP = Math.Max(0, CurHP - remaining);
+                UpdateRecoveryMode();
                 hpDamage = remaining;
             }
         }
@@ -1251,7 +1275,10 @@ namespace FE.Core
             InventoryItemEntry[] restoredInventory = null,
             int restoredEquippedWeaponIndex = -1,
             UnitStatusInstance[] restoredStatuses = null,
-            BattleUnitProgressionSnapshot? restoredProgression = null)
+            BattleUnitProgressionSnapshot? restoredProgression = null,
+            EnemyAiProfile aiProfile = null,
+            bool isAiAggroActivated = false,
+            bool isInRecoveryMode = false)
         {
             if (restoredProgression.HasValue)
             {
@@ -1304,6 +1331,16 @@ namespace FE.Core
             }
 
             CurHP = curHP;
+            if (aiProfile != null)
+            {
+                AiProfile = aiProfile;
+                IsAiAggroActivated = isAiAggroActivated;
+                IsInRecoveryMode = isInRecoveryMode;
+            }
+            else
+            {
+                UpdateRecoveryMode();
+            }
             CurGrid = curGrid;
             HasActed = hasActed;
             EquippedWeapon = equippedWeapon;

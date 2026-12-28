@@ -26,6 +26,9 @@ public sealed partial class DifficultyConfig : Luban.BeanBase
         { if(!_buf["fixedGrowthDefault"].IsBoolean) { throw new SerializationException(); }  FixedGrowthDefault = _buf["fixedGrowthDefault"]; }
         { if(!_buf["enableTraumaWeakness"].IsBoolean) { throw new SerializationException(); }  EnableTraumaWeakness = _buf["enableTraumaWeakness"]; }
         { if(!_buf["enemyStatBonus"].IsNumber) { throw new SerializationException(); }  EnemyStatBonus = _buf["enemyStatBonus"]; }
+        { if(!_buf["aiDynamicActionOrder"].IsBoolean) { throw new SerializationException(); }  AiDynamicActionOrder = _buf["aiDynamicActionOrder"]; }
+        { if(!_buf["aiCoordinatedLethal"].IsBoolean) { throw new SerializationException(); }  AiCoordinatedLethal = _buf["aiCoordinatedLethal"]; }
+        { if(!_buf["aiIgnoreZeroDamageTargets"].IsBoolean) { throw new SerializationException(); }  AiIgnoreZeroDamageTargets = _buf["aiIgnoreZeroDamageTargets"]; }
     }
 
     public static DifficultyConfig DeserializeDifficultyConfig(JSONNode _buf)
@@ -57,6 +60,18 @@ public sealed partial class DifficultyConfig : Luban.BeanBase
     /// 敌方全局属性补正
     /// </summary>
     public readonly int EnemyStatBonus;
+    /// <summary>
+    /// 敌方动态出手顺序
+    /// </summary>
+    public readonly bool AiDynamicActionOrder;
+    /// <summary>
+    /// 敌方合击集火
+    /// </summary>
+    public readonly bool AiCoordinatedLethal;
+    /// <summary>
+    /// 敌方跳过零伤害或零命中目标
+    /// </summary>
+    public readonly bool AiIgnoreZeroDamageTargets;
    
     public const int __ID__ = 1183625981;
     public override int GetTypeId() => __ID__;
@@ -74,6 +89,9 @@ public sealed partial class DifficultyConfig : Luban.BeanBase
         + "fixedGrowthDefault:" + FixedGrowthDefault + ","
         + "enableTraumaWeakness:" + EnableTraumaWeakness + ","
         + "enemyStatBonus:" + EnemyStatBonus + ","
+        + "aiDynamicActionOrder:" + AiDynamicActionOrder + ","
+        + "aiCoordinatedLethal:" + AiCoordinatedLethal + ","
+        + "aiIgnoreZeroDamageTargets:" + AiIgnoreZeroDamageTargets + ","
         + "}";
     }
 }

@@ -119,6 +119,13 @@ namespace FE.Battle
                 rules);
         }
 
+        public static BattleMap CreateMapForStage(FE.Core.Config.StageConfig stage, BattleMapConfig fallback)
+        {
+            if (stage != null && ChapterMapCatalog.TryCreateBuiltInMap(stage.MapAssetKey, out BattleMap builtIn))
+                return builtIn;
+            return fallback != null ? fallback.CreateMap() : new BattleMap(12, 10);
+        }
+
         public BattleContext CreateContextFromLubanStage(
             int stageId,
             BattleMapConfig mapConfig,
@@ -128,11 +135,6 @@ namespace FE.Battle
             IReadOnlyList<int> customCardIdsOverride = null,
             int? campaignXpCapOverride = null)
         {
-            if (mapConfig == null)
-            {
-                throw new ArgumentNullException(nameof(mapConfig));
-            }
-
             BattleConfigLoader.EnsureLoaded();
 
             FE.Core.Config.StageConfig stage = FE.Core.Config.Config.Stage.Get(stageId);
@@ -161,7 +163,7 @@ namespace FE.Battle
                 ? customCardIdsOverride
                 : LubanDeckbuilderService.BuildDefaultCustomDeck(commanderId, deployedIds, xpCap);
 
-            BattleMap map = mapConfig.CreateMap();
+            BattleMap map = CreateMapForStage(stage, mapConfig);
             return LubanBattleFactory.CreateBattleContextFromStage(
                 stage,
                 map,

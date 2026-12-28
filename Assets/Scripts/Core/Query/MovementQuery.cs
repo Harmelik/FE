@@ -105,6 +105,17 @@ namespace FE.Core
             BattleUnitController units,
             out MovementRange result)
         {
+            return TryCalculate(unit, map, units, out result, null);
+        }
+
+        // A retreat opens the mover's original square to the opposing side.
+        internal static bool TryCalculate(
+            BattleUnit unit,
+            BattleMap map,
+            BattleUnitController units,
+            out MovementRange result,
+            BattleUnit vacatingUnit)
+        {
             result = null;
 
             if (unit == null || map == null || units == null || unit.IsDead)
@@ -162,19 +173,10 @@ namespace FE.Core
                 foreach (var direction in Directions)
                 {
                     var destGrid = new GridCoord(curGrid.x + direction.x, curGrid.y + direction.y);
-                    if (!map.IsInside(destGrid) ||
-                        !map.CanEnter(destGrid, unit.MovementType))
+                    if (!TryGetStep(unit, map, units, destGrid, vacatingUnit, out int stepCost, out bool canStop))
                     {
                         continue;
                     }
-
-                    BattleUnit battleUnit = units.GetUnitByGrid(destGrid);
-                    if(battleUnit != null && battleUnit.Fac != unit.Fac) continue;
-
-                    int stepCost = PassiveRuleEvaluator.ModifyTerrainMoveCost(
-                        unit,
-                        map.GetTerrain(destGrid),
-                        map.GetMovementCost(destGrid));
                     int nextCost =
                         curCost + stepCost;
                     if (nextCost > movementLimit)
@@ -189,7 +191,6 @@ namespace FE.Core
                     parents[destGrid] = curGrid;
                     AddToFrontier(frontier, nextCost, destGrid);
 
-                    bool canStop = battleUnit == null || battleUnit == unit;
                     //Hash里没有的才往数组里加
                     if (canStop && destinationLookup.Add(destGrid))
                     {
@@ -207,6 +208,69 @@ namespace FE.Core
                 destinationLookup,
                 destinations);
             return true;
+        }
+
+        internal static bool TryGetStep(BattleUnit unit, BattleMap map, BattleUnitController units,
+            GridCoord grid, BattleUnit vacatingUnit, out int cost, out bool canStop)
+        {
+            cost = 0;
+            canStop = false;
+            if (!map.IsInside(grid)) return false;
+            TerrainProfile terrain = map.GetTerrain(grid);
+            if (!terrain.CanEnter(unit.MovementType)) return false;
+
+            BattleUnit occupant = units.GetUnitByGrid(grid);
+            if (occupant == vacatingUnit) occupant = null;
+            if (occupant != null && occupant.Fac != unit.Fac) return false;
+
+            canStop = occupant == null || occupant == unit;
+            cost = PassiveRuleEvaluator.ModifyTerrainMoveCost(unit, terrain, terrain.MovementCost);
+            return true;
+        }
+
+        // Reverse edges pay for entering the current cell, not its predecessor.
+        // All legal goals start at zero, so the result is the cost to the closest goal.
+        internal static Dictionary<GridCoord, int> ReverseCosts(
+            BattleUnit unit, BattleMap map, BattleUnitController units,
+            IEnumerable<GridCoord> goals, int limit = int.MaxValue, ISet<GridCoord> blockers = null)
+        {
+            bool Step(GridCoord grid, out int cost, out bool stop)
+            {
+                BattleUnit ignored = blockers != null && blockers.Contains(grid) ? units.GetUnitByGrid(grid) : null;
+                return TryGetStep(unit, map, units, grid, ignored, out cost, out stop);
+            }
+
+            var costs = new Dictionary<GridCoord, int>();
+            var frontier = new SortedDictionary<int, Queue<GridCoord>>();
+            foreach (GridCoord goal in goals)
+            {
+                if (costs.ContainsKey(goal) ||
+                    !Step(goal, out _, out bool canStop) || !canStop)
+                    continue;
+                costs.Add(goal, 0);
+                AddToFrontier(frontier, 0, goal);
+            }
+
+            while (frontier.Count > 0)
+            {
+                var first = frontier.First();
+                GridCoord cell = first.Value.Dequeue();
+                if (first.Value.Count == 0) frontier.Remove(first.Key);
+                if (costs[cell] != first.Key) continue;
+                Step(cell, out int stepCost, out _);
+                if (stepCost > unit.Movement || stepCost > limit - first.Key) continue;
+                int cost = first.Key + stepCost;
+
+                foreach (GridCoord direction in Directions)
+                {
+                    var previous = new GridCoord(cell.x + direction.x, cell.y + direction.y);
+                    if (costs.TryGetValue(previous, out int known) && known <= cost) continue;
+                    if (!Step(previous, out _, out _)) continue;
+                    costs[previous] = cost;
+                    AddToFrontier(frontier, cost, previous);
+                }
+            }
+            return costs;
         }
 
         private static void AddToFrontier(

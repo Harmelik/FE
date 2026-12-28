@@ -20,6 +20,9 @@ namespace FE.Core
         public int EquippedWeaponIndex { get; }
         public UnitStatusInstance[] Statuses { get; }
         public BattleUnitProgressionSnapshot? Progression { get; }
+        public EnemyAiProfile AiProfile { get; }
+        public bool IsAiAggroActivated { get; }
+        public bool IsInRecoveryMode { get; }
 
         public BattleUnitState(
             UnitId unitId,
@@ -36,7 +39,10 @@ namespace FE.Core
             InventoryItemEntry[] inventoryItems = null,
             int equippedWeaponIndex = -1,
             UnitStatusInstance[] statuses = null,
-            BattleUnitProgressionSnapshot? progression = null)
+            BattleUnitProgressionSnapshot? progression = null,
+            EnemyAiProfile aiProfile = null,
+            bool isAiAggroActivated = false,
+            bool isInRecoveryMode = false)
         {
             if (currentHP < 0)
             {
@@ -80,6 +86,9 @@ namespace FE.Core
                 ? (UnitStatusInstance[])statuses.Clone()
                 : Array.Empty<UnitStatusInstance>();
             Progression = progression;
+            AiProfile = aiProfile ?? EnemyAiProfile.Default;
+            IsAiAggroActivated = isAiAggroActivated;
+            IsInRecoveryMode = isInRecoveryMode;
         }
     }
 
@@ -99,6 +108,7 @@ namespace FE.Core
         public BattleEnergySnapshot EnergyState { get; }
         public BattleCardSnapshot CardState { get; }
         public BattleCounterSnapshot CounterState { get; }
+        public EnemyAiDifficultyRules EnemyAiRules { get; }
         public ReadOnlyCollection<BattleUnitState> UnitStates { get; }
 
         internal BattleSnapshot(
@@ -114,7 +124,8 @@ namespace FE.Core
             BattleCardSnapshot cardState,
             TemporaryTerrainOverride[] temporaryTerrains = null,
             TileOverlayInstance[] tileOverlays = null,
-            BattleCounterSnapshot counterState = null)
+            BattleCounterSnapshot counterState = null,
+            EnemyAiDifficultyRules enemyAiRules = null)
         {
             MapWidth = mapWidth;
             MapHeight = mapHeight;
@@ -126,6 +137,7 @@ namespace FE.Core
             CardState = cardState ??
                 throw new ArgumentNullException(nameof(cardState));
             CounterState = counterState ?? BattleCounterSnapshot.Empty;
+            EnemyAiRules = enemyAiRules ?? EnemyAiDifficultyRules.Hard;
             this.unitStates = unitStates ??
                 throw new ArgumentNullException(nameof(unitStates));
             this.terrainTypes = terrainTypes ??

@@ -32,7 +32,9 @@ namespace FE.Presentation
         private Action onCloseRequested;
 
         private FullScreenHeaderRefs headerRefs;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private DebugDrawerRefs debugRefs;
+#endif
         private RosterSidebarRefs rosterRefs;
         private readonly List<GameObject> spawnedCharRows = new List<GameObject>();
 
@@ -82,7 +84,9 @@ namespace FE.Presentation
                 "▌ 装备 & 运输队",
                 () => CycleCharacter(-1),
                 () => CycleCharacter(1),
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 ToggleDebugDrawer,
+#endif
                 () => onCloseRequested?.Invoke());
 
             rosterRefs = PrepUnitPanelCommon.BuildRosterSidebar(root, width: 250f);
@@ -231,8 +235,10 @@ namespace FE.Presentation
 
             convoyContent = PrepUnitPanelCommon.CreateScrollContent(convoyPanel.transform, "ConvoyScroll", 16f, 16f, 14f, 108f, 8f);
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             // Build collapsible debug drawer last so it renders on top
             debugRefs = PrepUnitPanelCommon.BuildCollapsibleDebugDrawer(root, ClickDebugLevelUp, ClickDebugMastery, ClickDebugToggleTrauma);
+#endif
         }
 
         public void Open(
@@ -251,10 +257,12 @@ namespace FE.Presentation
 
             PrepUnitPanelCommon.EnsureValidSelectedChar(session, ref selectedCharacterId);
             PrepUnitPanelCommon.ShowToast(headerRefs.ToastText, string.Empty);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (debugRefs.Root != null)
             {
                 debugRefs.Root.SetActive(false);
             }
+#endif
 
             gameObject.SetActive(true);
             RefreshAll();
@@ -262,10 +270,12 @@ namespace FE.Presentation
 
         public void Close()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (debugRefs.Root != null)
             {
                 debugRefs.Root.SetActive(false);
             }
+#endif
 
             gameObject.SetActive(false);
         }
@@ -293,6 +303,7 @@ namespace FE.Presentation
             RefreshAll();
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void ToggleDebugDrawer()
         {
             if (debugRefs.Root != null)
@@ -325,6 +336,7 @@ namespace FE.Presentation
             PrepUnitPanelCommon.ShowToast(headerRefs.ToastText, msg, isErr);
             NotifyChanged();
         }
+#endif
 
         private void Update()
         {

@@ -24,7 +24,9 @@ namespace FE.Presentation
         private Action onCloseRequested;
 
         private FullScreenHeaderRefs headerRefs;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private DebugDrawerRefs debugRefs;
+#endif
         private RosterSidebarRefs rosterRefs;
         private readonly List<GameObject> spawnedCharRows = new List<GameObject>();
 
@@ -67,7 +69,9 @@ namespace FE.Presentation
                 "▌ 特技配置",
                 () => CycleCharacter(-1),
                 () => CycleCharacter(1),
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 ToggleDebugDrawer,
+#endif
                 () => onCloseRequested?.Invoke());
 
             rosterRefs = PrepUnitPanelCommon.BuildRosterSidebar(root, width: 250f);
@@ -150,7 +154,9 @@ namespace FE.Presentation
 
             poolContent = PrepUnitPanelCommon.CreateScrollContent(poolPanel.transform, "PoolScroll", 16f, 16f, 14f, 142f, 10f);
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             debugRefs = PrepUnitPanelCommon.BuildCollapsibleDebugDrawer(root, ClickDebugLevelUp, ClickDebugMastery, ClickDebugToggleTrauma);
+#endif
         }
 
         public void Open(
@@ -169,10 +175,12 @@ namespace FE.Presentation
 
             PrepUnitPanelCommon.EnsureValidSelectedChar(session, ref selectedCharacterId);
             PrepUnitPanelCommon.ShowToast(headerRefs.ToastText, string.Empty);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (debugRefs.Root != null)
             {
                 debugRefs.Root.SetActive(false);
             }
+#endif
 
             gameObject.SetActive(true);
             RefreshAll();
@@ -180,10 +188,12 @@ namespace FE.Presentation
 
         public void Close()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (debugRefs.Root != null)
             {
                 debugRefs.Root.SetActive(false);
             }
+#endif
 
             gameObject.SetActive(false);
         }
@@ -205,6 +215,7 @@ namespace FE.Presentation
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void ToggleDebugDrawer()
         {
             if (debugRefs.Root != null)
@@ -237,6 +248,7 @@ namespace FE.Presentation
             PrepUnitPanelCommon.ShowToast(headerRefs.ToastText, msg, isErr);
             NotifyChanged();
         }
+#endif
 
         private void Update()
         {
@@ -388,7 +400,12 @@ namespace FE.Presentation
 
             if (st.UnlockedMasteryPassiveIds.Count == 0)
             {
-                AddEmptyNote(poolContent, spawnedPoolRows, "尚未精通任何职业。\n可通过战后结算积累精通，或点击右上角「⚙ 调试」+50 职业精通体验。", 90f);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                const string hint = "尚未精通任何职业。\n可通过战后结算积累精通，或点击右上角「⚙ 调试」+50 职业精通体验。";
+#else
+                const string hint = "尚未精通任何职业。\n战后结算可积累职业精通，精通后即可解锁对应特技。";
+#endif
+                AddEmptyNote(poolContent, spawnedPoolRows, hint, 90f);
                 return;
             }
 

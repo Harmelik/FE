@@ -59,6 +59,18 @@ namespace FE.Presentation
         private TMP_Text detailHintText;
         private TMP_FontAsset safeFont;
         private bool isBuilt;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private TMP_Text aiDebugLine;
+        private BattleUnit displayedUnit;
+
+        internal bool RefreshAiDebug()
+        {
+            if (!IsVisible || displayedUnit == null || panelRect == null) return false;
+            float previousHeight = panelRect.sizeDelta.y;
+            ApplyBottomStrips(displayedUnit);
+            return !Mathf.Approximately(previousHeight, panelRect.sizeDelta.y);
+        }
+#endif
 
         public bool IsVisible { get; private set; }
         public RectTransform PanelRect => panelRect != null ? panelRect : (transform as RectTransform);
@@ -360,6 +372,9 @@ namespace FE.Presentation
 
         private void ApplyBottomStrips(BattleUnit unit)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            displayedUnit = unit;
+#endif
             string statusSummary = FormatStatusSummary(unit);
             bool hasStatus = !string.IsNullOrEmpty(statusSummary);
             if (m_StatusSummary != null)
@@ -392,6 +407,19 @@ namespace FE.Presentation
             float totalHeight = BasePanelHeight +
                 (hasStatus ? ExtraStripHeight : 0f) +
                 (hasPassives ? ExtraStripHeight : 0f);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (BattleAiDebugOptions.ShowEnemyAiDebugInfo && unit.Fac == Faction.Enemy)
+            {
+                if (aiDebugLine == null)
+                    aiDebugLine = CreateText("AiDebug", fwRoot, Vector2.zero, new Vector2(PanelWidth - 28f, 26f),
+                        string.Empty, 13f, TextAlignmentOptions.MidlineLeft, Color.yellow);
+                aiDebugLine.rectTransform.anchoredPosition = new Vector2(14f, nextY);
+                aiDebugLine.text = BattleAiDebugOptions.Describe(unit);
+                aiDebugLine.gameObject.SetActive(true);
+                totalHeight += ExtraStripHeight;
+            }
+            else if (aiDebugLine != null) aiDebugLine.gameObject.SetActive(false);
+#endif
             if (panelRect != null)
             {
                 panelRect.sizeDelta = new Vector2(PanelWidth, totalHeight);

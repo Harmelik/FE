@@ -127,6 +127,8 @@ namespace FE.Presentation
             BattleCommandResult result = commandProcessor.Execute(
                 new EndPhaseCommand());
 
+            if (TryEndBattleOnTransition(result)) return true;
+
             if (!result.IsSuccess ||
                 !result.PhaseTransition.HasValue)
             {
@@ -161,6 +163,8 @@ namespace FE.Presentation
             BattleCommandResult result = commandProcessor.Execute(
                 new EndPhaseCommand());
 
+            if (TryEndBattleOnTransition(result)) yield break;
+
             if (result.IsSuccess && result.PhaseTransition.HasValue)
             {
                 ApplyTransition(result.PhaseTransition.Value);
@@ -181,6 +185,16 @@ namespace FE.Presentation
             }
 
             UpdateView();
+        }
+
+        private bool TryEndBattleOnTransition(BattleCommandResult result)
+        {
+            if (!result.BattleOutcome.HasValue) return false;
+
+            // Turn-start damage can end the battle before the next faction gets to act.
+            unitsViewController?.RefreshAfterCommand(context);
+            selectionController.EnterBattleEnded(result.BattleOutcome.Value);
+            return true;
         }
 
         private void OnBattleEnded(BattleOutcomeResult outcome)

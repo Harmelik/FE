@@ -24,10 +24,11 @@ namespace FE.Presentation
         private BattleUnitsViewController unitsViewController;
         private BattleCombatPresentationController combatPresentation;
         private EnemyAiDebugView debugView;
-        private IEnemyActionProvider actionProvider;
+        private IEnemyPhaseCoordinator coordinator;
         private BattleCameraController cameraController;
 
-        public BattleOutcomeResult? BattleOutcome { get; private set; }
+        public BattleOutcomeResult? BattleOutcome =>
+            context != null && context.Turns.CurrentOutcome.IsBattleEnded ? context.Turns.CurrentOutcome : null;
 
         public void BindCameraController(BattleCameraController controller)
         {
@@ -42,10 +43,9 @@ namespace FE.Presentation
             BattleUnitsViewController unitsViewController,
             BattleCombatPresentationController combatPresentation,
             EnemyAiDebugView debugView,
-            IEnemyActionProvider actionProvider)
+            IEnemyPhaseCoordinator coordinator)
         {
             StopAllCoroutines();
-            BattleOutcome = null;
 
             this.context = context;
             this.commandProcessor = commandProcessor;
@@ -54,38 +54,30 @@ namespace FE.Presentation
             this.unitsViewController = unitsViewController;
             this.combatPresentation = combatPresentation;
             this.debugView = debugView;
-            this.actionProvider = actionProvider;
+            this.coordinator = coordinator;
         }
 
         public IEnumerator PlayEnemyPhaseRoutine()
         {
-            BattleOutcome = null;
-            var enemyIds = new List<UnitId>();
-
-            foreach (BattleUnit unit in context.Units.AllUnits)
+            if (BattleOutcome.HasValue) yield break;
+            while (context.Turns.CurrentPhase == BattlePhase.EnemyPhase)
             {
-                if (!unit.IsDead && unit.Fac == Faction.Enemy)
+                EnemyActionPlan plan;
+                using (PlanMarker.Auto())
                 {
-                    enemyIds.Add(unit.Id);
-                }
-            }
-
-            foreach (UnitId enemyId in enemyIds)
-            {
-                BattleUnit enemy =
-                    context.Units.GetUnitById(enemyId);
-
-                if (enemy == null ||
-                    enemy.IsDead ||
-                    !context.Turns.CanUnitAct(enemy))
-                {
-                    continue;
+                    if (!coordinator.TrySelectNextAction(context, out plan)) break;
                 }
 
-                yield return ExecuteEnemyAction(enemy);
+                BattleUnit enemy = context.Units.GetUnitById(plan.UnitId);
+                yield return ExecuteEnemyAction(enemy, plan);
 
-                if (BattleOutcome.HasValue)
+                if (BattleOutcome.HasValue || context.Turns.CurrentPhase != BattlePhase.EnemyPhase)
                 {
+                    break;
+                }
+                if (context.Turns.CanUnitAct(enemy))
+                {
+                    Debug.LogError($"Enemy {enemy.Id} could not complete its action or fallback.");
                     break;
                 }
 
@@ -99,25 +91,8 @@ namespace FE.Presentation
             cameraController?.ClearTrackedTarget();
         }
 
-        private IEnumerator ExecuteEnemyAction(BattleUnit enemy)
+        private IEnumerator ExecuteEnemyAction(BattleUnit enemy, EnemyActionPlan plan)
         {
-            EnemyActionPlan plan;
-            bool planned;
-
-            using (PlanMarker.Auto())
-            {
-                planned = actionProvider.TryPlan(
-                    context,
-                    enemy,
-                    out plan);
-            }
-
-            if (!planned)
-            {
-                yield return ExecuteWaitFallback(enemy);
-                yield break;
-            }
-
             if (!unitsViewController.TryGetUnitViewById(
                     enemy.Id,
                     out BattleUnitView enemyView))
@@ -155,29 +130,18 @@ namespace FE.Presentation
             Vector3 destinationPosition =
                 gridGeometry.GetCellCenter(visualDestination);
 
-            if (targetView != null)
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (BattleAiDebugOptions.ShowEnemyAiDebugInfo)
             {
-                debugView?.SetPlan(
-                    enemyView.transform.position,
-                    destinationPosition,
-                    targetView.transform.position);
+                if (targetView != null)
+                    debugView?.SetPlan(enemyView.transform.position, destinationPosition, targetView.transform.position);
+                else
+                    debugView?.SetPlan(enemyView.transform.position, destinationPosition);
+                Debug.Log($"[EnemyAI] {enemy.Id} {plan.ActionType} → {plan.Destination} " +
+                          $"Target={plan.TargetUnitId} Score={plan.Score} Damage={plan.ExpectedDamage}");
             }
-            else
-            {
-                debugView?.SetPlan(
-                    enemyView.transform.position,
-                    destinationPosition);
-            }
-
-            Debug.Log(
-                $"[EnemyAI] Unit={enemy.Id} " +
-                $"Action={plan.ActionType} " +
-                $"Destination={plan.Destination} " +
-                $"Target={plan.TargetUnitId} " +
-                $"Score={plan.Score} " +
-                $"ExpectedDamage={plan.ExpectedDamage} " +
-                $"CanKill={plan.CanKill} " +
-                $"CounterDamage={plan.ExpectedCounterDamage}");
+            else debugView?.ClearPlan();
+#endif
 
             gridMapView.SetSelected(visualDestination);
             if (cameraController != null)
@@ -235,11 +199,6 @@ namespace FE.Presentation
                         plan.Destination,
                         plan.EquipWeaponSlotIndex));
 
-                if (result.BattleOutcome.HasValue)
-                {
-                    BattleOutcome = result.BattleOutcome;
-                }
-
                 if (result.IsSuccess &&
                     result.AttackResult.HasValue &&
                     targetView != null)
@@ -273,14 +232,22 @@ namespace FE.Presentation
             }
             else
             {
-                result = commandProcessor.Execute(
-                    new MoveAndWaitCommand(
-                        enemy.Id,
-                        plan.Destination));
-
-                if (result.BattleOutcome.HasValue)
+                IBattleCommand command = plan.ActionType switch
                 {
-                    BattleOutcome = result.BattleOutcome;
+                    EnemyActionType.UseItem => new MoveAndUseItemCommand(
+                        enemy.Id, plan.Destination, plan.ItemSlotIndex),
+                    EnemyActionType.HealAlly when plan.TargetUnitId.HasValue => new MoveAndHealAllyCommand(
+                        enemy.Id, plan.TargetUnitId.Value, plan.Destination),
+                    _ => new MoveAndWaitCommand(enemy.Id, plan.Destination)
+                };
+                result = commandProcessor.Execute(command);
+
+                BattleUnitView healedView = result.HealAllyResult.HasValue ? targetView : enemyView;
+                int heal = result.HealAllyResult?.HealAmount ?? result.ItemUseResult?.HealAmount ?? 0;
+                if (heal > 0 && healedView != null)
+                {
+                    combatPresentation?.ShowCardFeedback(healedView.transform.position,
+                        $"+{heal} HP", new Color(0.42f, 0.96f, 0.56f, 1f));
                 }
             }
 
@@ -315,8 +282,13 @@ namespace FE.Presentation
             IReadOnlyList<GridCoord> path,
             out GridCoord stopGrid)
         {
+            if (path == null || path.Count == 0)
+            {
+                stopGrid = mover?.CurGrid ?? default;
+                return path;
+            }
             stopGrid = path[path.Count - 1];
-            if (context == null || mover == null || path == null || path.Count <= 1)
+            if (context == null || mover == null || path.Count == 1)
             {
                 return path;
             }
@@ -360,7 +332,6 @@ namespace FE.Presentation
             {
                 Debug.LogError(result.ErrorMessage);
             }
-
             cameraController?.ClearTrackedTarget();
             unitsViewController.RefreshAfterCommand(context);
         }

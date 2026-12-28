@@ -173,6 +173,11 @@ namespace FE.Core
                 return result;
             }
 
+            // Latch entry on a committed player move, even if another action later
+            // removes the intruder from the guard's reach. History owns the prior state.
+            if (context.Turns.CurrentPhase == BattlePhase.PlayerPhase || result.PhaseTransition.HasValue)
+                EnemyAiAggro.Refresh(context);
+
             if (BattleOutcomeQuery.TryEvaluate(
                     context,
                     out BattleOutcomeResult outcome))
@@ -303,7 +308,8 @@ namespace FE.Core
                 descriptor.TargetUnitId,
                 descriptor.Destination,
                 result.AttackResult,
-                result.ItemUseResult);
+                result.ItemUseResult,
+                result.HealAllyResult);
         }
 
         private sealed class UnitActionTransaction

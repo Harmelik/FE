@@ -871,6 +871,14 @@ namespace FE.Presentation
                     }
                     break;
                 }
+                case BattleHistoryActionType.HealAlly:
+                {
+                    title = $"{actorName} · 治疗";
+                    sub = GetUnitName(context, entry.TargetUnitId);
+                    pill = entry.HealAllyResult.HasValue ? $"+{entry.HealAllyResult.Value.HealAmount} HP" : "中断";
+                    pillColor = EmeraldAccent;
+                    break;
+                }
                 case BattleHistoryActionType.UseItem:
                 {
                     title = $"{actorName} · 道具";

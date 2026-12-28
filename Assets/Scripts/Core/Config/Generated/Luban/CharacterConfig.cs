@@ -39,6 +39,8 @@ public sealed partial class CharacterConfig : Luban.BeanBase
         { var __json0 = _buf["signatureCardIds"]; if(!__json0.IsArray) { throw new SerializationException(); } SignatureCardIds = new System.Collections.Generic.List<int>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { int __v0;  { if(!__e0.IsNumber) { throw new SerializationException(); }  __v0 = __e0; }  SignatureCardIds.Add(__v0); }   }
         { if(!_buf["spriteKey"].IsString) { throw new SerializationException(); }  SpriteKey = _buf["spriteKey"]; }
         { if(!_buf["portraitKey"].IsString) { throw new SerializationException(); }  PortraitKey = _buf["portraitKey"]; }
+        { if(!_buf["healAllyRange"].IsNumber) { throw new SerializationException(); }  HealAllyRange = _buf["healAllyRange"]; }
+        { if(!_buf["healAllyPower"].IsNumber) { throw new SerializationException(); }  HealAllyPower = _buf["healAllyPower"]; }
     }
 
     public static CharacterConfig DeserializeCharacterConfig(JSONNode _buf)
@@ -122,6 +124,14 @@ public sealed partial class CharacterConfig : Luban.BeanBase
     /// 立绘头像资源键
     /// </summary>
     public readonly string PortraitKey;
+    /// <summary>
+    /// 治疗友军射程（0禁用）
+    /// </summary>
+    public readonly int HealAllyRange;
+    /// <summary>
+    /// 治疗基础威力（另加一半魔攻）
+    /// </summary>
+    public readonly int HealAllyPower;
    
     public const int __ID__ = 676994987;
     public override int GetTypeId() => __ID__;
@@ -164,6 +174,8 @@ public sealed partial class CharacterConfig : Luban.BeanBase
         + "signatureCardIds:" + Luban.StringUtil.CollectionToString(SignatureCardIds) + ","
         + "spriteKey:" + SpriteKey + ","
         + "portraitKey:" + PortraitKey + ","
+        + "healAllyRange:" + HealAllyRange + ","
+        + "healAllyPower:" + HealAllyPower + ","
         + "}";
     }
 }

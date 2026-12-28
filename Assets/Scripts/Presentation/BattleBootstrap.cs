@@ -74,6 +74,48 @@ namespace FE.Presentation
         private BattleCommandProcessor activeCommandProcessor;
         public BattleRewindCoordinator RewindCoordinator { get; private set; }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private EnemyAiDifficultyRules stageAiRules;
+
+        private void OnEnable() => BattleAiDebugOptions.Changed += ApplyAiDebugOptions;
+        private void OnDisable() => BattleAiDebugOptions.Changed -= ApplyAiDebugOptions;
+
+        private void Update()
+        {
+            if (Input.GetKeyDown(KeyCode.F8)) BattleAiDebugOptions.ToggleInfo();
+            if (Input.GetKeyDown(KeyCode.F9)) BattleAiDebugOptions.CycleDifficulty();
+        }
+
+        private void ApplyAiDebugOptions()
+        {
+            if (activeBattleContext != null && stageAiRules != null)
+            {
+                int id = BattleAiDebugOptions.DifficultyOverrideId;
+                if (id == 0)
+                    activeBattleContext.SetEnemyAiRules(stageAiRules);
+                else if (activeBattleContext.EnemyAiRules.DifficultyId != id)
+                {
+                    BattleConfigLoader.EnsureLoaded();
+                    activeBattleContext.SetEnemyAiRules(LubanBattleFactory.CreateEnemyAiRules(id));
+                }
+            }
+            if (!BattleAiDebugOptions.ShowEnemyAiDebugInfo) enemyAiDebugView?.ClearPlan();
+            if (unitInfoView != null && unitInfoView.RefreshAiDebug() &&
+                terrainInfoView != null && terrainInfoView.IsVisible)
+            {
+                terrainInfoView.UpdatePosition(true, unitInfoView.PanelRect);
+            }
+        }
+
+        private void SyncAiDifficultyAfterRewind(BattleContext context)
+        {
+            int selected = BattleAiDebugOptions.DifficultyOverrideId;
+            int actual = context.EnemyAiRules.DifficultyId;
+            if (actual != (selected == 0 ? stageAiRules.DifficultyId : selected))
+                BattleAiDebugOptions.DifficultyOverrideId = actual == stageAiRules.DifficultyId ? 0 : actual;
+        }
+#endif
+
         public void Start()
         {
             BattleSetUpFactory factory = new BattleSetUpFactory();
@@ -120,23 +162,13 @@ namespace FE.Presentation
             StartLiveBattle(context, reuseExistingMapAndCamera: false);
         }
 
-        private BattleMap CreateMapForStage(FE.Core.Config.StageConfig stage, BattleMapConfig fallbackMapConfig)
-        {
-            if (stage != null && ChapterMapCatalog.TryCreateBuiltInMap(stage.MapAssetKey, out BattleMap builtIn))
-            {
-                return builtIn;
-            }
-
-            if (fallbackMapConfig != null)
-            {
-                return fallbackMapConfig.CreateMap();
-            }
-
-            return new BattleMap(12, 10);
-        }
-
         private void TeardownPreviousLiveBattle(bool enteringPrep)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (activeCommandProcessor != null)
+                activeCommandProcessor.StateChanged -= SyncAiDifficultyAfterRewind;
+            stageAiRules = null;
+#endif
             battleCardInteractionController?.Dispose();
             battleCardInteractionController = null;
             battleSelectionController?.Dispose();
@@ -178,7 +210,7 @@ namespace FE.Presentation
                 preferredCommanderId: activeCampaign.SelectedCommanderId,
                 savedDeployedPositions: activeCampaign.SavedDeploymentStageId == stage.Id ? activeCampaign.SavedDeployedPositions : null);
             BattleContext previewContext = prepSessionState.BuildPreviewBattleContext(
-                CreateMapForStage(stage, mapConfig),
+                BattleSetUpFactory.CreateMapForStage(stage, mapConfig),
                 battleRandomSeed);
 
             EnsureCoreSceneControllers(previewContext, out GridGeometry gg);
@@ -232,7 +264,7 @@ namespace FE.Presentation
                 () =>
                 {
                     BattleContext nextPreview = prepSessionState.BuildPreviewBattleContext(
-                        CreateMapForStage(stage, mapConfig),
+                        BattleSetUpFactory.CreateMapForStage(stage, mapConfig),
                         battleRandomSeed);
                     battleUnitsViewController.Init(nextPreview, gg, gridMap, unitHudOverlay);
                     return nextPreview;
@@ -272,7 +304,7 @@ namespace FE.Presentation
 
             activeCampaign?.CapturePrepState(prepSessionState);
             BattleContext finalContext = prepSessionState.BuildFinalBattleContext(
-                CreateMapForStage(prepSessionState.Stage, activeLubanMapConfig),
+                BattleSetUpFactory.CreateMapForStage(prepSessionState.Stage, activeLubanMapConfig),
                 battleRandomSeed,
                 enableOpeningMulligan: true);
             prepScreenController?.ExitPrep();
@@ -340,6 +372,11 @@ namespace FE.Presentation
             BattleCommandProcessor commandProcessor = new BattleCommandProcessor(context, maxRewinds);
             activeBattleContext = context;
             activeCommandProcessor = commandProcessor;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            stageAiRules = context.EnemyAiRules;
+            commandProcessor.StateChanged += SyncAiDifficultyAfterRewind;
+            ApplyAiDebugOptions();
+#endif
             BattleObjectiveHudView objectiveHudView = BindObjectiveHud(context, commandProcessor);
             if (objectiveHudView != null) objectiveHudView.gameObject.SetActive(true);
             if (battleCardHudView != null) battleCardHudView.gameObject.SetActive(true);
@@ -442,7 +479,7 @@ namespace FE.Presentation
                 battleUnitsViewController,
                 battleCombatPresentationController,
                 enemyAiDebugView,
-                new AggressiveEnemyActionProvider());
+                new EnemyPhaseCoordinator());
             battleEnemyPhaseController.BindCameraController(battleCameraController);
 
             battleTurnPresentationController =
@@ -1135,6 +1172,10 @@ namespace FE.Presentation
 
         private void OnDestroy()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (activeCommandProcessor != null)
+                activeCommandProcessor.StateChanged -= SyncAiDifficultyAfterRewind;
+#endif
             battleCardInteractionController?.Dispose();
             battleSelectionController?.Dispose();
             threatArrowPresenter?.Hide();

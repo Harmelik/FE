@@ -18,7 +18,8 @@ namespace FE.Core
         Trade,
         PhaseTransition,
         PlayCard,
-        Other
+        Other,
+        HealAlly
     }
 
     public readonly struct BattleCommandHistoryDescriptor

@@ -27,6 +27,12 @@ public sealed partial class StageEnemySpawn : Luban.BeanBase
         { if(!_buf["x"].IsNumber) { throw new SerializationException(); }  X = _buf["x"]; }
         { if(!_buf["y"].IsNumber) { throw new SerializationException(); }  Y = _buf["y"]; }
         { if(!_buf["isBoss"].IsBoolean) { throw new SerializationException(); }  IsBoss = _buf["isBoss"]; }
+        { if(!_buf["aiActionPolicy"].IsNumber) { throw new SerializationException(); }  AiActionPolicy = (EnemyAiActionPolicyCfg)_buf["aiActionPolicy"].AsInt; }
+        { if(!_buf["aiMovePolicy"].IsNumber) { throw new SerializationException(); }  AiMovePolicy = (EnemyAiMovePolicyCfg)_buf["aiMovePolicy"].AsInt; }
+        { if(!_buf["aiGroupId"].IsNumber) { throw new SerializationException(); }  AiGroupId = _buf["aiGroupId"]; }
+        { if(!_buf["aiActivateTurn"].IsNumber) { throw new SerializationException(); }  AiActivateTurn = _buf["aiActivateTurn"]; }
+        { if(!_buf["recoveryThresholdPercent"].IsNumber) { throw new SerializationException(); }  RecoveryThresholdPercent = _buf["recoveryThresholdPercent"]; }
+        { if(!_buf["allowRetreatToHeal"].IsBoolean) { throw new SerializationException(); }  AllowRetreatToHeal = _buf["allowRetreatToHeal"]; }
     }
 
     public static StageEnemySpawn DeserializeStageEnemySpawn(JSONNode _buf)
@@ -59,6 +65,30 @@ public sealed partial class StageEnemySpawn : Luban.BeanBase
     /// 是否Boss
     /// </summary>
     public readonly bool IsBoss;
+    /// <summary>
+    /// 行动策略
+    /// </summary>
+    public readonly EnemyAiActionPolicyCfg AiActionPolicy;
+    /// <summary>
+    /// 移动策略
+    /// </summary>
+    public readonly EnemyAiMovePolicyCfg AiMovePolicy;
+    /// <summary>
+    /// 联动组号（0不编组）
+    /// </summary>
+    public readonly int AiGroupId;
+    /// <summary>
+    /// 激活回合（0未设）
+    /// </summary>
+    public readonly int AiActivateTurn;
+    /// <summary>
+    /// 进入回复态的生命百分比（0禁用）
+    /// </summary>
+    public readonly int RecoveryThresholdPercent;
+    /// <summary>
+    /// 允许撤退使用伤药
+    /// </summary>
+    public readonly bool AllowRetreatToHeal;
    
     public const int __ID__ = -1823614383;
     public override int GetTypeId() => __ID__;
@@ -77,6 +107,12 @@ public sealed partial class StageEnemySpawn : Luban.BeanBase
         + "x:" + X + ","
         + "y:" + Y + ","
         + "isBoss:" + IsBoss + ","
+        + "aiActionPolicy:" + AiActionPolicy + ","
+        + "aiMovePolicy:" + AiMovePolicy + ","
+        + "aiGroupId:" + AiGroupId + ","
+        + "aiActivateTurn:" + AiActivateTurn + ","
+        + "recoveryThresholdPercent:" + RecoveryThresholdPercent + ","
+        + "allowRetreatToHeal:" + AllowRetreatToHeal + ","
         + "}";
     }
 }

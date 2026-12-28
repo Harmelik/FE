@@ -160,6 +160,13 @@ namespace FE.Core
                     defender,
                     forecast);
 
+            // Include follow-ups, counters and hits absorbed entirely by a shield.
+            foreach (CombatStrikeResult strike in attackResult.Strikes)
+            {
+                if (strike.Hit)
+                    EnemyAiAggro.OnHit(context, strike.TargetId == defender.Id ? defender : attacker);
+            }
+
             if (attacker.Fac == Faction.Player ||
                 defender.Fac == Faction.Player)
             {

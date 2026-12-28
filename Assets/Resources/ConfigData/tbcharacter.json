@@ -57,7 +57,9 @@
       6002
     ],
     "spriteKey": "sprite_unit_player_knight",
-    "portraitKey": "portrait_hero_knight"
+    "portraitKey": "portrait_hero_knight",
+    "healAllyRange": 0,
+    "healAllyPower": 0
   },
   {
     "id": 1002,
@@ -116,7 +118,9 @@
       6001
     ],
     "spriteKey": "sprite_unit_player_archer",
-    "portraitKey": "portrait_emerald_ranger"
+    "portraitKey": "portrait_emerald_ranger",
+    "healAllyRange": 0,
+    "healAllyPower": 0
   },
   {
     "id": 1003,
@@ -174,7 +178,9 @@
       6003
     ],
     "spriteKey": "sprite_unit_player_mage",
-    "portraitKey": "portrait_arcane_scholar"
+    "portraitKey": "portrait_arcane_scholar",
+    "healAllyRange": 0,
+    "healAllyPower": 0
   },
   {
     "id": 1004,
@@ -234,7 +240,9 @@
       6004
     ],
     "spriteKey": "sprite_unit_player_archer",
-    "portraitKey": "portrait_mechanism_crossbow"
+    "portraitKey": "portrait_mechanism_crossbow",
+    "healAllyRange": 0,
+    "healAllyPower": 0
   },
   {
     "id": 1005,
@@ -293,7 +301,9 @@
       6005
     ],
     "spriteKey": "sprite_unit_player_knight",
-    "portraitKey": "portrait_iron_vanguard"
+    "portraitKey": "portrait_iron_vanguard",
+    "healAllyRange": 0,
+    "healAllyPower": 0
   },
   {
     "id": 2001,
@@ -343,7 +353,9 @@
     ],
     "signatureCardIds": [],
     "spriteKey": "sprite_unit_enemy_bandit",
-    "portraitKey": "portrait_empire_swordsman"
+    "portraitKey": "portrait_empire_swordsman",
+    "healAllyRange": 0,
+    "healAllyPower": 0
   },
   {
     "id": 2002,
@@ -392,7 +404,9 @@
     ],
     "signatureCardIds": [],
     "spriteKey": "sprite_unit_enemy_archer",
-    "portraitKey": "portrait_empire_archer"
+    "portraitKey": "portrait_empire_archer",
+    "healAllyRange": 0,
+    "healAllyPower": 0
   },
   {
     "id": 2003,
@@ -441,7 +455,9 @@
     ],
     "signatureCardIds": [],
     "spriteKey": "sprite_unit_enemy_archer",
-    "portraitKey": "portrait_empire_crossbow"
+    "portraitKey": "portrait_empire_crossbow",
+    "healAllyRange": 0,
+    "healAllyPower": 0
   },
   {
     "id": 2099,
@@ -455,7 +471,9 @@
       1010,
       1001
     ],
-    "initItemIds": [],
+    "initItemIds": [
+      1
+    ],
     "baseStats": {
       "hp": 32,
       "patk": 11,
@@ -496,6 +514,108 @@
     ],
     "signatureCardIds": [],
     "spriteKey": "sprite_unit_enemy_boss",
-    "portraitKey": "portrait_empire_centurion"
+    "portraitKey": "portrait_empire_centurion",
+    "healAllyRange": 0,
+    "healAllyPower": 0
+  },
+  {
+    "id": 2004,
+    "code": "empire_cleric",
+    "name": "帝国随军牧师",
+    "title": "战地医官",
+    "isUnique": false,
+    "initLevel": 2,
+    "initClassId": 103,
+    "initWeaponIds": [
+      1004
+    ],
+    "initItemIds": [],
+    "baseStats": {
+      "hp": 20,
+      "patk": 3,
+      "matk": 8,
+      "pdef": 3,
+      "mdef": 7,
+      "spd": 7,
+      "dex": 8,
+      "lck": 5,
+      "build": 5
+    },
+    "growthRates": {
+      "hp": 45,
+      "patk": 10,
+      "matk": 55,
+      "pdef": 15,
+      "mdef": 45,
+      "spd": 35,
+      "dex": 40,
+      "lck": 30,
+      "build": 5
+    },
+    "innateProfs": [
+      5
+    ],
+    "learnableProfs": [],
+    "forbiddenProfs": [],
+    "personalPassives": [],
+    "signatureCardIds": [],
+    "spriteKey": "sprite_unit_enemy_archer",
+    "portraitKey": "portrait_empire_archer",
+    "healAllyRange": 2,
+    "healAllyPower": 12
+  },
+  {
+    "id": 2005,
+    "code": "empire_elite_swordsman",
+    "name": "帝国精英剑兵",
+    "title": "先遣队长",
+    "isUnique": false,
+    "initLevel": 3,
+    "initClassId": 105,
+    "initWeaponIds": [
+      1001
+    ],
+    "initItemIds": [
+      1
+    ],
+    "baseStats": {
+      "hp": 25,
+      "patk": 9,
+      "matk": 1,
+      "pdef": 5,
+      "mdef": 3,
+      "spd": 8,
+      "dex": 8,
+      "lck": 5,
+      "build": 8
+    },
+    "growthRates": {
+      "hp": 50,
+      "patk": 35,
+      "matk": 5,
+      "pdef": 25,
+      "mdef": 15,
+      "spd": 35,
+      "dex": 30,
+      "lck": 20,
+      "build": 5
+    },
+    "innateProfs": [
+      1,
+      3
+    ],
+    "learnableProfs": [],
+    "forbiddenProfs": [],
+    "personalPassives": [
+      {
+        "level": 1,
+        "passiveId": 12
+      }
+    ],
+    "signatureCardIds": [],
+    "spriteKey": "sprite_unit_enemy_bandit",
+    "portraitKey": "portrait_empire_swordsman",
+    "healAllyRange": 0,
+    "healAllyPower": 0
   }
 ]
