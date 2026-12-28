@@ -315,6 +315,20 @@ namespace FE.Core
             EvaluateStrikeDefenseProcsInternal(strikeCtx, random, projectedHpDamage, lethalPass: true);
         }
 
+        // Prediction must never roll a proc, spend a charge or set a pending turn effect.
+        internal static (int Uses, int Heal) GuaranteedLethalGuard(BattleContext context, BattleUnit target)
+        {
+            foreach (int id in target.AllPassiveIds)
+            {
+                if (!TryGetBehavior(id, out var cfg, out var behavior) || cfg.Scope != PassiveScope.Self ||
+                    !(behavior is CustomNeverGiveUpBehavior) || !IsDeterministicProc(cfg, target)) continue;
+
+                var guard = CustomNeverGiveUpBehavior.GetGuard(cfg, context, target);
+                if (guard.Uses > 0) return guard;
+            }
+            return default;
+        }
+
         private static void EvaluateStrikeDefenseProcsInternal(
             StrikeProcContext strikeCtx,
             IBattleRandom random,
@@ -506,10 +520,28 @@ namespace FE.Core
             BattleUnit combatant,
             IList<PassiveCombatEvent> events)
         {
-            if (combatant == null || combatant.IsDead || context.Units == null)
+            foreach (var aura in PostCombatAuras(context, combatant))
             {
-                return;
+                aura.Behavior.OnAuraPostCombat(aura.Config, context, aura.Source, combatant, events);
             }
+        }
+
+        internal static int PostCombatHeal(BattleContext context, BattleUnit combatant)
+        {
+            int amount = 0;
+            foreach (var aura in PostCombatAuras(context, combatant))
+            {
+                if (aura.Behavior is AuraAllyPostCombatHealBehavior)
+                    amount += AuraAllyPostCombatHealBehavior.HealAmount(aura.Config);
+            }
+            return amount;
+        }
+
+        private static IEnumerable<(BattleUnit Source, PassiveConfig Config, IPassiveBehavior Behavior)> PostCombatAuras(
+            BattleContext context, BattleUnit combatant)
+        {
+            if (combatant == null || combatant.IsDead || context.Units == null || !Config.Config.IsLoaded)
+                yield break;
 
             IReadOnlyList<BattleUnit> allUnits = context.Units.AllUnits;
             for (int u = 0; u < allUnits.Count; u++)
@@ -542,7 +574,7 @@ namespace FE.Core
                         continue;
                     }
 
-                    behavior.OnAuraPostCombat(cfg, context, source, combatant, events);
+                    yield return (source, cfg, behavior);
                 }
             }
         }

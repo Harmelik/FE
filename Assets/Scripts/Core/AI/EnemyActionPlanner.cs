@@ -8,23 +8,38 @@ namespace FE.Core
     {
         public EnemyActionPlan Plan { get; }
         public BattleUnit Target { get; }
+        public GridCoord Origin { get; }
         public int RawDamage { get; }
         public int Hit { get; }
         public bool Breaks { get; }
         public bool Ranged { get; }
         public bool Effective => RawDamage > 0 && Hit > 0;
 
-        public EnemyAttackOption(BattleUnit unit, BattleUnit target, GridCoord position, int slot,
+        public EnemyAttackOption(BattleContext context, BattleUnit unit, BattleUnit target, GridCoord position, int slot,
             CombatForecastResult forecast, int positionScore)
         {
             Target = target;
+            Origin = unit.CurGrid;
             Hit = forecast.AttackerForecast.HitChance;
             RawDamage = forecast.TotalAttackerRawDamage;
-            Breaks = forecast.WillBreakDefender && Hit > 0;
             Ranged = forecast.Distance > 1;
             bool kill = forecast.DefenderForecast.ProjectedHp <= 0 && Hit > 0;
-            int counter = forecast.CanCounter && !kill
-                ? forecast.TotalDefenderRawDamage * forecast.DefenderForecast.HitChance / 100 : 0;
+            bool firstEvaded = false;
+            var guard = kill ? PassiveRuleEvaluator.GuaranteedLethalGuard(context, target) : default;
+            var reply = forecast.DefenderCounterFallbackForecast;
+            if (guard.Uses > 0)
+            {
+                // An evaded first strike leaves the shield intact and allows a counter.
+                // Only a surviving attacker's follow-up can still finish this exchange.
+                firstEvaded = forecast.AttackerForecast.FirstStrikeDamage >= (long)target.CurHP + target.Shield;
+                bool survives = !reply.CanAttack || reply.HitChance == 0 || reply.Damage < (long)unit.CurHP + unit.Shield;
+                long healedHp = Math.Min(target.BaseStats.MaxHP, (long)target.CurHP + guard.Heal);
+                kill = firstEvaded && guard.Uses == 1 && forecast.AttackerForecast.CanFollowUp &&
+                       survives && forecast.AttackerForecast.Damage >= healedHp + target.Shield;
+            }
+            Breaks = forecast.WillBreakDefender && Hit > 0 && !firstEvaded;
+            int counter = firstEvaded ? reply.TotalForecastDamage * reply.HitChance / 100 :
+                forecast.CanCounter && !kill ? forecast.TotalDefenderRawDamage * forecast.DefenderForecast.HitChance / 100 : 0;
             // Damage is evaluated before counter risk. A lethal counter never vetoes an attack.
             int expected = RawDamage * Hit;
             int score = expected * 10 + positionScore - Math.Min(200, counter * 5);
@@ -75,7 +90,8 @@ namespace FE.Core
             if (profile.ActionPolicy != EnemyAiActionPolicy.MoveOnly)
             {
                 FindAttacks();
-                bool killsCommander = BestAttack != null && BestAttack.Plan.CanKill && BestAttack.Target.IsCommander;
+                bool killsCommander = BestAttack != null && BestAttack.Plan.CanKill &&
+                                      BestAttack.Target.IsCommander && BestAttack.Hit == 100;
                 if (!killsCommander && (TryRecover() || TryHeal())) return;
             }
             if (BestAttack != null)
@@ -140,14 +156,10 @@ namespace FE.Core
                     int distance = Distance(cell, target.CurGrid);
                     for (int slot = 0; slot < unit.Inventory.Count; slot++)
                     {
-                        if (!unit.CanEquipInventorySlot(slot)) continue;
-                        WeaponProfile weapon = unit.Inventory[slot].Weapon;
-                        if (!weapon.CanAttackAtDistance(distance) ||
-                            !CombatForecastQuery.TryCalculate(context, unit, target, cell, out var forecast, weapon) ||
-                            !IsValidTarget(forecast)) continue;
+                        if (!TryForecast(cell, target, distance, slot, out var forecast)) continue;
 
                         positionScore ??= PositionScore(cell);
-                        var option = new EnemyAttackOption(unit, target, cell, slot, forecast, positionScore.Value);
+                        var option = new EnemyAttackOption(context, unit, target, cell, slot, forecast, positionScore.Value);
                         Attacks.Add(option);
                         if (option.BetterThan(BestAttack)) BestAttack = option;
                     }
@@ -155,10 +167,32 @@ namespace FE.Core
             }
         }
 
-        private bool IsValidTarget(CombatForecastResult forecast)
+        private bool TryForecast(GridCoord cell, BattleUnit target, int distance, int slot, out CombatForecastResult forecast)
         {
+            forecast = default;
+            if (!unit.CanEquipInventorySlot(slot)) return false;
+            WeaponProfile weapon = unit.Inventory[slot].Weapon;
+            if (!weapon.CanAttackAtDistance(distance) ||
+                !CombatForecastQuery.TryCalculate(context, unit, target, cell, out forecast, weapon)) return false;
             return !context.EnemyAiRules.IgnoreZeroDamageTargets ||
                    (forecast.TotalAttackerRawDamage > 0 && forecast.AttackerForecast.HitChance > 0);
+        }
+
+        // Friendly occupied cells have a path cost but are not legal stops yet.
+        // Return damage only, so an occupied tile can never become an executable plan.
+        internal int DamageAfterVacancy(BattleUnit target, GridCoord cell, int minHit)
+        {
+            if (stationary || unit.AiProfile.ActionPolicy == EnemyAiActionPolicy.MoveOnly ||
+                movement.CanStopAt(cell) || !movement.TryGetCost(cell, out _)) return 0;
+
+            int best = 0;
+            int distance = Distance(cell, target.CurGrid);
+            for (int slot = 0; slot < unit.Inventory.Count; slot++)
+            {
+                if (TryForecast(cell, target, distance, slot, out var forecast) && forecast.AttackerForecast.HitChance >= minHit)
+                    best = Math.Max(best, forecast.TotalAttackerRawDamage);
+            }
+            return best;
         }
 
         private bool TryRecover()
@@ -275,11 +309,10 @@ namespace FE.Core
 
         private bool CanDamageFrom(GridCoord cell, BattleUnit target)
         {
+            int distance = Distance(cell, target.CurGrid);
             for (int slot = 0; slot < unit.Inventory.Count; slot++)
             {
-                if (unit.CanEquipInventorySlot(slot) &&
-                    CombatForecastQuery.TryCalculate(context, unit, target, cell, out var forecast, unit.Inventory[slot].Weapon) &&
-                    IsValidTarget(forecast)) return true;
+                if (TryForecast(cell, target, distance, slot, out _)) return true;
             }
             return false;
         }

@@ -57,48 +57,74 @@ namespace FE.Core
             return candidate.BetterThan(current);
         }
 
-        public EnemyAttackOption CoordinatedOpener()
+        public EnemyAttackOption CoordinatedOpener(BattleContext context, IReadOnlyList<EnemyActionPlanner> followers)
         {
-            if (positions.Count < 2) return null;
+            const int minHit = 50;
+            if (followers.Count < 2) return null;
+            // A guarded strike is evaded and changes the defender's stats. Replan
+            // against the new board once the guard is spent instead of summing through it.
+            if (PassiveRuleEvaluator.GuaranteedLethalGuard(context, target).Uses > 0) return null;
+
             var rows = new Dictionary<UnitId, int>();
             var columns = new Dictionary<GridCoord, int>();
-            var reliable = new List<EnemyAttackOption>();
+            var openers = new List<EnemyAttackOption>();
+            var movers = new Dictionary<GridCoord, int>();
+            var edges = new List<(int Row, int Col, int Damage)>();
+            void Include(UnitId unit, GridCoord cell, int amount)
+            {
+                if (!rows.ContainsKey(unit)) rows.Add(unit, rows.Count + 1);
+                if (!columns.ContainsKey(cell)) columns.Add(cell, columns.Count + 1);
+                edges.Add((rows[unit], columns[cell], amount));
+            }
+
             foreach (EnemyAttackOption option in Options)
             {
-                if (option.Hit < 50 || option.RawDamage <= 0) continue;
-                reliable.Add(option);
-                if (!rows.ContainsKey(option.Plan.UnitId)) rows.Add(option.Plan.UnitId, rows.Count + 1);
-                if (!columns.ContainsKey(option.Plan.Destination)) columns.Add(option.Plan.Destination, columns.Count + 1);
+                if (option.Hit < minHit || option.RawDamage <= 0) continue;
+                openers.Add(option);
+                Include(option.Plan.UnitId, option.Plan.Destination, option.RawDamage);
+                if (option.Origin != option.Plan.Destination) movers[option.Origin] = rows[option.Plan.UnitId];
             }
+            // Only current legal attacks can open. Query each movable origin once,
+            // never recursively plan permutations of the remaining units.
+            foreach (GridCoord cell in movers.Keys)
+            foreach (EnemyActionPlanner follower in followers)
+            {
+                int amount = follower.DamageAfterVacancy(target, cell, minHit);
+                if (amount > 0) Include(follower.Plan.UnitId, cell, amount);
+            }
+
             if (rows.Count < 2 || columns.Count < 2) return null;
 
-            // Padded zero edges let an actor sit out. Keep the strongest weapon for
-            // each remaining actor/cell pair when testing a proposed first strike.
+            // Every nonlethal exchange heals once, never beyond max HP. Charge the
+            // heal to each follow-up, then refund it once for the finishing blow.
+            int heal = Math.Min(target.BaseStats.MaxHP - 1, PassiveRuleEvaluator.PostCombatHeal(context, target));
             var damage = new int[rows.Count + 1, Math.Max(rows.Count, columns.Count) + 1];
-            foreach (EnemyAttackOption option in reliable)
-            {
-                int row = rows[option.Plan.UnitId];
-                int col = columns[option.Plan.Destination];
-                damage[row, col] = Math.Max(damage[row, col], option.RawDamage);
-            }
+            var occupant = new int[damage.GetLength(1)];
+            foreach (var mover in movers)
+                if (columns.TryGetValue(mover.Key, out int column)) occupant[column] = mover.Value;
+            foreach (var edge in edges)
+                damage[edge.Row, edge.Col] = Math.Max(damage[edge.Row, edge.Col], edge.Damage - heal);
+
             long required = (long)target.CurHP + target.Shield;
-            if (MaxDamage(damage, 0, 0) < required) return null;
+            if (MaxDamage(damage, occupant, 0, 0) + heal < target.CurHP) return null;
 
             EnemyAttackOption best = null;
-            foreach (EnemyAttackOption option in reliable)
+            foreach (EnemyAttackOption option in openers)
             {
                 if (!BetterOpener(option, best)) continue;
                 int row = rows[option.Plan.UnitId];
                 int col = columns[option.Plan.Destination];
-                if (option.RawDamage + MaxDamage(damage, row, col) >= required)
+                long remainingShield = Math.Max(0, target.Shield - option.RawDamage);
+                long afterOpener = Math.Min(target.BaseStats.MaxHP + remainingShield, required - option.RawDamage + heal);
+                if (MaxDamage(damage, occupant, row, col) + heal >= afterOpener)
                     best = option;
             }
             return best;
         }
 
-        // Hungarian assignment on negative damage. The reserved actor and square
-        // contribute zero so the chosen opener cannot consume a teammate's only tile.
-        private static long MaxDamage(int[,] damage, int reservedRow, int reservedCol)
+        // Row zero gives an optimistic bound. For a real opener, only its own
+        // original tile can be released, and its destination stays reserved.
+        private static long MaxDamage(int[,] damage, int[] occupant, int reservedRow, int reservedCol)
         {
             int rows = damage.GetLength(0) - 1;
             int cols = damage.GetLength(1) - 1;
@@ -123,7 +149,9 @@ namespace FE.Core
                     for (int j = 1; j <= cols; j++)
                     {
                         if (visited[j]) continue;
-                        int weight = i == reservedRow || j == reservedCol ? 0 : damage[i, j];
+                        bool blocked = reservedRow != 0 && occupant[j] != 0 &&
+                                       occupant[j] != i && occupant[j] != reservedRow;
+                        int weight = i == reservedRow || j == reservedCol || blocked ? 0 : damage[i, j];
                         long cost = -weight - rowPotential[i] - colPotential[j];
                         if (cost < slack[j])
                         {

@@ -422,6 +422,8 @@ namespace FE.Core
     {
         public override string BehaviorKey => "AuraAllyPostCombatHeal";
 
+        internal static int HealAmount(PassiveConfig config) => Math.Max(0, GetArg(config, "heal"));
+
         public override void OnAuraPostCombat(
             PassiveConfig config,
             BattleContext context,
@@ -434,7 +436,7 @@ namespace FE.Core
                 return;
             }
 
-            int amount = GetArg(config, "heal");
+            int amount = HealAmount(config);
             if (amount <= 0)
             {
                 return;
@@ -500,6 +502,14 @@ namespace FE.Core
         public override string BehaviorKey => "Custom_NeverGiveUp";
         public override int DefenseProcOrder => 100;
 
+        internal static (int Uses, int Heal) GetGuard(PassiveConfig config, BattleContext battle, BattleUnit owner)
+        {
+            int limit = Math.Max(1, GetArg(config, "maxPerBattle", 1));
+            int used = battle.Counters.GetBattle(BattleCounterStore.PassiveBattleUsageKey(owner.Id, config.Id));
+            int healPct = Math.Max(1, GetArg(config, "healPct", 30));
+            return (Math.Max(0, limit - used), Math.Max(1, owner.BaseStats.MaxHP * healPct / 100));
+        }
+
         public override void OnStrikeDefenseProc(
             PassiveConfig config,
             StrikeProcContext strikeCtx,
@@ -516,21 +526,18 @@ namespace FE.Core
                 return;
             }
 
-            int maxPerBattle = Math.Max(1, GetArg(config, "maxPerBattle", 1));
-            string usageKey = BattleCounterStore.PassiveBattleUsageKey(strikeCtx.Target.Id, config.Id);
-            if (strikeCtx.Battle.Counters.GetBattle(usageKey) >= maxPerBattle)
+            var guard = GetGuard(config, strikeCtx.Battle, strikeCtx.Target);
+            if (guard.Uses == 0)
             {
                 return;
             }
 
-            strikeCtx.Battle.Counters.IncrementBattle(usageKey);
+            strikeCtx.Battle.Counters.IncrementBattle(BattleCounterStore.PassiveBattleUsageKey(strikeCtx.Target.Id, config.Id));
             strikeCtx.Battle.Counters.SetTurn(
                 BattleCounterStore.PassiveTurnPendingKey(strikeCtx.Target.Id, config.Id),
                 1);
 
-            int healPct = Math.Max(1, GetArg(config, "healPct", 30));
-            int healAmount = Math.Max(1, strikeCtx.Target.BaseStats.MaxHP * healPct / 100);
-            int actualHealed = strikeCtx.Target.Heal(healAmount);
+            int actualHealed = strikeCtx.Target.Heal(guard.Heal);
 
             strikeCtx.LethalEvaded = true;
             strikeCtx.LethalHealAmount = actualHealed;

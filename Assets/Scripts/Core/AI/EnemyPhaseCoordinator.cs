@@ -17,6 +17,7 @@ namespace FE.Core
             if (context == null || context.Turns.CurrentPhase != BattlePhase.EnemyPhase) return false;
             EnemyAiAggro.Refresh(context);
             var targets = new Dictionary<UnitId, EnemyAttackGroup>();
+            var followers = new List<EnemyActionPlanner>();
             EnemyAttackOption bestAttack = null;
             EnemyActionPlan? support = null;
             EnemyActionPlan? fallback = null;
@@ -32,12 +33,14 @@ namespace FE.Core
                     return true;
                 }
 
-                // Only committed attackers can offer weapons and tiles to the group.
+                // A supporting unit cannot offer its action to the group. A unit
+                // without a legal attack yet may still attack from a vacated tile.
                 if (actor.Plan.ActionType == EnemyActionType.HealAlly || actor.Plan.ActionType == EnemyActionType.UseItem)
                 {
                     if (BetterPlan(actor.Plan, support)) support = actor.Plan;
                     continue;
                 }
+                if (context.EnemyAiRules.CoordinatedLethal) followers.Add(actor);
                 if (actor.Plan.ActionType != EnemyActionType.Attack)
                 {
                     if (BetterPlan(actor.Plan, fallback)) fallback = actor.Plan;
@@ -82,7 +85,7 @@ namespace FE.Core
                     if (first.BetterThan(shared)) shared = first;
                 }
                 if (kill != null || !context.EnemyAiRules.CoordinatedLethal) continue;
-                EnemyAttackOption opener = group.CoordinatedOpener();
+                EnemyAttackOption opener = group.CoordinatedOpener(context, followers);
                 if (opener != null && (focus == null ||
                     (opener.Target.IsCommander != focus.Target.IsCommander
                         ? opener.Target.IsCommander : opener.BetterThan(focus))))

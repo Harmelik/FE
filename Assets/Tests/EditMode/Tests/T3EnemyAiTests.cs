@@ -18,7 +18,8 @@ namespace FE.Tests
             bool potion = false, MovementType movementType = MovementType.Foot, int[] passives = null,
             WeaponProfile alternateWeapon = null)
         {
-            var equipped = new WeaponProfile("Weapon", weapon, DamageType.Physical, 0, 0, 0, 1, range);
+            var damageType = weapon == WeaponCategory.Tome ? DamageType.Magical : DamageType.Physical;
+            var equipped = new WeaponProfile("Weapon", weapon, damageType, 0, 0, 0, 1, range);
             var items = new List<InventoryItemEntry> { InventoryItemEntry.FromWeapon(equipped) };
             if (alternateWeapon != null) items.Add(InventoryItemEntry.FromWeapon(alternateWeapon));
             if (potion)
@@ -389,6 +390,48 @@ namespace FE.Tests
 
         [TestCase(true)]
         [TestCase(false)]
+        public void Support_NeverGiveUpPreventsCommanderKillUntilSpent(bool cleric)
+        {
+            bool loadedHere = !Config.IsLoaded;
+            try
+            {
+                if (loadedHere) LoadConfig();
+                const int neverGiveUp = 71;
+                var actor = cleric ? Cleric(At(1), 0) : Wounded(At(1), true);
+                var patient = Unit(4, At(2));
+                patient.ApplyDamage(12);
+                var hero = Unit(1, At(0), Faction.Player, hp: 1, commander: true, passives: new[] { neverGiveUp });
+                var ctx = Battle(3, 1, actor, patient, hero);
+                var processor = BeginEnemyPhase(ctx);
+                Assert.IsTrue(CombatForecastQuery.TryCalculate(ctx, actor, hero, actor.CurGrid, out var forecast));
+                Assert.AreEqual(0, forecast.DefenderForecast.ProjectedHp);
+                string usage = BattleCounterStore.PassiveBattleUsageKey(hero.Id, neverGiveUp);
+                var expected = cleric ? EnemyActionType.HealAlly : EnemyActionType.UseItem;
+                Assert.AreEqual(expected, Single(ctx, actor).ActionType);
+                var plan = Next(ctx);
+                Assert.AreEqual(actor.Id, plan.UnitId);
+                Assert.AreEqual(expected, plan.ActionType);
+                Assert.AreEqual(actor.CurGrid, plan.Destination);
+                Assert.AreEqual(0, ctx.Counters.GetBattle(usage));
+                Execute(processor, plan);
+                Assert.AreEqual(cleric ? 20 : 16, cleric ? patient.CurHP : actor.CurHP);
+                Assert.AreEqual(1, hero.CurHP);
+
+                Assert.IsTrue(processor.TryRewindToBefore(1));
+                ctx.Counters.IncrementBattle(usage);
+                var kill = Next(ctx);
+                Assert.IsTrue(kill.CanKill);
+                Assert.AreEqual(actor.Id, kill.UnitId);
+                Assert.AreEqual(BattleOutcomeReason.CommanderDefeated, Execute(processor, kill).BattleOutcome.Value.Reason);
+            }
+            finally
+            {
+                if (loadedHere) Config.Clear();
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
         public void HealAlly_PrioritizesBossThenLowestRatioAndUsesSafeTileWithRewind(bool boss)
         {
             var healer = Cleric(At(6), 4);
@@ -592,6 +635,74 @@ namespace FE.Tests
             CollectionAssert.AreEquivalent(new[] { breakDamage == 8 ? breaker.Id : regular.Id, ally.Id },
                 new[] { first.UnitId, second.UnitId });
             Assert.IsTrue(Execute(processor, second).AttackResult.Value.DefenderDefeated);
+        }
+
+        [Test]
+        public void CoordinatedLethal_FirstAidMakesLowDamageBreakLoseTheKill()
+        {
+            bool loadedHere = !Config.IsLoaded;
+            try
+            {
+                if (loadedHere) LoadConfig();
+                var breaker = Unit(10, At(0), move: 2, attack: 1);
+                var regular = Unit(11, At(1), move: 1, attack: 8, weapon: WeaponCategory.Axe);
+                var ally = Unit(12, At(4), attack: 7, weapon: WeaponCategory.Axe);
+                var hero = Unit(1, At(3), Faction.Player, hp: 10, weapon: WeaponCategory.Axe, commander: true);
+                var medic = Unit(2, At(3, 1), Faction.Player, passives: new[] { 62 });
+                var ctx = Battle(5, 2, breaker, regular, ally, hero, medic);
+                var processor = BeginEnemyPhase(ctx);
+                Assert.IsTrue(CombatForecastQuery.TryCalculate(ctx, breaker, hero, At(2), out var forecast));
+                Assert.IsTrue(forecast.WillBreakDefender);
+                Assert.AreEqual(3, forecast.TotalAttackerRawDamage);
+                Assert.AreEqual(At(2), Single(ctx, breaker).Destination);
+                Assert.AreEqual(At(2), Single(ctx, regular).Destination);
+
+                var first = Next(ctx);
+                Assert.AreNotEqual(breaker.Id, first.UnitId);
+                Assert.AreEqual(hero.Id, first.TargetUnitId);
+                Execute(processor, first);
+                Assert.AreEqual(10 - first.ExpectedDamage + 5, hero.CurHP);
+                var second = Next(ctx);
+                CollectionAssert.AreEquivalent(new[] { regular.Id, ally.Id }, new[] { first.UnitId, second.UnitId });
+                CollectionAssert.AreEquivalent(new[] { 8, 7 }, new[] { first.ExpectedDamage, second.ExpectedDamage });
+                Assert.AreEqual(BattleOutcomeReason.CommanderDefeated, Execute(processor, second).BattleOutcome.Value.Reason);
+            }
+            finally
+            {
+                if (loadedHere) Config.Clear();
+            }
+        }
+
+        [TestCase(2)]
+        [TestCase(3)]
+        public void CoordinatedLethal_MageVacatesOnlySwordTileBeforeCrossbowCanBlock(int difficulty)
+        {
+            var breaker = Unit(10, At(0), move: 2, attack: 1, range: 2, weapon: WeaponCategory.Crossbow);
+            var sword = Unit(11, At(1), move: 2, attack: 8);
+            var mage = Unit(12, At(3), move: 1, range: 2, magic: 2, weapon: WeaponCategory.Tome);
+            var hero = Unit(1, At(4), Faction.Player, hp: 10, commander: true);
+            var ctx = Battle(5, 1, breaker, sword, mage, hero);
+            var processor = BeginEnemyPhase(ctx, difficulty);
+            Assert.IsTrue(CombatForecastQuery.TryCalculate(ctx, breaker, hero, At(2), out var forecast));
+            Assert.IsTrue(forecast.WillBreakDefender);
+            Assert.AreEqual(3, forecast.TotalAttackerRawDamage);
+            Assert.AreNotEqual(EnemyActionType.Attack, Single(ctx, sword).ActionType);
+            uint seed = ctx.BattleRandom.CaptureState().Value;
+            var first = Next(ctx);
+            Assert.AreEqual(mage.Id, first.UnitId);
+            Assert.AreEqual(At(2), first.Destination);
+            Assert.AreEqual(2, first.ExpectedDamage);
+            Assert.AreEqual(first.Destination, Next(ctx).Destination);
+            Assert.AreEqual(seed, ctx.BattleRandom.CaptureState().Value);
+            Assert.AreEqual(At(3), mage.CurGrid);
+            Execute(processor, first);
+            Assert.AreEqual(8, hero.CurHP);
+            var second = Next(ctx);
+            Assert.AreEqual(sword.Id, second.UnitId);
+            Assert.AreEqual(At(3), second.Destination);
+            Assert.AreEqual(8, second.ExpectedDamage);
+            Assert.AreEqual(BattleOutcomeReason.CommanderDefeated, Execute(processor, second).BattleOutcome.Value.Reason);
+            Assert.IsFalse(breaker.HasActed);
         }
 
         [Test]
