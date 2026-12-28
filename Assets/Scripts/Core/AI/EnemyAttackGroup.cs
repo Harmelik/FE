@@ -95,18 +95,16 @@ namespace FE.Core
 
             if (rows.Count < 2 || columns.Count < 2) return null;
 
-            // Every nonlethal exchange heals once, never beyond max HP. Charge the
-            // heal to each follow-up, then refund it once for the finishing blow.
-            int heal = Math.Min(target.BaseStats.MaxHP - 1, PassiveRuleEvaluator.PostCombatHeal(context, target));
+            int maxHp = target.BaseStats.MaxHP;
+            int heal = Math.Min(maxHp - 1, PassiveRuleEvaluator.PostCombatHeal(context, target));
             var damage = new int[rows.Count + 1, Math.Max(rows.Count, columns.Count) + 1];
             var occupant = new int[damage.GetLength(1)];
             foreach (var mover in movers)
                 if (columns.TryGetValue(mover.Key, out int column)) occupant[column] = mover.Value;
             foreach (var edge in edges)
-                damage[edge.Row, edge.Col] = Math.Max(damage[edge.Row, edge.Col], edge.Damage - heal);
+                damage[edge.Row, edge.Col] = Math.Max(damage[edge.Row, edge.Col], edge.Damage);
 
-            long required = (long)target.CurHP + target.Shield;
-            if (MaxDamage(damage, occupant, 0, 0) + heal < target.CurHP) return null;
+            if (MaxDamage(damage, occupant, 0, 0, heal) + heal < target.CurHP) return null;
 
             EnemyAttackOption best = null;
             foreach (EnemyAttackOption option in openers)
@@ -114,18 +112,45 @@ namespace FE.Core
                 if (!BetterOpener(option, best)) continue;
                 int row = rows[option.Plan.UnitId];
                 int col = columns[option.Plan.Destination];
-                long remainingShield = Math.Max(0, target.Shield - option.RawDamage);
-                long afterOpener = Math.Min(target.BaseStats.MaxHP + remainingShield, required - option.RawDamage + heal);
-                if (MaxDamage(damage, occupant, row, col) + heal >= afterOpener)
+                int simShield = target.Shield;
+                long simHp = target.CurHP;
+                bool ApplyHit(int hit)
+                {
+                    int absorbed = Math.Min(simShield, hit);
+                    simShield -= absorbed;
+                    simHp -= hit - absorbed;
+                    if (simHp <= 0) return true;
+                    simHp = Math.Min(maxHp, simHp + heal);
+                    return false;
+                }
+
+                // Paying the full heal between hits is sufficient, and exact without shields.
+                if (ApplyHit(option.RawDamage) || MaxDamage(damage, occupant, row, col, heal) + heal >= simHp + simShield)
                     best = option;
+                else if (simShield > 0 && heal > 0)
+                {
+                    // Reassign by raw damage so even weak hits can strip shields before the finisher.
+                    var hits = new List<int>();
+                    if (MaxDamage(damage, occupant, row, col, 0, hits) < simHp + simShield) continue;
+                    hits.Sort();
+                    foreach (int hit in hits)
+                        if (ApplyHit(hit)) { best = option; break; }
+                }
             }
             return best;
         }
 
         // Row zero gives an optimistic bound. For a real opener, only its own
         // original tile can be released, and its destination stays reserved.
-        private static long MaxDamage(int[,] damage, int[] occupant, int reservedRow, int reservedCol)
+        private static long MaxDamage(int[,] damage, int[] occupant, int reservedRow, int reservedCol,
+            int heal, List<int> hits = null)
         {
+            int Weight(int i, int j)
+            {
+                bool blocked = reservedRow != 0 && occupant[j] != 0 && occupant[j] != i && occupant[j] != reservedRow;
+                return i == reservedRow || j == reservedCol || blocked ? 0 : Math.Max(0, damage[i, j] - heal);
+            }
+
             int rows = damage.GetLength(0) - 1;
             int cols = damage.GetLength(1) - 1;
             var rowPotential = new long[rows + 1];
@@ -149,10 +174,7 @@ namespace FE.Core
                     for (int j = 1; j <= cols; j++)
                     {
                         if (visited[j]) continue;
-                        bool blocked = reservedRow != 0 && occupant[j] != 0 &&
-                                       occupant[j] != i && occupant[j] != reservedRow;
-                        int weight = i == reservedRow || j == reservedCol || blocked ? 0 : damage[i, j];
-                        long cost = -weight - rowPotential[i] - colPotential[j];
+                        long cost = -Weight(i, j) - rowPotential[i] - colPotential[j];
                         if (cost < slack[j])
                         {
                             slack[j] = cost;
@@ -182,6 +204,11 @@ namespace FE.Core
                     matched[col] = matched[previous];
                     col = previous;
                 } while (col != 0);
+            }
+            if (hits != null)
+            {
+                for (int j = 1; j <= cols; j++)
+                    if (Weight(matched[j], j) > 0) hits.Add(damage[matched[j], j]);
             }
             return colPotential[0];
         }

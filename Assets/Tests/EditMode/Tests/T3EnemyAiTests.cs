@@ -675,6 +675,46 @@ namespace FE.Tests
 
         [TestCase(2)]
         [TestCase(3)]
+        public void CoordinatedLethal_FirstAidCannotRestoreShieldBeforeFinisher(int difficulty)
+        {
+            bool loadedHere = !Config.IsLoaded;
+            try
+            {
+                if (loadedHere) LoadConfig();
+                const int firstAid = 62;
+                Assert.AreEqual(5, Config.Passive.Get(firstAid).Args["heal"]);
+                var hero = Unit(1, At(1, 1), Faction.Player, hp: 10, commander: true);
+                hero.AddStatus(new UnitStatusInstance(UnitStatusType.Shield, 6, scope: StatusScope.Permanent));
+                var medic = Unit(2, At(1, 2), Faction.Player, passives: new[] { firstAid });
+                var finisher = Unit(10, At(1), attack: 10);
+                var ctx = Battle(3, 3, finisher, Unit(11, At(0, 1), attack: 3),
+                    Unit(12, At(2, 1), attack: 3), hero, medic);
+                var processor = BeginEnemyPhase(ctx, difficulty);
+
+                // The strongest attack wins ordinary priority, but must wait until both shield hits land.
+                foreach (int remainingShield in new[] { 3, 0 })
+                {
+                    var plan = Next(ctx);
+                    Assert.AreEqual(hero.Id, plan.TargetUnitId);
+                    Assert.AreEqual(3, plan.ExpectedDamage);
+                    Execute(processor, plan);
+                    Assert.AreEqual(remainingShield, hero.Shield);
+                    Assert.AreEqual(10, hero.CurHP);
+                }
+                var last = Next(ctx);
+                Assert.AreEqual(finisher.Id, last.UnitId);
+                Assert.AreEqual(10, last.ExpectedDamage);
+                Assert.IsTrue(last.CanKill);
+                Assert.AreEqual(BattleOutcomeReason.CommanderDefeated, Execute(processor, last).BattleOutcome.Value.Reason);
+            }
+            finally
+            {
+                if (loadedHere) Config.Clear();
+            }
+        }
+
+        [TestCase(2)]
+        [TestCase(3)]
         public void CoordinatedLethal_MageVacatesOnlySwordTileBeforeCrossbowCanBlock(int difficulty)
         {
             var breaker = Unit(10, At(0), move: 2, attack: 1, range: 2, weapon: WeaponCategory.Crossbow);
