@@ -3143,7 +3143,7 @@ namespace FE.Presentation
 
             if (hasUnitAbove)
             {
-                unitInfoView.Show(unit, context.Map);
+                unitInfoView.Show(unit, context.Map, context.MapEvents);
             }
             else
             {

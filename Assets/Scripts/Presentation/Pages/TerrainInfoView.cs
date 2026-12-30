@@ -52,6 +52,8 @@ namespace FE.Presentation
             Hide();
         }
 
+        internal const string EnemyEscapeDescription =
+            "⮌ 敌方逃跑点\n携带赃物的敌方盗贼抵达此格后将撤离战场，其携带战利品永久丢失。";
         private UnityEngine.UI.Image markerPanel;
         private TMP_Text markerText;
 
@@ -80,8 +82,12 @@ namespace FE.Presentation
             }
             markerPanel.gameObject.SetActive(!string.IsNullOrEmpty(marker));
             markerText.text = marker;
-            BattleDialogueOverlayView.Place(markerPanel.transform, 0,
-                restrictionObject != null && restrictionObject.activeSelf ? -175 : -137, PanelWidth - 28, 36, .5f, 1);
+            float height = 36;
+            if (!string.IsNullOrEmpty(marker) && marker.Contains("\n"))
+                height = Mathf.Max(height, Mathf.Ceil(markerText.GetPreferredValues(marker, PanelWidth - 50, Mathf.Infinity).y) + 16);
+            markerText.rectTransform.sizeDelta = new Vector2(PanelWidth - 46, height - 8);
+            float top = restrictionObject != null && restrictionObject.activeSelf ? -157 : -119;
+            BattleDialogueOverlayView.Place(markerPanel.transform, 0, top - height * .5f, PanelWidth - 28, height, .5f, 1);
             ApplyTileAuras(tileAuras);
             SetVisible(true);
         }
@@ -440,7 +446,7 @@ namespace FE.Presentation
 
             bool hasRestriction = restrictionObject != null && restrictionObject.activeSelf;
             float startY = hasRestriction ? -156f : -118f;
-            if (markerPanel != null && markerPanel.gameObject.activeSelf) startY -= 42;
+            if (markerPanel != null && markerPanel.gameObject.activeSelf) startY -= markerPanel.rectTransform.sizeDelta.y + 6;
             passiveSlotRoot.anchoredPosition = new Vector2(0f, startY);
 
             const float badgeHeight = 26f;

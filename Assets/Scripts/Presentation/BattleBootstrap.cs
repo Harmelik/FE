@@ -198,6 +198,8 @@ namespace FE.Presentation
             battleUnitsViewController.SyncRoster(battle);
             markers.Refresh(battle);
             battleEvents.Sync(battle);
+            if (terrainInfoView != null && terrainInfoView.IsVisible)
+                battleSelectionController.RefreshHoveredUnitInfo(gridCursorController?.CurrentGrid);
         }
 
         private void ReleaseMapEvents()
@@ -518,6 +520,7 @@ namespace FE.Presentation
             }
             battleCardInteractionController =
                 new BattleCardInteractionController();
+            battleEvents.HandRewardRecovered = battleCardInteractionController.RefreshRecoveredCards;
             RewindCoordinator = new BattleRewindCoordinator(
                 context,
                 commandProcessor,
@@ -705,7 +708,7 @@ namespace FE.Presentation
             BattleUnit u = activeBattleContext.Units.GetUnitByGrid(grid.Value);
             if (u != null && !u.IsDead)
             {
-                unitInfoView.Show(u, activeBattleContext.Map);
+                battleSelectionController.RefreshHoveredUnitInfo(grid);
             }
         }
 

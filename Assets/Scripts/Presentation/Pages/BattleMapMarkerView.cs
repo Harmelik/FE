@@ -8,7 +8,10 @@ namespace FE.Presentation
 {
     public sealed class BattleMapMarkerView : MonoBehaviour
     {
-        private readonly Dictionary<int, GameObject> points = new();
+        private readonly Dictionary<int, (LineRenderer ring, TMPro.TMP_Text label)> points = new();
+        private readonly List<(Transform root, Vector3 center, float offset)> captions = new();
+        private Quaternion lastFacing;
+        private Transform cameraTransform;
         private Material material;
 
         internal static BattleMapMarkerView Create(BattleContext battle, GridMapView map, float cellSize)
@@ -21,15 +24,45 @@ namespace FE.Presentation
                 foreach (var grid in defend.DefendGrids) Draw(grid, "Defend", new Color(1, .12f, .21f));
             if (battle.Objective is EscapeBattleObjective escape)
                 foreach (var grid in escape.EscapeGrids) Draw(grid, "Escape", new Color(.12f, .87f, 1));
+            var camera = Camera.main;
+            view.cameraTransform = camera != null ? camera.transform : null;
+            foreach (var grid in battle.EnemyEscapeGrids)
+            {
+                var purple = new Color(.96f, .36f, .79f);
+                var exit = Draw(grid, "EnemyEscape", purple);
+                var label = Caption(exit, -.34f);
+                label.text = "⮌ 敌逃";
+                label.color = purple;
+            }
             foreach (var point in battle.MapEvents.Interactables)
             {
                 bool chest = point.Config.Kind == StageInteractableKindCfg.Chest;
-                view.points[point.Id] = Draw(point.Grid, chest ? "Chest" : "Village",
-                    chest ? new Color(1, .84f, .08f) : new Color(.2f, 1, .51f), true);
+                var ring = Draw(point.Grid, chest ? "Chest" : "Village", PrepUiTheme.GoldBright, true);
+                view.points[point.Id] = (ring, Caption(ring, battle.EnemyEscapeGrids.Contains(point.Grid) ? .16f : -.34f));
             }
+            view.Refresh(battle);
             return view;
 
-            GameObject Draw(GridCoord grid, string label, Color color, bool diamond = false)
+            TMPro.TMP_Text Caption(LineRenderer ring, float offset)
+            {
+                var canvas = new GameObject("Caption", typeof(RectTransform), typeof(Canvas)).GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.WorldSpace;
+                canvas.worldCamera = camera;
+                var root = (RectTransform)canvas.transform;
+                root.SetParent(ring.transform, false);
+                root.sizeDelta = new Vector2(116, 32);
+                root.localScale = Vector3.one * (cellSize / 136f);
+                root.pivot = new Vector2(.5f, 0f);
+                view.captions.Add((root, ring.transform.position, offset * cellSize));
+                var panel = PrepUiTheme.CreatePanel("Ink", root, PrepUiTheme.InkBgDark, PrepUiTheme.GoldDim);
+                panel.raycastTarget = false;
+                PrepUiTheme.Stretch(panel.rectTransform);
+                var text = BattleDialogueOverlayView.Label(panel.transform, "", 23, Color.white, 0, 0, 112, 30);
+                text.raycastTarget = false;
+                return text;
+            }
+
+            LineRenderer Draw(GridCoord grid, string label, Color color, bool diamond = false)
             {
                 if (view.material == null) view.material = new Material(Shader.Find("Sprites/Default"));
                 var go = new GameObject(label);
@@ -48,14 +81,42 @@ namespace FE.Presentation
                 line.positionCount = 4;
                 line.SetPositions(new[] { new Vector3(-r, -r), new Vector3(-r, r),
                     new Vector3(r, r), new Vector3(r, -r) });
-                return go;
+                return line;
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (cameraTransform == null) return;
+            Quaternion facing = cameraTransform.rotation;
+            if (facing == lastFacing) return;
+            lastFacing = facing;
+            // Keep the lower edge above the tile even when the camera pitches down.
+            Vector3 forward = Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
+            for (int i = 0; i < captions.Count; i++)
+            {
+                var (root, center, offset) = captions[i];
+                root.SetPositionAndRotation(center + forward * offset, facing);
             }
         }
 
         internal void Refresh(BattleContext battle)
         {
             foreach (var point in battle.MapEvents.Interactables)
-                points[point.Id].SetActive(point.Status == MapInteractableStatus.Intact);
+            {
+                var (ring, label) = points[point.Id];
+                bool chest = point.Config.Kind == StageInteractableKindCfg.Chest;
+                var (title, color) = point.Status switch
+                {
+                    MapInteractableStatus.Stolen => ("◇ 已被盗", new Color(.79f, .61f, .27f)),
+                    MapInteractableStatus.Lost => ("◇ 已失窃", new Color(.84f, .33f, .32f)),
+                    MapInteractableStatus.Destroyed => (chest ? "◇ 已毁" : "✕ 废墟", new Color(.74f, .45f, .40f)),
+                    MapInteractableStatus.Claimed => (chest ? "◇ 已领" : "⌂ 已访", new Color(.58f, .66f, .65f, .8f)),
+                    _ => chest ? ("◆ 宝箱", PrepUiTheme.GoldBright) : ("⌂ 村庄", new Color(.26f, .95f, .60f))
+                };
+                label.text = title;
+                label.color = ring.startColor = ring.endColor = color;
+            }
         }
 
         internal static string Describe(BattleContext battle, GridCoord grid)
@@ -71,12 +132,18 @@ namespace FE.Presentation
             {
                 if (point.Grid != grid) continue;
                 bool chest = point.Config.Kind == StageInteractableKindCfg.Chest;
-                string state = point.Status == MapInteractableStatus.Destroyed ? "已毁" :
-                    point.Status == MapInteractableStatus.Claimed ? (chest ? "已开启" : "已访问") :
-                    (chest ? "未开启" : "未访问");
-                string item = (chest ? "◆ 宝箱" : "⌂ 村庄") + $"（{state}）";
+                string item = point.Status switch
+                {
+                    MapInteractableStatus.Stolen => "◇ 宝箱已被盗\n击杀携赃盗贼可夺回奖励，逃离后永久丢失。",
+                    MapInteractableStatus.Lost => "◇ 宝箱已失窃\n盗贼已携赃逃离，宝箱奖励永久丢失。",
+                    MapInteractableStatus.Destroyed => chest ? "◇ 宝箱已毁" : "✕ 村庄废墟\n村庄已被摧毁，无法访问，奖励永久作废。",
+                    MapInteractableStatus.Claimed => chest ? "◇ 宝箱（奖励已领取）" : "⌂ 村庄（已访问）",
+                    _ => chest ? "◆ 宝箱（未开启）" : "⌂ 村庄（未访问）"
+                };
                 label = label == null ? item : label + " · " + item;
             }
+            if (battle.EnemyEscapeGrids.Contains(grid))
+                label = (label == null ? "" : label + "\n") + TerrainInfoView.EnemyEscapeDescription;
             return label;
         }
 

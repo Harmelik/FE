@@ -69,6 +69,7 @@ namespace FE.Presentation
                     view.RefreshHealth();
                 }
             }
+            overlay?.RefreshLootBadges();
         }
 
         public void ClearAllUnits(BattleUnitHudOverlayController hudOverlay = null)

@@ -117,11 +117,15 @@ namespace FE.Presentation
                 var bonus = BonusObjectiveEvaluator.Evaluate(battleContext, stage, commandProcessor?.RewindCount ?? 0);
                 if (!string.IsNullOrEmpty(bonus.Description))
                 {
+                    bool mapGoal = stage.BonusObjectiveType == StageBonusObjectiveTypeCfg.AllChestsOpened ||
+                                   stage.BonusObjectiveType == StageBonusObjectiveTypeCfg.AllVillagesSaved;
+                    string progressText = $"{bonus.Completed} / {bonus.Required}";
+                    string count = mapGoal ? progressText + "  " : "";
                     string status = bonus.Status switch
                     {
-                        BonusObjectiveStatus.Achieved => "<color=#5CD68A>✓ 达成</color>",
-                        BonusObjectiveStatus.Failed => "<color=#FF7575>✗ 失败</color>",
-                        _ => $"{bonus.Completed} / {bonus.Required}"
+                        BonusObjectiveStatus.Achieved => $"<color=#5CD68A>{count}✓ 达成</color>",
+                        BonusObjectiveStatus.Failed => $"<color=#FF7575>{count}✗ 失败</color>",
+                        _ => $"<color=#F5D67A>{progressText}</color>"
                     };
                     content += $"\n<color=#F5D67A>次要目标</color>  {bonus.Description}  {status}" +
                         $"\n<color=#9DD9D1>+{stage.BonusXpCapReward} 战役XP上限</color>";

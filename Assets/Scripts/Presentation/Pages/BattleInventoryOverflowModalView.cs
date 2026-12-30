@@ -12,12 +12,14 @@ namespace FE.Presentation
 {
     internal static class BattleInventoryOverflowModalView
     {
-        internal static string RewardText(StageInteractableConfig point)
+        internal static string RewardText(StageInteractableConfig point) => "获得  " + RewardSummary(point);
+
+        internal static string RewardSummary(StageInteractableConfig point, bool compact = false)
         {
             var parts = new List<string>();
             Add(point.RewardKind, point.RewardId, point.RewardAmount);
             Add(point.SecondaryRewardKind, point.SecondaryRewardId, point.SecondaryRewardAmount);
-            return "获得  " + string.Join("  ·  ", parts);
+            return string.Join(compact ? "、" : "  ·  ", parts);
 
             void Add(StageRewardKindCfg kind, int id, int count)
             {
@@ -27,6 +29,8 @@ namespace FE.Presentation
                     StageRewardKindCfg.Gold => $"金币 +{count} G",
                     StageRewardKindCfg.Weapon => $"{Config.Weapon.Get(id).Name} ×{count}",
                     StageRewardKindCfg.Item => $"{Config.Item.Get(id).Name} ×{count}",
+                    StageRewardKindCfg.CardToHand when compact => $"{Config.Card.Get(id).Name} ×{count}",
+                    StageRewardKindCfg.CardUnlockPool when compact => $"解锁{Config.Card.Get(id).Name}",
                     StageRewardKindCfg.CardToHand => $"救场卡《{Config.Card.Get(id).Name}》×{count}",
                     StageRewardKindCfg.CardUnlockPool => $"构筑卡《{Config.Card.Get(id).Name}》",
                     StageRewardKindCfg.CampaignXpCap => $"战役XP上限 +{count}",

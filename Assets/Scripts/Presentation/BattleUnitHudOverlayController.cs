@@ -36,6 +36,7 @@ namespace FE.Presentation
             public BattleUnitView UnitView;
             public BattleUnitHealthBarView BarView;
             public RectTransform BarRect;
+            public GameObject LootBadge;
             public float ScreenDepth;
             public bool IsVisible;
         }
@@ -128,14 +129,45 @@ namespace FE.Presentation
             {
                 UnitView = unitView,
                 BarView = bar,
+                LootBadge = unit.Fac == Faction.Enemy ? CreateLootBadge(barRect) : null,
                 BarRect = barRect
             };
             entries.Add(entry);
             depthSortOrder.Add(entries.Count - 1);
 
             unitView.BindOverlayHealthBar(bar);
+            RefreshLootBadge(entry);
             UpdateEntryPosition(entries.Count - 1);
             return bar;
+        }
+
+        private static GameObject CreateLootBadge(RectTransform bar)
+        {
+            var badge = PrepUiTheme.CreatePanel("StolenChest", bar,
+                PrepUiTheme.GoldBorder, PrepUiTheme.GoldBright);
+            badge.raycastTarget = false;
+            // Leave the status icon row at the bar's midline unobstructed.
+            BattleDialogueOverlayView.Place(badge.transform, 25, -24, 42, 21, 1, .5f);
+            var text = BattleDialogueOverlayView.Label(badge.transform, "◆赃", 17,
+                PrepUiTheme.InkBgDark, 0, 0, 40, 21);
+            text.fontStyle = TMPro.FontStyles.Bold;
+            text.raycastTarget = false;
+            badge.gameObject.SetActive(false);
+            return badge.gameObject;
+        }
+
+        internal void RefreshLootBadges()
+        {
+            for (int i = 0; i < entries.Count; i++) RefreshLootBadge(entries[i]);
+        }
+
+        private static void RefreshLootBadge(TrackedEntry entry)
+        {
+            if (entry.LootBadge == null || entry.UnitView == null) return;
+            var unit = entry.UnitView.BoundUnit;
+            bool carrying = unit != null && unit.IsOnBoard && unit.StolenChestIds.Count > 0;
+            if (entry.LootBadge.activeSelf != carrying) entry.LootBadge.SetActive(carrying);
+            if (unit != null && unit.IsEscaped) entry.BarView.gameObject.SetActive(false);
         }
 
         private void LateUpdate()

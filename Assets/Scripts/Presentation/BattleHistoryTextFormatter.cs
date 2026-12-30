@@ -46,6 +46,12 @@ namespace FE.Presentation
                     return $"{actorName}压制据点";
                 case BattleHistoryActionType.Escape:
                     return $"{actorName}撤离战场";
+                case BattleHistoryActionType.StealChest:
+                    return $"{actorName}盗走宝箱";
+                case BattleHistoryActionType.RazeVillage:
+                    return $"{actorName}摧毁村庄";
+                case BattleHistoryActionType.EnemyEscape:
+                    return $"{actorName}从敌方逃跑点撤离";
                 case BattleHistoryActionType.Interact:
                     return $"{actorName}探索据点";
                 case BattleHistoryActionType.Wait:

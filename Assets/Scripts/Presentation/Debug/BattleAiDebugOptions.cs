@@ -55,6 +55,9 @@ namespace FE.Presentation
             {
                 EnemyAiActionPolicy.AttackStationary => "原地攻击",
                 EnemyAiActionPolicy.HealAndSupport => "治疗",
+                EnemyAiActionPolicy.LootAndEscape => "偷箱逃跑",
+                EnemyAiActionPolicy.RazeVillage => "毁村",
+                EnemyAiActionPolicy.RushDefendPoint => "强突防线",
                 EnemyAiActionPolicy.MoveOnly => "仅移动",
                 _ => "攻击"
             };

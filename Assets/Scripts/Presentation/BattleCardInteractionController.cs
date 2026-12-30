@@ -190,6 +190,17 @@ namespace FE.Presentation
                 card.Profile).Count > 0;
         }
 
+        internal void RefreshRecoveredCards()
+        {
+            RefreshHud();
+            // A card cast consumes its own discard/exhaust event and the follow-up draws together.
+            var pending = context.Cards.PendingFlowEvents;
+            for (int i = 0; i < pending.Count; i++)
+                if (pending[i].Kind == CardFlowEventKind.PlayedToDiscard ||
+                    pending[i].Kind == CardFlowEventKind.PlayedToExhaust) return;
+            FlushPendingCardFlowAnimations();
+        }
+
         public void FlushPendingCardFlowAnimations(float initialDelay = 0f)
         {
             if (context?.Cards == null)
@@ -197,7 +208,11 @@ namespace FE.Presentation
                 return;
             }
 
-            List<CardFlowEvent> events = context.Cards.DrainFlowEvents();
+            FlushPendingCardFlowAnimations(context.Cards.DrainFlowEvents(), initialDelay);
+        }
+
+        private void FlushPendingCardFlowAnimations(List<CardFlowEvent> events, float initialDelay)
+        {
             if (events.Count == 0)
             {
                 return;
@@ -297,14 +312,7 @@ namespace FE.Presentation
                     startScreenPos,
                     exhaust);
 
-                if (followUpDraws.Count > 0)
-                {
-                    cardHudView?.PlayFlowEvents(
-                        followUpDraws,
-                        context,
-                        iconLookup,
-                        OnRevelationCardImpact);
-                }
+                FlushPendingCardFlowAnimations(followUpDraws, 0f);
 
                 return;
             }

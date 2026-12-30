@@ -101,7 +101,15 @@ namespace FE.Presentation
                     enemy.Id,
                     out BattleUnitView enemyView))
             {
-                ExecuteWaitFallbackImmediate(enemy);
+                // A missing visual must not change the AI's chosen action.
+                var immediate = commandProcessor.Execute(plan.CreateCommand());
+                if (!immediate.IsSuccess) ExecuteWaitFallbackImmediate(enemy);
+                else
+                {
+                    if (immediate.TrapTrigger.HasValue)
+                        gridMapView.RefreshOverlay(context.Map, immediate.TrapTrigger.Value.TrapGrid);
+                    unitsViewController.RefreshAfterCommand(context);
+                }
                 yield break;
             }
 
@@ -179,16 +187,11 @@ namespace FE.Presentation
 
             yield return enemyView.MoveToPositionByPathRoutine(visualPath, enemyMoveStepDuration);
 
-            BattleCommandResult result;
-
-            if (plan.ActionType == EnemyActionType.Attack &&
-                plan.TargetUnitId.HasValue)
+            bool attacking = plan.ActionType == EnemyActionType.Attack;
+            if (attacking)
             {
-                BattleUnit target =
-                    context.Units.GetUnitById(
-                        plan.TargetUnitId.Value);
-
-                if (target == null || target.IsDead)
+                if (!plan.TargetUnitId.HasValue ||
+                    context.Units.GetUnitById(plan.TargetUnitId.Value)?.IsOnBoard != true)
                 {
                     gridMapView.ClearSelected();
                     yield return ExecuteWaitFallback(enemy);
@@ -196,13 +199,11 @@ namespace FE.Presentation
                 }
 
                 combatPresentation?.BeginDeferringProgression();
-                result = commandProcessor.Execute(
-                    new MoveAndAttackCommand(
-                        enemy.Id,
-                        target.Id,
-                        plan.Destination,
-                        plan.EquipWeaponSlotIndex));
+            }
 
+            BattleCommandResult result = commandProcessor.Execute(plan.CreateCommand());
+            if (attacking)
+            {
                 if (result.IsSuccess &&
                     result.AttackResult.HasValue &&
                     targetView != null)
@@ -236,16 +237,6 @@ namespace FE.Presentation
             }
             else
             {
-                IBattleCommand command = plan.ActionType switch
-                {
-                    EnemyActionType.UseItem => new MoveAndUseItemCommand(
-                        enemy.Id, plan.Destination, plan.ItemSlotIndex),
-                    EnemyActionType.HealAlly when plan.TargetUnitId.HasValue => new MoveAndHealAllyCommand(
-                        enemy.Id, plan.TargetUnitId.Value, plan.Destination),
-                    _ => new MoveAndWaitCommand(enemy.Id, plan.Destination)
-                };
-                result = commandProcessor.Execute(command);
-
                 BattleUnitView healedView = result.HealAllyResult.HasValue ? targetView : enemyView;
                 int heal = result.HealAllyResult?.HealAmount ?? result.ItemUseResult?.HealAmount ?? 0;
                 if (heal > 0 && healedView != null)

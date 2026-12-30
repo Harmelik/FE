@@ -59,6 +59,8 @@ namespace FE.Presentation
         private TMP_Text detailHintText;
         private TMP_FontAsset safeFont;
         private bool isBuilt;
+        private TMP_Text lootLine;
+        private BattleMapEventState mapEvents;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private TMP_Text aiDebugLine;
         private BattleUnit displayedUnit;
@@ -96,9 +98,12 @@ namespace FE.Presentation
             Show(unit, null);
         }
 
-        public void Show(BattleUnit unit, BattleMap map)
+        public void Show(BattleUnit unit, BattleMap map) => Show(unit, map, null);
+
+        internal void Show(BattleUnit unit, BattleMap map, BattleMapEventState events)
         {
-            if (unit == null || unit.IsDead)
+            mapEvents = events;
+            if (unit == null || !unit.IsOnBoard)
             {
                 Hide();
                 return;
@@ -407,6 +412,26 @@ namespace FE.Presentation
             float totalHeight = BasePanelHeight +
                 (hasStatus ? ExtraStripHeight : 0f) +
                 (hasPassives ? ExtraStripHeight : 0f);
+            if (unit.IsOnBoard && unit.StolenChestIds.Count > 0)
+            {
+                if (lootLine == null)
+                {
+                    lootLine = CreateText("StolenChest", fwRoot, Vector2.zero, new Vector2(PanelWidth - 28f, 26f),
+                        string.Empty, 17f, TextAlignmentOptions.MidlineLeft, PrepUiTheme.GoldBright, FontStyles.Bold);
+                    lootLine.enableAutoSizing = true;
+                    lootLine.fontSizeMin = 11;
+                    lootLine.fontSizeMax = 17;
+                }
+                var chest = mapEvents?.GetInteractable(unit.StolenChestIds[0]);
+                string reward = chest == null ? "宝箱" :
+                    BattleInventoryOverflowModalView.RewardSummary(chest.Config, compact: true);
+                lootLine.text = $"◆ 携带赃物：《{reward}》  [击杀可夺回]";
+                lootLine.rectTransform.anchoredPosition = new Vector2(14f, nextY);
+                lootLine.gameObject.SetActive(true);
+                nextY -= ExtraStripHeight;
+                totalHeight += ExtraStripHeight;
+            }
+            else if (lootLine != null) lootLine.gameObject.SetActive(false);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (BattleAiDebugOptions.ShowEnemyAiDebugInfo && unit.Fac == Faction.Enemy)
             {

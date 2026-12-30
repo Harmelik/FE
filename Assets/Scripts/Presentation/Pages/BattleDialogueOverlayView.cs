@@ -24,6 +24,8 @@ namespace FE.Presentation
         private CanvasGroup toast;
         private readonly Queue<string> messages = new();
         private readonly HashSet<UnitId> spawned = new();
+        internal Action HandRewardRecovered { get; set; }
+        private int enemyCursor;
         private int cursor, page, openedFrame, lastAdvance = -1;
         private bool showing, announcing;
         private Action cancel, afterDialogue;
@@ -113,7 +115,7 @@ namespace FE.Presentation
         {
             if (string.IsNullOrWhiteSpace(message)) return;
             messages.Enqueue(message);
-            if (!announcing) StartCoroutine(ShowReports());
+            if (!announcing) reportRoutine = StartCoroutine(ShowReports());
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -130,6 +132,18 @@ namespace FE.Presentation
             Report(message);
         }
 #endif
+
+        private Coroutine reportRoutine;
+
+        private void StopReports()
+        {
+            if (reportRoutine != null) StopCoroutine(reportRoutine);
+            reportRoutine = null;
+            messages.Clear();
+            announcing = false;
+            toast.alpha = 0;
+            notice.text = string.Empty;
+        }
 
         private IEnumerator ShowReports()
         {
@@ -149,6 +163,51 @@ namespace FE.Presentation
 
         public void Sync(BattleContext battle)
         {
+            var actions = battle.MapEvents.EnemyActionLog;
+            if (enemyCursor > actions.Count)
+            {
+                StopReports();
+                enemyCursor = actions.Count;
+            }
+            bool refreshHand = false;
+            while (enemyCursor < actions.Count)
+            {
+                var action = actions[enemyCursor++];
+                var point = action.InteractableId is int id ? battle.MapEvents.GetInteractable(id)?.Config : null;
+                var name = battle.Units.GetUnitById(action.EnemyUnitId)?.DisplayName ?? "敌军";
+                string reward = point == null || action.Kind == EnemyMapEventKind.VillageDestroyed
+                    ? null : BattleInventoryOverflowModalView.RewardSummary(point, compact: true);
+                switch (action.Kind)
+                {
+                    case EnemyMapEventKind.ChestStolen:
+                        Report($"⚠ {name}盗走了宝箱《{reward}》，正逃往敌方逃跑点！");
+                        break;
+                    case EnemyMapEventKind.ChestRecovered:
+                        bool hand = HasReward(point, StageRewardKindCfg.CardToHand);
+                        refreshHand |= hand;
+                        string destination = hand ? "卡牌已入手牌" : "";
+                        if (HasReward(point, StageRewardKindCfg.CardUnlockPool)) destination += "  已解锁构筑卡";
+                        if (HasReward(point, StageRewardKindCfg.Weapon) || HasReward(point, StageRewardKindCfg.Item))
+                        {
+                            var killer = action.KillerUnitId is UnitId uid ? battle.Units.GetUnitById(uid) : null;
+                            if (killer?.Fac != Faction.Player || !killer.IsOnBoard) destination += "  物品已入库";
+                            else if (killer.Inventory.Count < BattleUnit.MaxInventoryCapacity) destination += "  物品已入背包";
+                            else destination += "  背包已满，超额物品入库";
+                        }
+                        Report($"★ 击破{name}，夺回《{reward}》！{destination}");
+                        break;
+                    case EnemyMapEventKind.Escaped:
+                        Report(point == null ? $"• {name}已从敌方逃跑点撤离战场。"
+                            : $"✕ {name}携《{reward}》逃离战场，战利品已永久丢失！");
+                        break;
+                    case EnemyMapEventKind.VillageDestroyed:
+                        var title = string.IsNullOrWhiteSpace(point?.Title) ? "村庄" : point.Title;
+                        Report($"✕ {name}摧毁了{title}，村庄奖励已永久作废！");
+                        break;
+                }
+            }
+            if (refreshHand) HandRewardRecovered?.Invoke();
+
             var log = battle.MapEvents.DialogueLog;
             if (cursor > log.Count) cursor = log.Count;
             foreach (var wave in battle.MapEvents.Reinforcements)
@@ -166,19 +225,22 @@ namespace FE.Presentation
             }
         }
 
+        private static bool HasReward(StageInteractableConfig point, StageRewardKindCfg kind) =>
+            point?.RewardKind == kind || point?.SecondaryRewardKind == kind;
+
         private readonly HashSet<int> announcedWaves = new();
 
         public void ResetAfterRewind()
         {
+            StopReports();
             StopAllCoroutines();
-            messages.Clear();
-            announcing = showing = false;
-            toast.alpha = 0;
+            showing = false;
             blocker.gameObject.SetActive(false);
             RestoreNavigation();
             afterDialogue = null;
             page = 0;
             cursor = context.MapEvents.DialogueLog.Count;
+            enemyCursor = context.MapEvents.EnemyActionLog.Count;
             spawned.Clear();
             foreach (var wave in context.MapEvents.Reinforcements)
                 if (wave.SpawnedUnitId.HasValue) spawned.Add(wave.SpawnedUnitId.Value);
