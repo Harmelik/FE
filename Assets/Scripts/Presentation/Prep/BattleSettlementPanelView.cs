@@ -51,7 +51,7 @@ namespace FE.Presentation
             }
         }
 
-        public void ShowVictory(BattleSettlementReport report, Action onContinue)
+        public void ShowVictory(BattleSettlementReport report, Action onContinue, int totalGold = 0)
         {
             if (report == null)
             {
@@ -142,8 +142,22 @@ namespace FE.Presentation
                 }
             }
 
-            victoryRewardsText.text =
-                $"战利品已存入运输队：{(rewardParts.Count > 0 ? string.Join("、", rewardParts) : "无")}{benchStr}";
+            var lines = new List<string>();
+            if (report.EarnedGold > 0 || totalGold > 0)
+                lines.Add($"<color=#F5D67A>本关金币 +{report.EarnedGold} G（总计 {totalGold} G）</color>");
+            var cards = new List<string>();
+            foreach (int id in report.NewlyUnlockedCardIds)
+                if (Config.Card.TryGet(id, out var card)) cards.Add(card.Name);
+            if (cards.Count > 0) lines.Add("永久解锁构筑卡牌：" + string.Join("、", cards));
+            var convoy = new List<string>();
+            foreach (int id in report.ConvoyWeaponIds)
+                if (Config.Weapon.TryGet(id, out var weapon)) convoy.Add(weapon.Name);
+            foreach (int id in report.ConvoyItemIds)
+                if (Config.Item.TryGet(id, out var item)) convoy.Add(item.Name);
+            if (convoy.Count > 0) lines.Add("探索战利品 · 运输队：" + string.Join("、", convoy));
+            if (rewardParts.Count > 0) lines.Add("通关固定奖励 · 运输队：" + string.Join("、", rewardParts));
+            victoryRewardsText.text = string.Join("\n", lines) + benchStr;
+            victoryRewardsText.transform.parent.gameObject.SetActive(victoryRewardsText.text.Length > 0);
 
             string btnLbl = report.NextStageId > 0
                 ? "自动存档并进入下一章整备 ▶"
@@ -169,9 +183,8 @@ namespace FE.Presentation
             defeatRoot.SetActive(true);
             backdropRoot.SetActive(true);
 
-            string reason = summary.Outcome.Reason == BattleOutcomeReason.CommanderDefeated
-                ? "我方指挥官阵亡"
-                : (summary.Outcome.Reason == BattleOutcomeReason.AllPlayersDefeated ? "我方全军撤退" : "战斗失败");
+            string reason = BattleOutcomeView.GetReason(summary.Outcome.Reason);
+            if (string.IsNullOrEmpty(reason)) reason = "战斗失败";
             string rwInfo = maxRewinds >= 0 ? $"{remainingRewinds} / {maxRewinds}" : "不限";
             defeatMetaText.text =
                 $"败因：{reason}   ·   当前回合：{summary.TurnNumber}\n" +
@@ -234,14 +247,14 @@ namespace FE.Presentation
             listHdr.rectTransform.anchoredPosition = new Vector2(0f, -134f);
             listHdr.rectTransform.sizeDelta = new Vector2(-60f, 24f);
 
-            victoryUnitsContent = PrepUnitPanelCommon.CreateScrollContent(vCard.transform, "UnitScroll", 30f, 30f, 178f, 166f, 8f);
+            victoryUnitsContent = PrepUnitPanelCommon.CreateScrollContent(vCard.transform, "UnitScroll", 30f, 30f, 238f, 166f, 8f);
 
             Image rewBox = PrepUiTheme.CreatePanel("RewardsBox", vCard.transform, PrepUiTheme.InkBgDark, PrepUiTheme.GoldDim);
             rewBox.rectTransform.anchorMin = new Vector2(0f, 0f);
             rewBox.rectTransform.anchorMax = new Vector2(1f, 0f);
             rewBox.rectTransform.pivot = new Vector2(0.5f, 0f);
             rewBox.rectTransform.anchoredPosition = new Vector2(0f, 92f);
-            rewBox.rectTransform.sizeDelta = new Vector2(-60f, 72f);
+            rewBox.rectTransform.sizeDelta = new Vector2(-60f, 132f);
 
             victoryRewardsText = PrepUiTheme.CreateText("VRewards", rewBox.transform, string.Empty, 15f, PrepUiTheme.TextPrimary, TextAlignmentOptions.Left, FontStyles.Normal, enableWordWrap: true);
             PrepUiTheme.Stretch(victoryRewardsText.rectTransform, 16f, 8f, 16f, 8f);

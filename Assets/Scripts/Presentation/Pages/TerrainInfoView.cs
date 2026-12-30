@@ -52,12 +52,15 @@ namespace FE.Presentation
             Hide();
         }
 
+        private UnityEngine.UI.Image markerPanel;
+        private TMP_Text markerText;
+
         public void Show(
             TerrainProfile terrain,
             bool hasUnitAbove,
             RectTransform unitInfoPanelRect,
             TileOverlayInstance? overlay = null,
-            IReadOnlyList<TileAuraEntry> tileAuras = null)
+            IReadOnlyList<TileAuraEntry> tileAuras = null, string marker = null)
         {
             if (terrain == null)
             {
@@ -68,6 +71,17 @@ namespace FE.Presentation
             EnsureBuilt();
             UpdatePosition(hasUnitAbove, unitInfoPanelRect);
             ApplyTerrainContent(terrain, overlay);
+            if (markerPanel == null)
+            {
+                markerPanel = PrepUiTheme.CreatePanel("MapMarker", rootRect, PrepUiTheme.InkBgDark, PrepUiTheme.GoldDim);
+                markerPanel.raycastTarget = false;
+                markerText = BattleDialogueOverlayView.Label(markerPanel.transform, "", 18, PrepUiTheme.GoldBright,
+                    0, 0, PanelWidth - 34, 34);
+            }
+            markerPanel.gameObject.SetActive(!string.IsNullOrEmpty(marker));
+            markerText.text = marker;
+            BattleDialogueOverlayView.Place(markerPanel.transform, 0,
+                restrictionObject != null && restrictionObject.activeSelf ? -175 : -137, PanelWidth - 28, 36, .5f, 1);
             ApplyTileAuras(tileAuras);
             SetVisible(true);
         }
@@ -426,6 +440,7 @@ namespace FE.Presentation
 
             bool hasRestriction = restrictionObject != null && restrictionObject.activeSelf;
             float startY = hasRestriction ? -156f : -118f;
+            if (markerPanel != null && markerPanel.gameObject.activeSelf) startY -= 42;
             passiveSlotRoot.anchoredPosition = new Vector2(0f, startY);
 
             const float badgeHeight = 26f;

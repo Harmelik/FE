@@ -69,6 +69,7 @@ namespace FE.Presentation
         private PrepSkillsPanelView skillsPanel;
         private PrepReclassPanelView reclassPanel;
         private PrepSaveLoadModalView saveLoadModal;
+        private int campaignGold;
         private Func<CampaignProgressState> getCampaignCallback;
         private Action<CampaignProgressState, string> onCampaignLoadedCallback;
         private Action onNewCampaignCallback;
@@ -85,8 +86,9 @@ namespace FE.Presentation
         public void BindSaveLoadCallbacks(
             Func<CampaignProgressState> getCampaign,
             Action<CampaignProgressState, string> onLoaded,
-            Action onNewCampaign)
+            Action onNewCampaign, int gold = 0)
         {
+            campaignGold = gold;
             getCampaignCallback = getCampaign;
             onCampaignLoadedCallback = onLoaded;
             onNewCampaignCallback = onNewCampaign;
@@ -498,11 +500,18 @@ namespace FE.Presentation
 
             StageConfig stage = session.Stage;
             Config.Difficulty.TryGet(stage.DifficultyId, out DifficultyConfig diff);
-            string objText = stage.ObjectiveType == StageObjectiveTypeCfg.DefeatBoss ? "击破敌军首领" : "全灭敌军";
+            string objText = stage.ObjectiveType switch
+            {
+                StageObjectiveTypeCfg.DefeatBoss => "击破敌军首领",
+                StageObjectiveTypeCfg.Seize => "指挥官压制据点",
+                StageObjectiveTypeCfg.Defend => "坚守防线",
+                StageObjectiveTypeCfg.Escape => "撤离战场",
+                _ => "全灭敌军"
+            };
             string rewindText = diff != null ? diff.RewindLimit.ToString() : "-";
 
             topStripTitleText.text = stage.Name;
-            topStripMetaText.text = $"目标：{objText}   |   回溯次数：{rewindText}   |   战役XP上限：{session.CampaignXpCap}";
+            topStripMetaText.text = $"目标：{objText}   |   回溯次数：{rewindText}   |   战役XP上限：{session.CampaignXpCap}   |   金币：{campaignGold} G";
 
             Config.Character.TryGet(session.CommanderId, out CharacterConfig cmdCh);
             rosterSummaryText.text = $"{session.DeployedCount}/{session.MaxDeployLimit} 人 · 主帅：{(cmdCh != null ? cmdCh.Name : "-")}";
@@ -880,7 +889,7 @@ namespace FE.Presentation
                 : (TileOverlayInstance?)null;
             IReadOnlyList<TileAuraEntry> auras = PassiveRuleEvaluator.QueryTileAuras(previewContext, grid.Value);
             RectTransform unitRect = hasUnit && unitInfoView != null ? unitInfoView.transform as RectTransform : null;
-            terrainInfoView?.Show(terrain, hasUnit, unitRect, overlay, auras);
+            terrainInfoView?.Show(terrain, hasUnit, unitRect, overlay, auras, BattleMapMarkerView.Describe(previewContext, grid.Value));
         }
 
         private void HideHoverPanels()

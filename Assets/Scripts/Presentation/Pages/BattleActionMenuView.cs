@@ -287,13 +287,49 @@ namespace FE.Presentation
                 (hasSkillOption && skillButton != null ? 1 : 0) +
                 (hasItemOption && itemButton != null ? 1 : 0) +
                 (hasTradeOption && tradeButton != null ? 1 : 0);
+            ClearMapActions();
+            regularExtras = extraButtons;
             RefreshPanelHeight(extraButtons);
             SetVisible(true);
             SelectDefaultButton();
         }
 
+        private readonly System.Collections.Generic.List<Button> mapButtons = new();
+        private int mapCount, regularExtras;
+
+        public void AddMapAction(string label, Action callback)
+        {
+            if (!isReady || attackButton == null) return;
+            if (mapCount == mapButtons.Count)
+            {
+                var clone = Instantiate(attackButton, attackButton.transform.parent, false);
+                clone.name = "MapAction";
+                clone.transform.SetSiblingIndex(waitButton.transform.GetSiblingIndex());
+                mapButtons.Add(clone);
+            }
+            var button = mapButtons[mapCount++];
+            button.gameObject.SetActive(true);
+            button.interactable = true;
+            button.onClick = new Button.ButtonClickedEvent();
+            button.onClick.AddListener(() => callback());
+            var text = button.GetComponentInChildren<TMP_Text>(true);
+            if (text != null) text.text = label;
+            RefreshPanelHeight(regularExtras + mapCount);
+        }
+
+        private void ClearMapActions()
+        {
+            foreach (var button in mapButtons)
+            {
+                button.onClick.RemoveAllListeners();
+                button.gameObject.SetActive(false);
+            }
+            mapCount = 0;
+        }
+
         public void Hide()
         {
+            ClearMapActions();
             onAttack = null;
             onSkill = null;
             onItem = null;

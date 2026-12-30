@@ -252,7 +252,7 @@ namespace FE.Presentation
             unitsViewController.RefreshAfterCommand(context);
             foreach (BattleUnit unit in context.Units.AllUnits)
             {
-                if (!unit.IsDead &&
+                if (unit.IsOnBoard &&
                     unit.Fac == Faction.Player &&
                     unitsViewController.TryGetUnitViewById(unit.Id, out BattleUnitView unitView))
                 {
@@ -425,7 +425,7 @@ namespace FE.Presentation
             for (int i = 0; i < grids.Count; i++)
             {
                 BattleUnit target = context.Units.GetUnitByGrid(grids[i]);
-                if (target != null && !target.IsDead && !validTargets.Contains(target))
+                if (target != null && target.IsOnBoard && !validTargets.Contains(target))
                 {
                     validTargets.Add(target);
                 }
@@ -485,7 +485,7 @@ namespace FE.Presentation
             {
                 BattleUnit caster = context.Units.GetUnitById(stagedCasterUnitId.Value);
                 valid = caster != null &&
-                    !caster.IsDead &&
+                    caster.IsOnBoard &&
                     !caster.HasActed &&
                     CardTargetQuery.GetValidCasterDestinations(
                         context,
@@ -887,7 +887,7 @@ namespace FE.Presentation
                 {
                     foreach (BattleUnit unit in context.Units.AllUnits)
                     {
-                        if (!unit.IsDead && unit.Fac == Faction.Player && validAimGrids.Add(unit.CurGrid))
+                        if (unit.IsOnBoard && unit.Fac == Faction.Player && validAimGrids.Add(unit.CurGrid))
                         {
                             validAimGridList.Add(unit.CurGrid);
                         }
@@ -1162,7 +1162,7 @@ namespace FE.Presentation
                         // Self-target commander card cleared (e.g., 法力短缺)
                         foreach (BattleUnit unit in context.Units.AllUnits)
                         {
-                            if (!unit.IsDead &&
+                            if (unit.IsOnBoard &&
                                 unit.Fac == Faction.Player &&
                                 unitsViewController != null &&
                                 unitsViewController.TryGetUnitViewById(unit.Id, out BattleUnitView commanderView))

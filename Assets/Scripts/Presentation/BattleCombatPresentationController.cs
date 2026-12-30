@@ -27,6 +27,7 @@ namespace FE.Presentation
         private BattleClashHudView clashHudView;
         private BattleCritCutInView critCutInView;
         private BattleLevelUpToastView levelUpToastView;
+        internal bool IsPresentingCombat => activeCombatantA != null;
         private BattleUnitView activeCombatantA;
         private BattleUnitView activeCombatantB;
 

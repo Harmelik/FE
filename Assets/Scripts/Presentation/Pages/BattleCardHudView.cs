@@ -478,7 +478,9 @@ namespace FE.Presentation
 
             if (drawPileCountText != null)
             {
-                drawPileCountText.text = $"抽牌 {context.Cards.DrawPile.Count}";
+                drawPileCountText.enableAutoSizing = true;
+                drawPileCountText.fontSizeMin = 12;
+                drawPileCountText.text = $"抽牌 {context.Cards.DrawPile.Count}\n手牌 {context.Cards.Hand.Count}/{context.Cards.Rules.MaxHandSize}";
             }
 
             if (discardPileCountText != null)

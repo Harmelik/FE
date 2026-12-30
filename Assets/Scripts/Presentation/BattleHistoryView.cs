@@ -895,6 +895,17 @@ namespace FE.Presentation
                     }
                     break;
                 }
+                case BattleHistoryActionType.Seize:
+                case BattleHistoryActionType.Escape:
+                case BattleHistoryActionType.Interact:
+                {
+                    string action = entry.PrimaryActionType == BattleHistoryActionType.Seize ? "压制" :
+                        entry.PrimaryActionType == BattleHistoryActionType.Escape ? "撤离" : "探索";
+                    title = $"{actorName} · {action}";
+                    sub = entry.Destination.HasValue
+                        ? $"({entry.Destination.Value.x}, {entry.Destination.Value.y}){tradeSuffix}" : tradeSuffix;
+                    break;
+                }
                 case BattleHistoryActionType.Wait:
                 {
                     title = $"{actorName} · 待机";

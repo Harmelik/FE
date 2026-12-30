@@ -57,11 +57,14 @@ namespace FE.Presentation
             this.coordinator = coordinator;
         }
 
+        internal BattleDialogueOverlayView Events { get; set; }
+
         public IEnumerator PlayEnemyPhaseRoutine()
         {
             if (BattleOutcome.HasValue) yield break;
             while (context.Turns.CurrentPhase == BattlePhase.EnemyPhase)
             {
+                while (Events != null && Events.Pending) yield return null;
                 EnemyActionPlan plan;
                 using (PlanMarker.Auto())
                 {
@@ -70,6 +73,7 @@ namespace FE.Presentation
 
                 BattleUnit enemy = context.Units.GetUnitById(plan.UnitId);
                 yield return ExecuteEnemyAction(enemy, plan);
+                while (Events != null && Events.Pending) yield return null;
 
                 if (BattleOutcome.HasValue || context.Turns.CurrentPhase != BattlePhase.EnemyPhase)
                 {

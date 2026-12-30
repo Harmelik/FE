@@ -59,6 +59,17 @@ namespace FE.Presentation
             cameraController = controller;
         }
 
+        internal BattleMapMarkerView Markers { get; set; }
+
+        // Preview restores bypass the command processor. Do not consume dialogue or report rewards.
+        private void RefreshSnapshotViews()
+        {
+            gridMapView.RefreshTerrain(context.Map);
+            unitsViewController.SyncRoster(context);
+            unitsViewController.RefreshAfterCommand(context);
+            Markers?.Refresh(context);
+        }
+
         public void BeginPreview()
         {
             if (context == null || previewBackup != null)
@@ -83,8 +94,7 @@ namespace FE.Presentation
             }
 
             BattleSnapshotService.Restore(context, entry.BeforeState);
-            gridMapView.RefreshTerrain(context.Map);
-            unitsViewController.RefreshAfterCommand(context);
+            RefreshSnapshotViews();
 
             GridCoord? focusGrid = ResolveRewindFocusGrid(entry);
             if (focusGrid.HasValue)
@@ -101,8 +111,7 @@ namespace FE.Presentation
             }
 
             BattleSnapshotService.Restore(context, previewBackup);
-            gridMapView.RefreshTerrain(context.Map);
-            unitsViewController.RefreshAfterCommand(context);
+            RefreshSnapshotViews();
         }
 
         public void EndPreviewAndRestoreLive()
@@ -116,8 +125,7 @@ namespace FE.Presentation
             previewBackup = null;
             BattleSnapshotService.Restore(context, backup);
             cameraController?.ForceExitCombatFocus();
-            gridMapView.RefreshTerrain(context.Map);
-            unitsViewController.RefreshAfterCommand(context);
+            RefreshSnapshotViews();
             selectionController.RefreshAfterRewind(context);
             cardInteractionController?.RefreshAfterRewind();
             turnController?.RefreshAfterRewind();
@@ -130,6 +138,7 @@ namespace FE.Presentation
                 BattleSnapshot backup = previewBackup;
                 previewBackup = null;
                 BattleSnapshotService.Restore(context, backup);
+                RefreshSnapshotViews();
             }
 
             return TryRewindToBefore(historyIndex);
@@ -153,8 +162,7 @@ namespace FE.Presentation
             }
 
             cameraController?.ForceExitCombatFocus();
-            gridMapView.RefreshTerrain(context.Map);
-            unitsViewController.RefreshAfterCommand(context);
+            RefreshSnapshotViews();
             selectionController.RefreshAfterRewind(context);
             cardInteractionController?.RefreshAfterRewind();
             turnController?.RefreshAfterRewind();

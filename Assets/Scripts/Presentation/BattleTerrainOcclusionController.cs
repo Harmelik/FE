@@ -144,7 +144,7 @@ namespace FE.Presentation
             for (int i = 0; i < units.Count; i++)
             {
                 BattleUnit unit = units[i];
-                if (unit == null || unit.IsDead)
+                if (unit == null || !unit.IsOnBoard)
                 {
                     continue;
                 }

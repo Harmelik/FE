@@ -1,4 +1,6 @@
 using FE.Core;
+using FE.Core.Config;
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -79,6 +81,7 @@ namespace FE.Presentation
         public event Action<bool> GlobalDangerZoneChanged;
 
         public bool IsGlobalDangerZoneVisible => isGlobalDangerZoneVisible;
+        internal bool IsResolvingCombat => battleStatus == BattleStatus.ResolvingCombat;
         public bool IsUnitDetailOpen => battleStatus == BattleStatus.UnitDetail;
 
         public bool CanOpenBattleMenu =>
@@ -381,6 +384,7 @@ namespace FE.Presentation
 
             preMoveEquippedWeaponIndex = selectedUnit.EquippedWeaponIndex;
             pendingQuickEngagePlan = quickEngage;
+            previewPath = path;
             previewGrid = destination;
             ChangeState(BattleStatus.MovePreviewing);
             this.curOpUnitView = unitView;
@@ -546,6 +550,7 @@ namespace FE.Presentation
             preMoveEquippedWeaponIndex = null;
             unitView.RefreshToDefaultPosition();
             ClearAllSelectionStatus(unit);
+            if (result.BattleOutcome.HasValue) EnterBattleEnded(result.BattleOutcome.Value);
         }
 
         private void CommitMoveAndAttack(BattleUnit attacker, bool skipWeaponSelect = false)
@@ -1046,7 +1051,7 @@ namespace FE.Presentation
             var aliveUnits = new List<BattleUnit>();
             foreach (BattleUnit unit in context.Units.AllUnits)
             {
-                if (!unit.IsDead && unit.Fac == Faction.Player)
+                if (unit.IsOnBoard && unit.Fac == Faction.Player)
                 {
                     aliveUnits.Add(unit);
                 }
@@ -1054,7 +1059,7 @@ namespace FE.Presentation
 
             foreach (BattleUnit unit in context.Units.AllUnits)
             {
-                if (!unit.IsDead && unit.Fac != Faction.Player)
+                if (unit.IsOnBoard && unit.Fac != Faction.Player)
                 {
                     aliveUnits.Add(unit);
                 }
@@ -1078,7 +1083,7 @@ namespace FE.Presentation
 
         private void ShowInspectedDetailUnit(BattleUnit unit)
         {
-            if (unit == null || unit.IsDead || unitDetailView == null)
+            if (unit == null || !unit.IsOnBoard || unitDetailView == null)
             {
                 CloseUnitDetail();
                 return;
@@ -1113,7 +1118,7 @@ namespace FE.Presentation
             }
 
             BattleUnit unit = context.Units.GetUnitByGrid(gridCursor.CurrentGrid.Value);
-            return unit != null && !unit.IsDead ? unit : null;
+            return unit != null && unit.IsOnBoard ? unit : null;
         }
 
         private void CycleUnactedPlayerUnit(int delta)
@@ -1126,7 +1131,7 @@ namespace FE.Presentation
             var candidates = new List<BattleUnit>();
             foreach (BattleUnit unit in context.Units.AllUnits)
             {
-                if (!unit.IsDead &&
+                if (unit.IsOnBoard &&
                     unit.Fac == Faction.Player &&
                     context.Turns.CanUnitAct(unit))
                 {
@@ -1281,6 +1286,7 @@ namespace FE.Presentation
                 battleUnitsViewController.RefreshAfterCommand(context);
                 ClearInactiveEnemySelections();
                 ClearAllSelectionStatus(attacker);
+                if (result.BattleOutcome.HasValue) EnterBattleEnded(result.BattleOutcome.Value);
                 return;
             }
 
@@ -1418,6 +1424,83 @@ namespace FE.Presentation
                 canTrade,
                 tradeAction,
                 canCancel: !hasCommittedTradeThisAction);
+
+            if (Events == null || previewPath == null) return;
+            if (selectedUnit.IsCommander && context.Objective is SeizeBattleObjective seize &&
+                seize.SeizeGrids.Contains(destination))
+                actionMenuView.AddMapAction("压制", () =>
+                    CommitMapAction(selectedUnit, new MoveAndSeizeCommand(selectedUnit.Id, previewPath)));
+            if (context.Objective is EscapeBattleObjective escape && escape.Mode != StageEscapeModeCfg.None &&
+                escape.EscapeGrids.Contains(destination))
+                actionMenuView.AddMapAction("撤离", () => Escape(selectedUnit, escape.Mode));
+            foreach (var point in context.MapEvents.Interactables)
+                if (point.Grid == destination && point.Status == MapInteractableStatus.Intact)
+                    actionMenuView.AddMapAction(point.Config.Kind == StageInteractableKindCfg.Chest ? "开箱" : "访问",
+                        () => Interact(selectedUnit, point));
+        }
+
+        internal BattleDialogueOverlayView Events { get; set; }
+        private IReadOnlyList<GridCoord> previewPath;
+
+        private void Escape(BattleUnit unit, StageEscapeModeCfg mode)
+        {
+            void Submit() => CommitMapAction(unit, new MoveAndEscapeCommand(unit.Id, previewPath));
+            if (unit.IsCommander && mode == StageEscapeModeCfg.CommanderLastLeaveTrauma)
+            {
+                var allies = BattleEscapeQuery.GetUnescapedAlliesOnCommanderEscape(context);
+                if (allies.Count > 0)
+                {
+                    actionMenuView.Hide();
+                    BattleEscapeConfirmModalView.Show(Events, allies, Submit, ShowMoveActionMenu);
+                    return;
+                }
+            }
+            Submit();
+        }
+
+        private void Interact(BattleUnit unit, MapInteractable point)
+        {
+            void Submit(int? choice) => CommitMapAction(unit,
+                new MoveAndInteractCommand(unit.Id, previewPath, point.Id, choice), point);
+            if (!MapInteractableQuery.NeedsOverflowChoice(unit, point))
+            {
+                Submit(null);
+                return;
+            }
+            actionMenuView.Hide();
+            BattleInventoryOverflowModalView.Show(Events, unit, point.Config,
+                MapInteractableQuery.GetSendableSlots(unit, point), index => Submit(index), ShowMoveActionMenu);
+        }
+
+        private void CommitMapAction(BattleUnit unit, MapActionCommand command, MapInteractable point = null)
+        {
+            // Snapshot before applying the preview equipment, preserving any earlier trade steps.
+            int? desired = PreparePreMoveWeaponForCommand(unit);
+            if (desired.HasValue)
+            {
+                commandProcessor.BeginUnitAction(unit.Id);
+                unit.TryEquipWeaponAt(desired.Value);
+            }
+            var result = commandProcessor.Execute(command);
+            if (!result.IsSuccess)
+            {
+                if (desired.HasValue && !hasCommittedTradeThisAction) commandProcessor.CancelUnitAction();
+                Events.Report(result.ErrorMessage);
+                ShowMoveActionMenu();
+                return;
+            }
+            if (result.TrapTrigger.HasValue)
+            {
+                gridMapView.RefreshOverlay(context.Map, result.TrapTrigger.Value.TrapGrid);
+                Events.Report("触发陷阱，行动中断");
+            }
+            else if (point?.Status == MapInteractableStatus.Claimed)
+                Events.Report(BattleInventoryOverflowModalView.RewardText(point.Config));
+            battleUnitsViewController.RefreshAfterCommand(context);
+            ClearAllSelectionStatus(unit);
+            HideHoverInfoPanels();
+            cardInteractionController?.RefreshHud();
+            if (result.BattleOutcome.HasValue) EnterBattleEnded(result.BattleOutcome.Value);
         }
 
         private List<BattleUnit> FindAdjacentAliveAllies(BattleUnit actor, GridCoord destination)
@@ -1432,7 +1515,7 @@ namespace FE.Presentation
             for (int i = 0; i < all.Count; i++)
             {
                 BattleUnit other = all[i];
-                if (other == null || other.IsDead || other.Fac != Faction.Player || other.Id == actor.Id)
+                if (other == null || !other.IsOnBoard || other.Fac != Faction.Player || other.Id == actor.Id)
                 {
                     continue;
                 }
@@ -2443,7 +2526,7 @@ namespace FE.Presentation
         public void OnClickPlayer(BattleUnit unit)
         {
             if (unit == null ||
-                unit.IsDead ||
+                !unit.IsOnBoard ||
                 unit.Fac != Faction.Player ||
                 !context.Turns.CanUnitAct(unit))
             {
@@ -2509,7 +2592,7 @@ namespace FE.Presentation
 
         public void OnClickEnemies(BattleUnit unit)
         {
-            if (unit == null || unit.IsDead || unit.Fac != Faction.Enemy) return;
+            if (unit == null || !unit.IsOnBoard || unit.Fac != Faction.Enemy) return;
 
             ClearHoveredUnitRange();
             bool isTracked = enemyRangeSelection.Toggle(unit.Id);
@@ -3004,7 +3087,7 @@ namespace FE.Presentation
 
             GridCoord coord = grid.Value;
             BattleUnit unit = context.Units.GetUnitByGrid(coord);
-            bool hasUnitAbove = unit != null && !unit.IsDead && unitInfoView != null;
+            bool hasUnitAbove = unit != null && unit.IsOnBoard && unitInfoView != null;
 
             if (hasUnitAbove)
             {
@@ -3024,7 +3107,7 @@ namespace FE.Presentation
                 hasUnitAbove,
                 unitInfoView != null ? unitInfoView.PanelRect : null,
                 overlay,
-                tileAuras);
+                tileAuras, BattleMapMarkerView.Describe(context, coord));
         }
 
         private void HideHoverInfoPanels()

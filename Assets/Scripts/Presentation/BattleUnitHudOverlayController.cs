@@ -72,6 +72,23 @@ namespace FE.Presentation
             depthSortOrder.Clear();
         }
 
+        public void UnregisterUnit(BattleUnitView view)
+        {
+            for (int i = entries.Count - 1; i >= 0; i--)
+            {
+                if (entries[i].UnitView != view) continue;
+                var bar = entries[i].BarView;
+                if (bar != null)
+                {
+                    bar.gameObject.SetActive(false);
+                    Destroy(bar.gameObject);
+                }
+                entries.RemoveAt(i);
+            }
+            depthSortOrder.Clear();
+            for (int i = 0; i < entries.Count; i++) depthSortOrder.Add(i);
+        }
+
         public BattleUnitHealthBarView RegisterUnit(
             BattleUnitView unitView,
             BattleUnit unit)

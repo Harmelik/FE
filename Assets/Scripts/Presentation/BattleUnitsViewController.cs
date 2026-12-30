@@ -14,6 +14,11 @@ namespace FE.Presentation
         [SerializeField] private BattleUnitView unitView;
         private Dictionary<UnitId, BattleUnitView> unitViews;
 
+        private GridGeometry geometry;
+        private GridMapView map;
+        private BattleUnitHudOverlayController overlay;
+        private readonly List<UnitId> stale = new();
+
         public void Init(
             BattleContext context,
             GridGeometry gg,
@@ -22,13 +27,47 @@ namespace FE.Presentation
         {
             ClearAllUnits(hudOverlay);
             unitViews = new Dictionary<UnitId, BattleUnitView>();
+            geometry = gg;
+            map = gridMapView;
+            overlay = hudOverlay;
+            SyncRoster(context);
+        }
+
+        // Death animations own visibility until RefreshAfterCommand.
+        public void SyncRoster(BattleContext context)
+        {
+            stale.Clear();
+            foreach (var pair in unitViews)
+            {
+                var view = pair.Value;
+                if (view != null && ReferenceEquals(view.BoundUnit, context.Units.GetUnitById(pair.Key))) continue;
+                stale.Add(pair.Key);
+                overlay?.UnregisterUnit(view);
+                if (view == null) continue;
+                view.gameObject.SetActive(false);
+                Destroy(view.gameObject);
+            }
+            foreach (var id in stale) unitViews.Remove(id);
             foreach (var unit in context.Units.AllUnits)
             {
-                var newUnitView = GameObject.Instantiate(unitView, this.transform);
-                newUnitView.Init(unit, gg, gridMapView);
-                newUnitView.name = $"Unit_{unit.Id}_{unit.DisplayName}";
-                hudOverlay?.RegisterUnit(newUnitView, unit);
-                unitViews.Add(unit.Id, newUnitView);
+                if (!unitViews.TryGetValue(unit.Id, out var view))
+                {
+                    view = Instantiate(unitView, transform);
+                    view.Init(unit, geometry, map);
+                    view.name = $"Unit_{unit.Id}_{unit.DisplayName}";
+                    overlay?.RegisterUnit(view, unit);
+                    unitViews.Add(unit.Id, view);
+                    view.SetGrayed(unit.HasActed);
+                    view.gameObject.SetActive(unit.IsOnBoard);
+                }
+                if (unit.IsEscaped) view.gameObject.SetActive(false);
+                else if (unit.IsOnBoard && !view.gameObject.activeSelf)
+                {
+                    view.gameObject.SetActive(true);
+                    view.RefreshToDefaultPosition();
+                    view.SetGrayed(unit.HasActed);
+                    view.RefreshHealth();
+                }
             }
         }
 
@@ -81,11 +120,11 @@ namespace FE.Presentation
                     continue;
                 }
 
-                view.gameObject.SetActive(!unit.IsDead);
+                view.gameObject.SetActive(unit.IsOnBoard);
                 view.ClearHealthPreview();
                 view.SetCombatHealthBarHidden(false);
 
-                if (!unit.IsDead)
+                if (unit.IsOnBoard)
                 {
                     view.RefreshToDefaultPosition();
                     view.SetGrayed(unit.HasActed);
@@ -104,7 +143,7 @@ namespace FE.Presentation
 
             foreach (BattleUnit unit in context.Units.AllUnits)
             {
-                if (unit.IsDead ||
+                if (!unit.IsOnBoard ||
                     !unitViews.TryGetValue(unit.Id, out BattleUnitView view) ||
                     view == null)
                 {

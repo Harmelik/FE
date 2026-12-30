@@ -111,7 +111,7 @@ namespace FE.Presentation
             };
         }
 
-        private static string GetReason(
+        internal static string GetReason(
             BattleOutcomeReason reason)
         {
             return reason switch
@@ -119,13 +119,18 @@ namespace FE.Presentation
                 BattleOutcomeReason.AllEnemiesDefeated =>
                     "All enemies defeated",
                 BattleOutcomeReason.AllPlayersDefeated =>
-                    "All player units defeated",
+                    "我方全军撤退",
                 BattleOutcomeReason.BothSidesDefeated =>
-                    "Both sides defeated",
+                    "双方全军撤退",
                 BattleOutcomeReason.BossDefeated =>
                     "Enemy commander defeated",
                 BattleOutcomeReason.CommanderDefeated =>
                     "我方指挥官阵亡",
+                BattleOutcomeReason.Seized => "指挥官已压制据点",
+                BattleOutcomeReason.DefenseHeld => "坚守成功",
+                BattleOutcomeReason.DefensePointBreached => "防线据点失守",
+                BattleOutcomeReason.Escaped => "撤离完成",
+                BattleOutcomeReason.TurnLimitExceeded => "超过回合上限",
                 _ => string.Empty
             };
         }

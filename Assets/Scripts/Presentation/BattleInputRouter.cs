@@ -60,8 +60,11 @@ namespace FE.Presentation
             ValidateAxis("CameraVertical");
         }
 
+        internal BattleDialogueOverlayView Events { get; set; }
+
         private void Update()
         {
+            if (Events != null && Events.BlocksInput) return;
             UpdateInputMode();
             if (WorldInputEnabled)
             {

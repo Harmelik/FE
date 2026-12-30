@@ -55,7 +55,7 @@ namespace FE.Presentation
 
             foreach (BattleUnit unit in context.Units.AllUnits)
             {
-                if (!unit.IsDead &&
+                if (unit.IsOnBoard &&
                     unit.Fac == Faction.Player &&
                     context.Map.IsInside(unit.CurGrid))
                 {

@@ -162,8 +162,42 @@ namespace FE.Presentation
             StartLiveBattle(context, reuseExistingMapAndCamera: false);
         }
 
+        private BattleDialogueOverlayView battleEvents;
+        private BattleMapMarkerView markers;
+        private int observedRewinds;
+
+        private void RefreshMapEvents(BattleContext battle)
+        {
+            battleUnitsViewController.SyncRoster(battle);
+            markers.Refresh(battle);
+            if (activeCommandProcessor.RewindCount != observedRewinds)
+            {
+                observedRewinds = activeCommandProcessor.RewindCount;
+                battleEvents.ResetAfterRewind();
+                battleUnitsViewController.RefreshAfterCommand(battle);
+            }
+            battleEvents.Sync(battle);
+        }
+
+        private void ReleaseMapEvents()
+        {
+            if (activeCommandProcessor != null) activeCommandProcessor.StateChanged -= RefreshMapEvents;
+            if (battleEvents != null)
+            {
+                battleEvents.gameObject.SetActive(false);
+                Destroy(battleEvents.gameObject);
+            }
+            if (markers != null)
+            {
+                markers.gameObject.SetActive(false);
+                Destroy(markers.gameObject);
+            }
+            if (battleInputRouter != null) battleInputRouter.Events = null;
+        }
+
         private void TeardownPreviousLiveBattle(bool enteringPrep)
         {
+            ReleaseMapEvents();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (activeCommandProcessor != null)
                 activeCommandProcessor.StateChanged -= SyncAiDifficultyAfterRewind;
@@ -214,6 +248,7 @@ namespace FE.Presentation
                 battleRandomSeed);
 
             EnsureCoreSceneControllers(previewContext, out GridGeometry gg);
+            markers = BattleMapMarkerView.Create(previewContext, gridMap, cellSize);
             EnsureUnitInfoView();
             EnsureTerrainInfoView();
             EnsureUnitDetailView();
@@ -249,7 +284,7 @@ namespace FE.Presentation
                     return activeCampaign;
                 },
                 OnCampaignLoadedFromPrep,
-                OnNewCampaignFromPrep);
+                OnNewCampaignFromPrep, activeCampaign.Gold);
             prepScreenController.Init(
                 prepSessionState,
                 previewContext,
@@ -377,8 +412,6 @@ namespace FE.Presentation
             commandProcessor.StateChanged += SyncAiDifficultyAfterRewind;
             ApplyAiDebugOptions();
 #endif
-            BattleObjectiveHudView objectiveHudView = BindObjectiveHud(context, commandProcessor);
-            if (objectiveHudView != null) objectiveHudView.gameObject.SetActive(true);
             if (battleCardHudView != null) battleCardHudView.gameObject.SetActive(true);
             EnsureLevelUpToastView();
             EnsureSettlementPanelView();
@@ -425,6 +458,19 @@ namespace FE.Presentation
             EnsureUnitDetailView();
             levelUpToastView?.Bind(commandProcessor, context, battleInputRouter, RefreshUnitInfoAfterLevelUp);
 
+            battleEvents = BattleDialogueOverlayView.Create(context, battleSelectionController, battleCombatPresentationController, levelUpToastView);
+            markers = BattleMapMarkerView.Create(context, gridMap, cellSize);
+            observedRewinds = 0;
+            commandProcessor.StateChanged += RefreshMapEvents;
+            battleInputRouter.Events = battleEvents;
+            battleSelectionController.Events = battleEvents;
+            // Reset the event queue before the HUD reports a rewind-related objective change.
+            BattleObjectiveHudView objectiveHudView = BindObjectiveHud(context, commandProcessor);
+            if (objectiveHudView != null)
+            {
+                objectiveHudView.Events = battleEvents;
+                objectiveHudView.gameObject.SetActive(true);
+            }
             battleSelectionController.Init(gridMap, context,
                 battleInputRouter,
                 gridCursorController,
@@ -456,6 +502,7 @@ namespace FE.Presentation
                 battleUnitsViewController,
                 battleSelectionController,
                 battleCardInteractionController);
+            RewindCoordinator.Markers = markers;
             enemyAiDebugView = GetComponent<EnemyAiDebugView>();
             if (enemyAiDebugView == null)
             {
@@ -471,6 +518,7 @@ namespace FE.Presentation
                     gameObject.AddComponent<BattleEnemyPhaseController>();
             }
 
+            battleEnemyPhaseController.Events = battleEvents;
             battleEnemyPhaseController.Init(
                 context,
                 commandProcessor,
@@ -542,7 +590,8 @@ namespace FE.Presentation
                 battleTurnPresentationController);
 
             EnsureBattleMenu();
-            EnsureBattleOutcomeView();
+            bool campaignBattle = useLubanStage && prepSessionState != null && activeCampaign != null;
+            if (!campaignBattle) EnsureBattleOutcomeView();
             battleSceneFlowController =
                 GetComponent<BattleSceneFlowController>();
             if (battleSceneFlowController == null)
@@ -552,7 +601,7 @@ namespace FE.Presentation
                         BattleSceneFlowController>();
             }
 
-            if (useLubanStage && prepSessionState != null && activeCampaign != null)
+            if (campaignBattle)
             {
                 battleSceneFlowController.InitForCampaign(
                     context,
@@ -573,6 +622,7 @@ namespace FE.Presentation
                     battleOutcomeView);
             }
 
+            RefreshMapEvents(context);
             if (context.Cards != null && context.Cards.IsMulliganPending)
             {
                 battleSelectionController.SetMulliganInspectMode(true);
@@ -602,10 +652,7 @@ namespace FE.Presentation
 
             void ShowVictoryPanel()
             {
-                settlementPanelView.ShowVictory(report, () =>
-                {
-                    StartPrepScreen(activeLubanMapConfig);
-                });
+                settlementPanelView.ShowVictory(report, () => StartPrepScreen(activeLubanMapConfig), activeCampaign.Gold);
             }
 
             if (levelUpToastView != null)
@@ -1172,6 +1219,7 @@ namespace FE.Presentation
 
         private void OnDestroy()
         {
+            ReleaseMapEvents();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (activeCommandProcessor != null)
                 activeCommandProcessor.StateChanged -= SyncAiDifficultyAfterRewind;

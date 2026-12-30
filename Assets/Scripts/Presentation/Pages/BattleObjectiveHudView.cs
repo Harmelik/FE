@@ -1,5 +1,6 @@
 using System;
 using FE.Core;
+using FE.Core.Config;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -52,6 +53,7 @@ namespace FE.Presentation
             }
 
             Unbind();
+            lastBonus = null;
             context = battleContext;
             commandProcessor = processor;
             commandProcessor.StateChanged += Refresh;
@@ -70,23 +72,76 @@ namespace FE.Presentation
                 battleContext.Objective.GetProgress(
                     battleContext);
 
-            string objective =
-                GetObjectiveLabel(
-                    battleContext.Objective.Kind);
-            string status = progress.IsSatisfied
-                ? "OBJECTIVE COMPLETE"
-                : $"Defeated: {progress.Completed} / " +
-                  $"{progress.Required}";
+            bool complete = progress.IsSatisfied;
+            string ratio = $"{progress.Completed} / {progress.Required}";
+            string main;
+            switch (battleContext.Objective)
+            {
+                case DefendBattleObjective defense:
+                    bool breached = defense.IsBreached(battleContext);
+                    main = $"坚守 {ratio} 回合" + (defense.DefendGrids.Count == 0 ? "" :
+                        breached ? "  ·  <color=#FF7474>防线失守</color>" : "  ·  防线稳固");
+                    complete &= !breached;
+                    break;
+                case EscapeBattleObjective escape:
+                    int escaped = 0, living = 0;
+                    foreach (var ally in battleContext.Units.AllUnits)
+                    {
+                        if (ally.Fac != Faction.Player || ally.IsDead) continue;
+                        living++;
+                        if (ally.IsEscaped) escaped++;
+                    }
+                    main = $"撤离 {escaped} / {living} 人\n" +
+                        (escape.Mode == StageEscapeModeCfg.CommanderLastLeaveTrauma
+                            ? "模式 B · 指挥官撤离即结束，留守者受创伤" : "模式 A · 全员撤离，顺序不限");
+                    break;
+                case SeizeBattleObjective _:
+                    main = complete ? "压制 · 已占领据点" : "压制 · 指挥官占领据点  0 / 1";
+                    break;
+                case DefeatBossBattleObjective _:
+                    main = $"斩首 · 击破敌军首领  {ratio}";
+                    break;
+                default:
+                    bool waves = BattleReinforcementService.HasPendingWaves(battleContext);
+                    complete &= !waves;
+                    main = $"全灭敌军  {ratio}" + (waves ? "  ·  尚有援军" : "");
+                    break;
+            }
 
-            objectiveText.text =
-                $"MAIN OBJECTIVE\n{objective}\n{status}";
-            objectiveText.color = progress.IsSatisfied
-                ? completedColor
-                : inProgressColor;
-
+            string limit = battleContext.TurnLimit > 0
+                ? $"    <color=#FF7575>限时 {battleContext.Turns.TurnNumber} / {battleContext.TurnLimit} 回合</color>" : "";
+            string content = $"<color=#F5D67A><b>◆ 战场目标</b></color>{limit}\n{main}";
+            var stage = battleContext.Stage;
+            if (stage != null)
+            {
+                var bonus = BonusObjectiveEvaluator.Evaluate(battleContext, stage, commandProcessor?.RewindCount ?? 0);
+                if (!string.IsNullOrEmpty(bonus.Description))
+                {
+                    string status = bonus.Status switch
+                    {
+                        BonusObjectiveStatus.Achieved => "<color=#5CD68A>✓ 达成</color>",
+                        BonusObjectiveStatus.Failed => "<color=#FF7575>✗ 失败</color>",
+                        _ => $"{bonus.Completed} / {bonus.Required}"
+                    };
+                    content += $"\n<color=#F5D67A>次要目标</color>  {bonus.Description}  {status}" +
+                        $"\n<color=#9DD9D1>+{stage.BonusXpCapReward} 战役XP上限</color>";
+                    if (lastBonus.HasValue && lastBonus != bonus.Status && Events != null)
+                        Events.Report($"次要目标 · {bonus.Description}  {status}");
+                    lastBonus = bonus.Status;
+                }
+            }
+            objectiveText.richText = true;
+            objectiveText.enableAutoSizing = false;
+            objectiveText.fontSize = 21;
+            objectiveText.enableWordWrapping = true;
+            objectiveText.alignment = TextAlignmentOptions.Left;
+            objectiveText.text = content;
+            objectiveText.color = complete ? completedColor : inProgressColor;
             RefreshRewindBadge();
+            EnsureDangerZoneToggleButton();
             EnsurePresentationToggleButtons();
             RefreshPresentationToggles();
+            LayoutStack();
         }
 
         private void RefreshRewindBadge()
@@ -414,17 +469,25 @@ namespace FE.Presentation
             return null;
         }
 
-        private static string GetObjectiveLabel(
-            BattleObjectiveKind kind)
+        internal BattleDialogueOverlayView Events { get; set; }
+        private BonusObjectiveStatus? lastBonus;
+
+        private void LayoutStack()
         {
-            return kind switch
+            if (!(objectiveText.transform.parent is RectTransform panel) || panel == transform) return;
+            float height = Mathf.Ceil(objectiveText.GetPreferredValues(objectiveText.text, 478, Mathf.Infinity).y) + 36;
+            panel.sizeDelta = new Vector2(520, height);
+            var bg = panel.GetComponent<Image>();
+            if (bg != null) bg.color = PrepUiTheme.InkBgDark;
+            float y = panel.anchoredPosition.y - height - 10;
+            if (rewindBadgeBg != null && rewindBadgeBg.gameObject.activeSelf)
             {
-                BattleObjectiveKind.Rout =>
-                    "Defeat all enemies",
-                BattleObjectiveKind.DefeatBoss =>
-                    "Defeat the enemy commander",
-                _ => string.Empty
-            };
+                rewindBadgeBg.rectTransform.anchoredPosition = new Vector2(-32, y);
+                y -= 42;
+            }
+            dangerZoneBg.rectTransform.anchoredPosition = new Vector2(-32, y);
+            speedToggleBg.rectTransform.anchoredPosition = new Vector2(-140, y - 46);
+            modeToggleBg.rectTransform.anchoredPosition = new Vector2(-32, y - 46);
         }
     }
 }

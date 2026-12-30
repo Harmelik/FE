@@ -111,6 +111,7 @@ namespace FE.Presentation
                 commandProcessor == null ||
                 selectionController == null ||
                 isExternalInputSuspended ||
+                (selectionController.Events != null && selectionController.Events.BlocksInput) ||
                 isTransitioning ||
                 context.Turns.CurrentPhase != BattlePhase.PlayerPhase)
             {
@@ -189,11 +190,11 @@ namespace FE.Presentation
 
         private bool TryEndBattleOnTransition(BattleCommandResult result)
         {
-            if (!result.BattleOutcome.HasValue) return false;
+            if (!result.BattleOutcome.HasValue && !context.Turns.CurrentOutcome.IsBattleEnded) return false;
 
             // Turn-start damage can end the battle before the next faction gets to act.
             unitsViewController?.RefreshAfterCommand(context);
-            selectionController.EnterBattleEnded(result.BattleOutcome.Value);
+            selectionController.EnterBattleEnded(result.BattleOutcome ?? context.Turns.CurrentOutcome);
             return true;
         }
 
@@ -205,7 +206,10 @@ namespace FE.Presentation
             Debug.Log(
                 $"[BattleOutcome] {outcome.OutcomeType}: " +
                 $"{outcome.Reason}");
-            BattleEnded?.Invoke(outcome);
+            var events = selectionController.Events;
+            if (events != null && events.Pending)
+                events.WhenFinished(() => BattleEnded?.Invoke(outcome));
+            else BattleEnded?.Invoke(outcome);
             UpdateView();
         }
 

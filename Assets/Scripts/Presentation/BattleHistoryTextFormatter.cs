@@ -40,6 +40,12 @@ namespace FE.Presentation
                 case BattleHistoryActionType.Attack:
                     return FormatAttack(entry, context, actorName);
 
+                case BattleHistoryActionType.Seize:
+                    return $"{actorName}压制据点";
+                case BattleHistoryActionType.Escape:
+                    return $"{actorName}撤离战场";
+                case BattleHistoryActionType.Interact:
+                    return $"{actorName}探索据点";
                 case BattleHistoryActionType.Wait:
                     return FormatWait(entry, context, actorName);
 

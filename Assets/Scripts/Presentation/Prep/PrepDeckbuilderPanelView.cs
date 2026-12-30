@@ -842,10 +842,7 @@ namespace FE.Presentation
 
             if (session != null)
             {
-                List<CardUpgradeFamily> allFamilies = LubanDeckbuilderService.BuildAvailableCardFamilies(
-                    session.CommanderId,
-                    session.GetDeployedCharacterIdList(),
-                    includeUnimplemented: true);
+                List<CardUpgradeFamily> allFamilies = session.BuildAvailableCardFamilies(includeUnimplemented: true);
                 int group = LubanDeckbuilderService.GetEffectiveUpgradeGroup(card);
                 for (int i = 0; i < allFamilies.Count; i++)
                 {
@@ -1128,10 +1125,7 @@ namespace FE.Presentation
         private void RefreshBinderGrid()
         {
             filteredFamilies.Clear();
-            List<CardUpgradeFamily> allFamilies = LubanDeckbuilderService.BuildAvailableCardFamilies(
-                session.CommanderId,
-                session.GetDeployedCharacterIdList(),
-                includeUnimplemented: false);
+            List<CardUpgradeFamily> allFamilies = session.BuildAvailableCardFamilies(includeUnimplemented: false);
 
             for (int i = 0; i < allFamilies.Count; i++)
             {

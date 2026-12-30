@@ -61,7 +61,7 @@ namespace FE.Presentation
                 commandProcessor == null ||
                 turnController == null ||
                 selectionController == null ||
-                outcomeView == null)
+                (outcomeView == null && (onCampaignVictory == null || onCampaignDefeat == null)))
             {
                 Debug.LogError(
                     "BattleSceneFlowController dependencies are missing.");
