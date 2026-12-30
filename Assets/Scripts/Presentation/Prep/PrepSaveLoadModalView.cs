@@ -3,10 +3,53 @@ using System.Collections.Generic;
 using FE.Core;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace FE.Presentation
 {
+    internal static class PanelNavigation
+    {
+        // Match CampaignOverlay's optional Input System support. Legacy axes only expose the stick.
+        private static readonly Func<object> CurrentPad = (Func<object>)Type
+            .GetType("UnityEngine.InputSystem.Gamepad, Unity.InputSystem")?
+            .GetProperty("current")?.GetGetMethod()?.CreateDelegate(typeof(Func<object>));
+        private static object pad;
+        private static Func<Vector2> readDpad;
+
+        private static bool DpadPressed()
+        {
+            var device = CurrentPad?.Invoke();
+            if (device != pad)
+            {
+                pad = device;
+                var control = pad?.GetType().GetProperty("dpad")?.GetValue(pad);
+                var read = control?.GetType().GetMethod("ReadValue", Type.EmptyTypes);
+                readDpad = (Func<Vector2>)read?.CreateDelegate(typeof(Func<Vector2>), control);
+            }
+            return readDpad != null && readDpad() != Vector2.zero;
+        }
+
+        internal static int RecoveryIndex(IList<Button> choices)
+        {
+            var events = EventSystem.current;
+            if (events == null) return -1;
+            var selected = events.currentSelectedGameObject;
+            int first = -1;
+            for (int i = 0; i < choices.Count; i++)
+            {
+                var button = choices[i];
+                if (button == null || !button.isActiveAndEnabled || !button.IsInteractable()) continue;
+                if (selected == button.gameObject) return -1;
+                if (first < 0) first = i;
+            }
+            if (first >= 0 && (Mathf.Abs(Input.GetAxisRaw("Horizontal")) > .55f ||
+                Mathf.Abs(Input.GetAxisRaw("Vertical")) > .55f || Input.GetButtonDown("Submit") ||
+                DpadPressed())) return first;
+            return -1;
+        }
+    }
+
     /// <summary>
     /// Save / Load modal with 1 Auto-save slot (slot 0) and 3 Manual save slots (slots 1..3),
     /// plus a button to start a fresh Chapter 1 campaign.
@@ -31,6 +74,21 @@ namespace FE.Presentation
         private readonly List<GameObject> spawnedSlots = new List<GameObject>();
 
         public bool IsOpen => gameObject.activeSelf;
+
+        // CampaignOverlay handles submit in LateUpdate. Reset its index before it can invoke a stale choice.
+        private void Update()
+        {
+            if (ChoicesChanged == null) return;
+            int index = PanelNavigation.RecoveryIndex(Choices);
+            if (index >= 0) FocusChoices(index);
+        }
+
+        private void LateUpdate()
+        {
+            if (ChoicesChanged != null) return;
+            int index = PanelNavigation.RecoveryIndex(Choices);
+            if (index >= 0) Choices[index].Select();
+        }
 
         public void EnsureBuilt()
         {
@@ -257,7 +315,11 @@ namespace FE.Presentation
                 if (occupied) Choices.Add(delBtn);
                 delBtn.onClick.AddListener(() =>
                 {
-                    CampaignSaveStore.DeleteSlot(slotIdx);
+                    if (!CampaignSaveStore.DeleteSlot(slotIdx))
+                    {
+                        ShowError($"删除{slotTitle}失败。");
+                        return;
+                    }
                     PrepUnitPanelCommon.ShowToast(toastText, $"已清空{slotTitle}。");
                     RefreshSlots();
                 });

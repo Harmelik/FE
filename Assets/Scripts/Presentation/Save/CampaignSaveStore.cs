@@ -58,7 +58,14 @@ namespace FE.Presentation
             finally
             {
                 try { File.Delete(temporary); }
-                catch (Exception ex) { Debug.LogWarning($"Failed to remove temporary save: {ex.Message}"); }
+                catch (Exception ex)
+                {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    Debug.LogWarning($"Failed to remove temporary save: {ex.Message}");
+#else
+                    _ = ex;
+#endif
+                }
             }
         }
 

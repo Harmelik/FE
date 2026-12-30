@@ -475,7 +475,8 @@ namespace FE.Core
                 bool cleared = root.HasKey("isCampaignCleared") ? Flag(root, "isCampaignCleared") :
                     completed.Any(id => Config.Config.Stage.Get(id).NextStageId == 0);
 
-                var roster = ReadRoster(root["characters"], ReadConvoy(root["convoy"]));
+                var roster = ReadRoster(root["characters"], ReadConvoy(root["convoy"]),
+                    allowCompactRows: !fullSave && !root.HasKey("convoy") && !root.HasKey("campaignXpCap"));
                 var presetStore = new CommanderDeckPresetStore();
                 foreach (var preset in ArrayField(root, "deckPresets").Children)
                     presetStore.SavePreset(Integer(preset["commanderId"]), ReadIntList(preset, "cardIds"));
@@ -485,8 +486,11 @@ namespace FE.Core
                     Gold = gold, IsCampaignCleared = cleared
                 };
                 var chapters = new Dictionary<int, CampaignChapterRecord>();
+                bool hasLedger = root.HasKey("legacyUnitRecords");
                 foreach (var row in ArrayField(root, "chapterRecords").Children)
                 {
+                    // Even a discarded chapter identifies the accounting format.
+                    hasLedger |= row.HasKey("unitContributions");
                     int id = Integer(row["stageId"]);
                     if (!Config.Config.Stage.TryGet(id, out _)) continue;
                     int defeated = Number(row, "defeatedEnemies");
@@ -500,8 +504,9 @@ namespace FE.Core
                         Number(row, "rewinds"), defeated, total, Flag(row, "bonusObjectiveAchieved"), contributions?.Values);
                 }
                 state.ChapterRecords.AddRange(chapters.Values);
+                // Validate the cached totals, but only import them from pre-ledger saves.
                 var units = ReadUnits(ArrayField(root, "unitRecords"), roster);
-                if (chapters.Values.Any(c => c.UnitContributions != null))
+                if (hasLedger)
                 {
                     state.RebuildUnitRecords(ReadUnits(ArrayField(root, "legacyUnitRecords"), roster));
                 }
@@ -569,19 +574,31 @@ namespace FE.Core
             return convoy;
         }
 
-        private static CampaignRosterState ReadRoster(JSONNode characters, ConvoyInventory convoy)
+        private static CampaignRosterState ReadRoster(JSONNode characters, ConvoyInventory convoy, bool allowCompactRows)
         {
             var roster = new CampaignRosterState(convoy);
             foreach (var row in characters.Children)
             {
                 int charId = Integer(row["characterId"]);
-                var weapons = ReadIntList(row, "weapons");
-                var items = ArrayField(row, "consumables");
-                if (roster.Characters.ContainsKey(charId) || weapons.Count + items.Count > BattleUnit.MaxInventoryCapacity ||
-                    weapons.Any(id => !Config.Config.Weapon.TryGet(id, out _)))
-                    throw new FormatException();
+                int classId = Integer(row["currentClassId"]);
+                if (roster.Characters.ContainsKey(charId)) throw new FormatException();
                 var character = roster.GetOrCreateCharacter(charId);
                 if (character == null || !roster.IsAlly(charId)) throw new FormatException();
+
+                // Early v1 rows stored only character, class and optionally level.
+                bool compact = allowCompactRows && row.Count == (row.HasKey("level") ? 3 : 2);
+                if (compact && !Config.Config.Class.TryGet(classId, out _)) classId = character.CurrentClassId;
+                var stats = compact ? character.CurrentStats : ReadStatBlock(row, "stats");
+                if (classId <= 0 || !Config.Config.Class.TryGet(classId, out _) ||
+                    stats.Hp <= 0 || stats.Patk < 0 || stats.Matk < 0 || stats.Pdef < 0 || stats.Mdef < 0 ||
+                    stats.Spd < 0 || stats.Dex < 0 || stats.Lck < 0 || stats.Build < 0 ||
+                    (!compact && !row["weapons"].IsArray)) throw new FormatException();
+
+                var weapons = compact ? character.WeaponIds.ToList() : ReadIntList(row, "weapons");
+                var items = ArrayField(row, "consumables");
+                if (weapons.Count + items.Count > BattleUnit.MaxInventoryCapacity ||
+                    weapons.Any(id => !Config.Config.Weapon.TryGet(id, out _)))
+                    throw new FormatException();
 
                 var profs = row.HasKey("profs")
                     ? ReadIntList(row, "profs").Select(id => (WeaponCategoryCfg)id).ToList()
@@ -600,8 +617,8 @@ namespace FE.Core
                     consumables.Add(new ConsumableBackpackEntry(id, remaining));
                 }
                 character.RestoreFromSaveData(
-                    Number(row, "level"), Number(row, "currentExp"), Number(row, "currentClassId"),
-                    ReadStatBlock(row, "stats"), ReadStatBlock(row, "growthAcc"), Flag(row, "hasTrauma"),
+                    Number(row, "level", character.Level), Number(row, "currentExp"), classId,
+                    stats, compact ? character.GrowthAccumulators : ReadStatBlock(row, "growthAcc"), Flag(row, "hasTrauma"),
                     profs, mastery, ReadIntList(row, "masteredClasses"), ReadIntList(row, "unlockedPassives"),
                     ReadIntList(row, "equippedPassives"), weapons, consumables);
             }

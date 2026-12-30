@@ -125,6 +125,7 @@ namespace FE.Presentation
 
         private void OnSubmitRequested()
         {
+            if (lastToggleFrame == Time.frameCount) return;
             if (isOpen)
             {
                 view.ConfirmSelection();

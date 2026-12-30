@@ -41,8 +41,16 @@ namespace FE.Presentation
         private Action onDefeatRetryCb;
 
         private bool isBuilt;
+        private Button[] choices;
 
         public bool IsVisible => backdropRoot != null && backdropRoot.activeSelf;
+
+        private void LateUpdate()
+        {
+            if (!IsVisible || choices == null) return;
+            int index = PanelNavigation.RecoveryIndex(choices);
+            if (index >= 0) choices[index].Select();
+        }
 
         public void Hide()
         {
@@ -170,6 +178,7 @@ namespace FE.Presentation
                 ? "自动存档并进入下一章整备 ▶"
                 : "自动存档并返回整备（已完成当前样板章）";
             continueBtn.GetComponentInChildren<TMP_Text>().text = btnLbl;
+            choices = new[] { continueBtn };
             continueBtn.Select();
         }
 
@@ -219,7 +228,7 @@ namespace FE.Presentation
             {
                 defeatRewindBtn.gameObject.SetActive(false);
             }
-            var choices = canRewind
+            choices = canRewind
                 ? new[] { defeatRewindBtn, defeatReturnPrepBtn, defeatRetryBtn }
                 : new[] { defeatReturnPrepBtn, defeatRetryBtn };
             CampaignUi.LinkButtons(choices);

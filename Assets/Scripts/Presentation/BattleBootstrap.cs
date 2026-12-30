@@ -141,11 +141,9 @@ namespace FE.Presentation
 
         public void Start()
         {
-#if !UNITY_EDITOR
             if (openTitleScreenOnStart) useLubanStage = true;
-#endif
             BattleSetUpFactory factory = new BattleSetUpFactory();
-            if (useLubanStage && (openTitleScreenOnStart || openPrepScreenOnStart))
+            if (openTitleScreenOnStart || (useLubanStage && openPrepScreenOnStart))
             {
                 activeLubanMapConfig = lubanMapConfigOverride != null
                     ? lubanMapConfigOverride
@@ -387,7 +385,11 @@ namespace FE.Presentation
             }
             catch (System.Exception ex)
             {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 Debug.LogException(ex, this);
+#else
+                _ = ex;
+#endif
                 const string message = "整备预览失败，请检查存档或章节配置。";
                 if (titleScreen != null && titleScreen.isActiveAndEnabled) titleScreen.ShowError(message);
                 else if (endingScreen != null) endingScreen.ShowError(message);
@@ -808,7 +810,9 @@ namespace FE.Presentation
             }
             catch (System.Exception ex)
             {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 Debug.LogException(ex, this);
+#endif
                 StartPrepScreen(activeLubanMapConfig);
                 string reason = ex is System.OverflowException ? "军费或运输队库存超出上限" : "战斗记录异常";
                 prepScreenController?.ShowMainToast($"胜利结算失败，{reason}。已返回整备。", isError: true);
@@ -1055,7 +1059,7 @@ namespace FE.Presentation
                 battleTurnPresentationController,
                 battleSelectionController,
                 battleInputRouter,
-                (useLubanStage || activeCampaign != null) ? (System.Action)OpenTitleScreen : null);
+                (openTitleScreenOnStart || useLubanStage || activeCampaign != null) ? (System.Action)OpenTitleScreen : null);
         }
 
         private void InitializeGridCursor(
