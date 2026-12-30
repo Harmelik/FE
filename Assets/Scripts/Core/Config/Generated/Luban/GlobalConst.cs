@@ -39,6 +39,8 @@ public sealed partial class GlobalConst : Luban.BeanBase
         { if(!_buf["expSupportPerStageCap"].IsNumber) { throw new SerializationException(); }  ExpSupportPerStageCap = _buf["expSupportPerStageCap"]; }
         { if(!_buf["masteryPerCombat"].IsNumber) { throw new SerializationException(); }  MasteryPerCombat = _buf["masteryPerCombat"]; }
         { if(!_buf["masteryKillBonus"].IsNumber) { throw new SerializationException(); }  MasteryKillBonus = _buf["masteryKillBonus"]; }
+        { if(!_buf["startingGold"].IsNumber) { throw new SerializationException(); }  StartingGold = _buf["startingGold"]; }
+        { if(!_buf["shopSellRatePercent"].IsNumber) { throw new SerializationException(); }  ShopSellRatePercent = _buf["shopSellRatePercent"]; }
     }
 
     public static GlobalConst DeserializeGlobalConst(JSONNode _buf)
@@ -122,6 +124,14 @@ public sealed partial class GlobalConst : Luban.BeanBase
     /// 击杀额外职业精通经验
     /// </summary>
     public readonly int MasteryKillBonus;
+    /// <summary>
+    /// 新战役初始军费
+    /// </summary>
+    public readonly int StartingGold;
+    /// <summary>
+    /// 商店回收折算百分比
+    /// </summary>
+    public readonly int ShopSellRatePercent;
    
     public const int __ID__ = 800373088;
     public override int GetTypeId() => __ID__;
@@ -152,6 +162,8 @@ public sealed partial class GlobalConst : Luban.BeanBase
         + "expSupportPerStageCap:" + ExpSupportPerStageCap + ","
         + "masteryPerCombat:" + MasteryPerCombat + ","
         + "masteryKillBonus:" + MasteryKillBonus + ","
+        + "startingGold:" + StartingGold + ","
+        + "shopSellRatePercent:" + ShopSellRatePercent + ","
         + "}";
     }
 }

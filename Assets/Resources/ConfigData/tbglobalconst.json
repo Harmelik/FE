@@ -18,6 +18,8 @@
     "expBossChipCap": 80,
     "expSupportPerStageCap": 100,
     "masteryPerCombat": 10,
-    "masteryKillBonus": 10
+    "masteryKillBonus": 10,
+    "startingGold": 500,
+    "shopSellRatePercent": 50
   }
 ]

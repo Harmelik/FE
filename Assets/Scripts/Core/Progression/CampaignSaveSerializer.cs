@@ -59,6 +59,11 @@ namespace FE.Core
             root["stageName"] = stageName;
             root["campaignXpCap"] = state.CampaignXpCap;
             root["gold"] = state.Gold;
+            root["shopStockStageId"] = state.ShopStockStageId;
+            var purchases = new JSONObject();
+            foreach (var pair in state.ShopPurchasedCounts)
+                purchases[pair.Key] = pair.Value;
+            root["shopPurchasedCounts"] = purchases;
             root["unlockedCardIds"] = WriteIntList(state.UnlockedCardIds);
             root["difficultyId"] = state.DifficultyId;
             root["selectedCommanderId"] = state.SelectedCommanderId;
@@ -290,6 +295,7 @@ namespace FE.Core
                                 profs.Add((WeaponCategoryCfg)pArr[p].AsInt);
                             }
                         }
+                        else profs.AddRange(chState.UnlockedProficiencies);
 
                         var mExpMap = new Dictionary<int, int>();
                         JSONNode mArr = co["masteryExp"];
@@ -351,6 +357,12 @@ namespace FE.Core
                     presetStore,
                     ReadIntList(root["completedStageIds"]));
                 state.Gold = root["gold"]?.AsInt ?? 0;
+                JSONNode purchases = root["shopPurchasedCounts"];
+                if (purchases != null && purchases.IsObject && root["shopStockStageId"].AsInt == state.CurrentStageId)
+                {
+                    foreach (var pair in purchases)
+                        if (pair.Value.AsInt > 0) state.ShopPurchasedCounts[pair.Key] = pair.Value.AsInt;
+                }
                 foreach (var id in ReadIntList(root["unlockedCardIds"]))
                     if (id > 0 && !state.UnlockedCardIds.Contains(id)) state.UnlockedCardIds.Add(id);
                 if (root["selectedCommanderId"] != null)

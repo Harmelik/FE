@@ -34,6 +34,14 @@ namespace FE.Core
         public DeckChangeDiff LastTransitionDiff { get; private set; }
         public int DeployedCount => deployedPositions.Count;
 
+        public PrepShopSession OpenShop(CampaignProgressState campaign)
+        {
+            if (campaign == null) throw new ArgumentNullException(nameof(campaign));
+            if (campaign.CurrentStageId != Stage.Id || campaign.RosterState != RosterState)
+                throw new InvalidOperationException("商店与备战会话必须使用同一章节和战役阵容。");
+            return new PrepShopSession(this, campaign);
+        }
+
         public PrepSessionState(
             StageConfig stage,
             CommanderDeckPresetStore presetStore = null,

@@ -107,6 +107,14 @@ public partial class TbGlobalConst
     /// 击杀额外职业精通经验
     /// </summary>
      public int MasteryKillBonus => _data.MasteryKillBonus;
+    /// <summary>
+    /// 新战役初始军费
+    /// </summary>
+     public int StartingGold => _data.StartingGold;
+    /// <summary>
+    /// 商店回收折算百分比
+    /// </summary>
+     public int ShopSellRatePercent => _data.ShopSellRatePercent;
     
     public void ResolveRef(Tables tables)
     {

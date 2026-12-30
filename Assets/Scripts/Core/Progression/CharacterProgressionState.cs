@@ -39,6 +39,12 @@ namespace FE.Core
         public IReadOnlyList<int> ConsumableItemIds => new ReadOnlyCollection<int>(consumableItemIds);
         public IReadOnlyList<int> EquippedCrossClassPassiveIds => new ReadOnlyCollection<int>(equippedCrossClassPassiveIds);
         public int TotalInventoryCount => weaponIds.Count + consumables.Count;
+        // Deployment and saves preserve weapon order. A carried, unusable weapon
+        // may precede the first legal main hand.
+        public int EquippedWeaponIndex => weaponIds.FindIndex(CanEquipWeaponId);
+
+        internal bool CanEquipWeaponId(int id) =>
+            Config.Config.Weapon.TryGet(id, out var weapon) && CanEquipWeapon(weapon, out _);
 
         public CharacterProgressionState(CharacterConfig cfg)
         {
@@ -609,7 +615,38 @@ namespace FE.Core
                 return false;
             }
 
+            if (!HasProficiency(weapon.Category))
+            {
+                reason = "缺少武器资质";
+                return false;
+            }
+
             return true;
+        }
+
+        internal void AddPurchasedWeapon(int weaponId, bool equip)
+        {
+            if (equip) weaponIds.Insert(0, weaponId);
+            else weaponIds.Add(weaponId);
+        }
+
+        internal void AddPurchasedItem(ItemConfig item)
+        {
+            consumables.Add(new ConsumableBackpackEntry(item.Id, Math.Max(1, item.MaxUses)));
+            consumableItemIds.Add(item.Id);
+        }
+
+        internal void RemoveWeaponAt(int index)
+        {
+            bool equipped = index == EquippedWeaponIndex;
+            weaponIds.RemoveAt(index);
+            if (equipped) TryPromoteWeaponToPrimary(EquippedWeaponIndex);
+        }
+
+        internal void RemoveItemAt(int index)
+        {
+            consumables.RemoveAt(index);
+            consumableItemIds.RemoveAt(index);
         }
 
         public bool TryEquipWeaponFromConvoy(int weaponId, ConvoyInventory convoy, out string feedback)
@@ -662,7 +699,7 @@ namespace FE.Core
             }
 
             int id = weaponIds[weaponSlotIndex];
-            weaponIds.RemoveAt(weaponSlotIndex);
+            RemoveWeaponAt(weaponSlotIndex);
             convoy.AddWeapon(id, 1);
             feedback = FE.Core.Config.Config.Weapon.TryGet(id, out WeaponConfig w)
                 ? $"已将《{w.Name}》存入运输队。"
@@ -728,8 +765,7 @@ namespace FE.Core
 
             int id = consumables[consumableIndex].ItemId;
             convoy.StoreItem(consumables[consumableIndex]);
-            consumables.RemoveAt(consumableIndex);
-            consumableItemIds.RemoveAt(consumableIndex);
+            RemoveItemAt(consumableIndex);
             feedback = FE.Core.Config.Config.Item.TryGet(id, out ItemConfig it)
                 ? $"已将《{it.Name}》存入运输队。"
                 : "已存入运输队。";
@@ -818,6 +854,9 @@ namespace FE.Core
 
         public LubanUnitDeployment ToDeployment(GridCoord grid, bool isCommander)
         {
+            WeaponCategory mask = WeaponCategory.None;
+            foreach (var proficiency in unlockedProficiencies)
+                mask |= LubanBattleFactory.ToCoreWeaponCategory(proficiency);
             return new LubanUnitDeployment(
                 CharacterId,
                 grid,
@@ -834,7 +873,8 @@ namespace FE.Core
                 growthAccumulators: GrowthAccumulators,
                 classMasteryExp: GetClassMasteryExp(CurrentClassId),
                 classMastered: IsClassMastered(CurrentClassId),
-                consumableEntries: new List<ConsumableBackpackEntry>(consumables));
+                consumableEntries: new List<ConsumableBackpackEntry>(consumables),
+                weaponProficiencies: mask);
         }
     }
 }

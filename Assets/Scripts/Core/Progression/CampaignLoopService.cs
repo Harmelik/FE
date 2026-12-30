@@ -13,7 +13,19 @@ namespace FE.Core
     {
         public int Gold { get; set; }
         public List<int> UnlockedCardIds => RosterState.UnlockedCardIds;
-        public int CurrentStageId { get; set; }
+        public Dictionary<string, int> ShopPurchasedCounts { get; } = new(StringComparer.Ordinal);
+        private int currentStageId;
+        public int ShopStockStageId => currentStageId;
+        public int CurrentStageId
+        {
+            get => currentStageId;
+            set
+            {
+                if (value == currentStageId) return;
+                currentStageId = value;
+                ShopPurchasedCounts.Clear();
+            }
+        }
         public int CampaignXpCap { get; set; }
         public int DifficultyId { get; set; }
         public int SelectedCommanderId { get; set; }
@@ -64,7 +76,10 @@ namespace FE.Core
                 xpCap,
                 diffId,
                 new CampaignRosterState(),
-                new CommanderDeckPresetStore());
+                new CommanderDeckPresetStore())
+            {
+                Gold = Config.Config.GlobalConst?.StartingGold ?? 500
+            };
 
             if (FE.Core.Config.Config.IsLoaded &&
                 FE.Core.Config.Config.Stage.TryGet(startStageId, out StageConfig stageCfg))
@@ -139,7 +154,11 @@ namespace FE.Core
     public sealed class BattleSettlementReport
     {
         public BonusObjectiveResult BonusObjective { get; }
+        /// <summary>仅地图事件获得的军费。</summary>
         public int EarnedGold { get; }
+        public int ClearGoldReward { get; }
+        /// <summary>结算后战役军费余额，含原余额、地图收入和通关奖励。</summary>
+        public int TotalGold { get; }
         public int BonusXpCapFromLoot { get; }
         public IReadOnlyList<int> ConvoyWeaponIds { get; }
         public IReadOnlyList<int> ConvoyItemIds { get; }
@@ -178,10 +197,14 @@ namespace FE.Core
             IList<int> benchRecoveredCharacterIds,
             BonusObjectiveResult bonusObjective = default,
             BattleLootLedger loot = null,
-            IList<int> newlyUnlockedCardIds = null)
+            IList<int> newlyUnlockedCardIds = null,
+            int clearGoldReward = 0,
+            int totalGold = 0)
         {
             BonusObjective = bonusObjective;
             EarnedGold = loot?.EarnedGold ?? 0;
+            ClearGoldReward = clearGoldReward;
+            TotalGold = totalGold;
             BonusXpCapFromLoot = loot?.PendingBonusXpCap ?? 0;
             ConvoyWeaponIds = loot?.Weapons.ToArray() ?? Array.Empty<int>();
             ConvoyItemIds = loot?.Items.ConvertAll(item => item.ItemId).ToArray() ?? Array.Empty<int>();
@@ -206,6 +229,24 @@ namespace FE.Core
 
     public static class BattleSettlementService
     {
+        private static void CheckConvoyCapacity(ConvoyInventory convoy, StageConfig stage, BattleLootLedger loot)
+        {
+            // A map and a chapter can both award the same stack.
+            var counts = new Dictionary<int, long>();
+            void Count(int id, int owned)
+            {
+                if (id <= 0) return;
+                counts.TryGetValue(id, out long added);
+                if (owned + added + 1 > int.MaxValue) throw new OverflowException("结算后运输队库存将超出上限。");
+                counts[id] = added + 1;
+            }
+            foreach (int id in loot.PendingConvoyWeapons) Count(id, convoy.GetWeaponCount(id));
+            foreach (int id in stage.RewardWeaponIds) Count(id, convoy.GetWeaponCount(id));
+            counts.Clear();
+            foreach (var item in loot.Items) Count(item.ItemId, convoy.GetItemCount(item.ItemId));
+            foreach (int id in stage.RewardItemIds) Count(id, convoy.GetItemCount(id));
+        }
+
         private static bool HasPlayedTurn(BattleContext battle)
         {
             if (battle.Turns.TurnNumber > 1) return true;
@@ -240,7 +281,13 @@ namespace FE.Core
             rewindCount = Math.Max(rewindCount, finishedContext.RewindCount);
             var bonus = BonusObjectiveEvaluator.Evaluate(finishedContext, stage, rewindCount, BattleOutcomeType.PlayerVictory);
             var loot = finishedContext.MapEvents.Loot;
-            int finalGold = checked(campaign.Gold + loot.EarnedGold);
+            // Plain-board simulations can reuse a chapter template with a different
+            // objective. They settle map loot without clearing the configured objective.
+            bool simulatedObjective = !finishedContext.Map.IsScenarioMap &&
+                Config.Config.Stage.TryGet(stage.Id, out var chapter) && chapter.ObjectiveType != stage.ObjectiveType;
+            int clearGold = simulatedObjective ? 0 : stage.ClearGoldReward;
+            int finalGold = checked((int)((long)campaign.Gold + clearGold + loot.EarnedGold));
+            CheckConvoyCapacity(campaign.RosterState.Convoy, stage, loot);
             bool bonusAchieved = bonus.Status == BonusObjectiveStatus.Achieved;
             int oldXpCap = campaign.CampaignXpCap;
             long xpGain = (long)loot.PendingBonusXpCap + Math.Max(0, stage.ClearXpCapReward) +
@@ -387,7 +434,9 @@ namespace FE.Core
                 benchRecovered,
                 bonus,
                 loot,
-                unlocked);
+                unlocked,
+                clearGold,
+                finalGold);
         }
     }
 }

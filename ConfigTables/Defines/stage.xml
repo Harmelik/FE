@@ -100,6 +100,17 @@
         <var name="ReinforcementSpawned" value="8"/>
     </enum>
 
+    <enum name="ShopGoodsKindCfg">
+        <var name="Weapon" value="1"/>
+        <var name="Item" value="2"/>
+    </enum>
+
+    <bean name="StageShopStockCfg" sep=":" comment="本章补给商店货架">
+        <var name="goodsKind" type="ShopGoodsKindCfg" comment="商品类型"/>
+        <var name="configId" type="int" comment="武器或道具编号"/>
+        <var name="stock" type="int" comment="本章限购件数（-1不限购）"/>
+    </bean>
+
     <bean name="StageConfig" comment="关卡配置">
         <var name="id" type="int" comment="关卡编号"/>
         <var name="code" type="string" comment="程序标识"/>
@@ -133,6 +144,8 @@
         <var name="reinforcements" type="(list#sep=~),StageReinforcementConfig" comment="敌军增援"/>
         <var name="dialogues" type="(list#sep=~),StageDialogueConfig" comment="战中对话"/>
         <var name="enemyEscapeGrids" type="(list#sep=|),GridCoordCfg" comment="敌方盗贼撤离点坐标列表"/>
+        <var name="clearGoldReward" type="int" comment="通关固定军费"/>
+        <var name="shopStocks" type="(list#sep=|),StageShopStockCfg" comment="本章补给商店货架与限购"/>
     </bean>
 
     <table name="TbStage" value="StageConfig" input="Stage@Stage.xlsx" output="tbstage" comment="关卡配置表"/>

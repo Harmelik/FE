@@ -54,6 +54,8 @@ public sealed partial class StageConfig : Luban.BeanBase
         { var __json0 = _buf["reinforcements"]; if(!__json0.IsArray) { throw new SerializationException(); } Reinforcements = new System.Collections.Generic.List<StageReinforcementConfig>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { StageReinforcementConfig __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.StageReinforcementConfig.DeserializeStageReinforcementConfig(__e0);  }  Reinforcements.Add(__v0); }   }
         { var __json0 = _buf["dialogues"]; if(!__json0.IsArray) { throw new SerializationException(); } Dialogues = new System.Collections.Generic.List<StageDialogueConfig>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { StageDialogueConfig __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.StageDialogueConfig.DeserializeStageDialogueConfig(__e0);  }  Dialogues.Add(__v0); }   }
         { var __json0 = _buf["enemyEscapeGrids"]; if(!__json0.IsArray) { throw new SerializationException(); } EnemyEscapeGrids = new System.Collections.Generic.List<GridCoordCfg>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { GridCoordCfg __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.GridCoordCfg.DeserializeGridCoordCfg(__e0);  }  EnemyEscapeGrids.Add(__v0); }   }
+        { if(!_buf["clearGoldReward"].IsNumber) { throw new SerializationException(); }  ClearGoldReward = _buf["clearGoldReward"]; }
+        { var __json0 = _buf["shopStocks"]; if(!__json0.IsArray) { throw new SerializationException(); } ShopStocks = new System.Collections.Generic.List<StageShopStockCfg>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { StageShopStockCfg __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.StageShopStockCfg.DeserializeStageShopStockCfg(__e0);  }  ShopStocks.Add(__v0); }   }
     }
 
     public static StageConfig DeserializeStageConfig(JSONNode _buf)
@@ -194,6 +196,14 @@ public sealed partial class StageConfig : Luban.BeanBase
     /// 敌方盗贼撤离点坐标列表
     /// </summary>
     public readonly System.Collections.Generic.List<GridCoordCfg> EnemyEscapeGrids;
+    /// <summary>
+    /// 通关固定军费
+    /// </summary>
+    public readonly int ClearGoldReward;
+    /// <summary>
+    /// 本章补给商店货架与限购
+    /// </summary>
+    public readonly System.Collections.Generic.List<StageShopStockCfg> ShopStocks;
    
     public const int __ID__ = 1215177664;
     public override int GetTypeId() => __ID__;
@@ -220,6 +230,7 @@ public sealed partial class StageConfig : Luban.BeanBase
         foreach (var _e in Reinforcements) { _e?.ResolveRef(tables); }
         foreach (var _e in Dialogues) { _e?.ResolveRef(tables); }
         foreach (var _e in EnemyEscapeGrids) { _e?.ResolveRef(tables); }
+        foreach (var _e in ShopStocks) { _e?.ResolveRef(tables); }
     }
 
     public override string ToString()
@@ -257,6 +268,8 @@ public sealed partial class StageConfig : Luban.BeanBase
         + "reinforcements:" + Luban.StringUtil.CollectionToString(Reinforcements) + ","
         + "dialogues:" + Luban.StringUtil.CollectionToString(Dialogues) + ","
         + "enemyEscapeGrids:" + Luban.StringUtil.CollectionToString(EnemyEscapeGrids) + ","
+        + "clearGoldReward:" + ClearGoldReward + ","
+        + "shopStocks:" + Luban.StringUtil.CollectionToString(ShopStocks) + ","
         + "}";
     }
 }

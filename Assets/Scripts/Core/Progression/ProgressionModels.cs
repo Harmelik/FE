@@ -205,20 +205,22 @@ namespace FE.Core
             weaponCounts[weaponId] = cur + qty;
         }
 
-        public bool TryTakeWeapon(int weaponId)
+        public bool TryTakeWeapon(int weaponId) => TryTakeWeapon(weaponId, 1);
+
+        internal bool TryTakeWeapon(int weaponId, int quantity)
         {
-            if (!weaponCounts.TryGetValue(weaponId, out int cur) || cur <= 0)
+            if (quantity <= 0 || !weaponCounts.TryGetValue(weaponId, out int cur) || cur < quantity)
             {
                 return false;
             }
 
-            if (cur == 1)
+            if (cur == quantity)
             {
                 weaponCounts.Remove(weaponId);
             }
             else
             {
-                weaponCounts[weaponId] = cur - 1;
+                weaponCounts[weaponId] = cur - quantity;
             }
 
             return true;
@@ -241,6 +243,45 @@ namespace FE.Core
         }
 
         public bool TryTakeItem(int itemId) => TryTakeItem(itemId, out _);
+
+        // Explicit charges are FIFO. Copies without a charge record are always full.
+        internal SortedDictionary<int, int> GetItemStacks(int itemId, int maxUses)
+        {
+            var stacks = new SortedDictionary<int, int>();
+            int full = GetItemCount(itemId);
+            foreach (int uses in GetStoredUses(itemId))
+            {
+                if (uses >= maxUses) continue;
+                stacks.TryGetValue(uses, out int count);
+                stacks[uses] = count + 1;
+                full--;
+            }
+            if (full > 0) stacks[maxUses] = full;
+            return stacks;
+        }
+
+        internal bool TryTakeItemStack(int itemId, int maxUses, int remainingUses, int quantity)
+        {
+            int total = GetItemCount(itemId);
+            if (quantity <= 0 || quantity > total) return false;
+
+            int needed = quantity;
+            var kept = new Queue<int>();
+            int implicitFull = total;
+            foreach (int uses in GetStoredUses(itemId))
+            {
+                implicitFull--;
+                if (needed > 0 && Math.Min(uses, maxUses) == remainingUses) needed--;
+                else kept.Enqueue(uses);
+            }
+            if (needed > 0 && (remainingUses != maxUses || needed > implicitFull)) return false;
+
+            if (kept.Count == 0) storedUses.Remove(itemId);
+            else storedUses[itemId] = kept;
+            if (total == quantity) itemCounts.Remove(itemId);
+            else itemCounts[itemId] = total - quantity;
+            return true;
+        }
 
         internal bool TryTakeItem(int itemId, out int? remainingUses)
         {

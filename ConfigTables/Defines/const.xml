@@ -19,6 +19,8 @@
         <var name="expSupportPerStageCap" type="int" comment="单名角色每关纯辅助经验上限"/>
         <var name="masteryPerCombat" type="int" comment="有效交战/单位技职业精通经验"/>
         <var name="masteryKillBonus" type="int" comment="击杀额外职业精通经验"/>
+        <var name="startingGold" type="int" comment="新战役初始军费"/>
+        <var name="shopSellRatePercent" type="int" comment="商店回收折算百分比"/>
     </bean>
 
     <table name="TbGlobalConst" value="GlobalConst" mode="one" input="GlobalConst@Const.xlsx" output="tbglobalconst" comment="全局常量表"/>

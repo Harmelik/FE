@@ -22,6 +22,7 @@ namespace FE.Core
         public int ClassMasteryExp { get; }
         public bool ClassMastered { get; }
         public IReadOnlyList<ConsumableBackpackEntry> ConsumableEntries { get; }
+        public WeaponCategory? WeaponProficiencies { get; }
 
         public LubanUnitDeployment(
             int characterId,
@@ -39,7 +40,8 @@ namespace FE.Core
             StatBlock9Runtime? growthAccumulators = null,
             int classMasteryExp = 0,
             bool classMastered = false,
-            IReadOnlyList<ConsumableBackpackEntry> consumableEntries = null)
+            IReadOnlyList<ConsumableBackpackEntry> consumableEntries = null,
+            WeaponCategory? weaponProficiencies = null)
         {
             CharacterId = characterId;
             Grid = grid;
@@ -57,6 +59,7 @@ namespace FE.Core
             ClassMasteryExp = classMasteryExp;
             ClassMastered = classMastered;
             ConsumableEntries = consumableEntries;
+            WeaponProficiencies = weaponProficiencies;
         }
     }
 
@@ -441,7 +444,9 @@ namespace FE.Core
                 configItemId: cfg.Id);
         }
 
-        public static UnitClassProfile CreateClassProfile(ClassConfig cfg)
+        public static UnitClassProfile CreateClassProfile(ClassConfig cfg) => CreateClassProfile(cfg, null);
+
+        private static UnitClassProfile CreateClassProfile(ClassConfig cfg, WeaponCategory? proficiencies)
         {
             if (cfg == null)
             {
@@ -457,6 +462,7 @@ namespace FE.Core
                 }
             }
 
+            if (proficiencies.HasValue) mask &= proficiencies.Value;
             bool immuneToBreak = false;
             var passiveIds = new List<int>();
             if (cfg.InnatePassiveIds != null)
@@ -517,7 +523,7 @@ namespace FE.Core
                 ? deployment.LevelOverride.Value
                 : ch.InitLevel;
 
-            UnitClassProfile classProfile = CreateClassProfile(clsCfg);
+            UnitClassProfile classProfile = CreateClassProfile(clsCfg, deployment.WeaponProficiencies);
 
             IReadOnlyList<int> weaponIds = deployment.WeaponIdsOverride ?? ch.InitWeaponIds;
             var inventory = new List<InventoryItemEntry>();
@@ -645,18 +651,19 @@ namespace FE.Core
                     deployment.ClassMastered);
             }
 
-            if (deployment.HasTrauma)
-            {
-                unit.AddStatus(new UnitStatusInstance(
-                    UnitStatusType.AllStatsDelta,
-                    -2,
-                    remainingTurns: 0,
-                    scope: StatusScope.Permanent,
-                    stackMode: StatusStackMode.Additive,
-                    sourceId: "trauma"));
-            }
-
+            if (deployment.HasTrauma) ApplyTrauma(unit);
             return unit;
+        }
+
+        internal static void ApplyTrauma(BattleUnit unit)
+        {
+            unit.AddStatus(new UnitStatusInstance(
+                UnitStatusType.AllStatsDelta,
+                -2,
+                remainingTurns: 0,
+                scope: StatusScope.Permanent,
+                stackMode: StatusStackMode.Additive,
+                sourceId: "trauma"));
         }
 
         public static CommanderProfile CreateCommanderProfile(

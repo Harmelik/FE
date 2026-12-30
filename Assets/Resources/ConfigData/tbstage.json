@@ -135,7 +135,50 @@
     "interactables": [],
     "reinforcements": [],
     "dialogues": [],
-    "enemyEscapeGrids": []
+    "enemyEscapeGrids": [],
+    "clearGoldReward": 400,
+    "shopStocks": [
+      {
+        "goodsKind": 1,
+        "configId": 1001,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1002,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1006,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1003,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1005,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1004,
+        "stock": -1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 1,
+        "stock": -1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 201,
+        "stock": 1
+      }
+    ]
   },
   {
     "id": 2,
@@ -436,7 +479,70 @@
         ]
       }
     ],
-    "enemyEscapeGrids": []
+    "enemyEscapeGrids": [],
+    "clearGoldReward": 600,
+    "shopStocks": [
+      {
+        "goodsKind": 1,
+        "configId": 1001,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1002,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1006,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1003,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1005,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1004,
+        "stock": -1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 1,
+        "stock": -1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 201,
+        "stock": 2
+      },
+      {
+        "goodsKind": 2,
+        "configId": 102,
+        "stock": 1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 103,
+        "stock": 1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 104,
+        "stock": 1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 101,
+        "stock": 1
+      }
+    ]
   },
   {
     "id": 3,
@@ -727,6 +833,74 @@
         "x": 13,
         "y": 3
       }
+    ],
+    "clearGoldReward": 800,
+    "shopStocks": [
+      {
+        "goodsKind": 1,
+        "configId": 1001,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1002,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1006,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1003,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1005,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1004,
+        "stock": -1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 1,
+        "stock": -1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 201,
+        "stock": 2
+      },
+      {
+        "goodsKind": 2,
+        "configId": 102,
+        "stock": 1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 103,
+        "stock": 1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 104,
+        "stock": 1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 101,
+        "stock": 1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1010,
+        "stock": 1
+      }
     ]
   },
   {
@@ -1009,7 +1183,75 @@
         ]
       }
     ],
-    "enemyEscapeGrids": []
+    "enemyEscapeGrids": [],
+    "clearGoldReward": 1000,
+    "shopStocks": [
+      {
+        "goodsKind": 1,
+        "configId": 1001,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1002,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1006,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1003,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1005,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1004,
+        "stock": -1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 1,
+        "stock": -1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 201,
+        "stock": 2
+      },
+      {
+        "goodsKind": 2,
+        "configId": 102,
+        "stock": 1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 103,
+        "stock": 1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 104,
+        "stock": 1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 101,
+        "stock": 2
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1010,
+        "stock": 1
+      }
+    ]
   },
   {
     "id": 5,
@@ -1295,6 +1537,74 @@
       {
         "x": 12,
         "y": 1
+      }
+    ],
+    "clearGoldReward": 1200,
+    "shopStocks": [
+      {
+        "goodsKind": 1,
+        "configId": 1001,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1002,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1006,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1003,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1005,
+        "stock": -1
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1004,
+        "stock": -1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 1,
+        "stock": -1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 201,
+        "stock": 3
+      },
+      {
+        "goodsKind": 2,
+        "configId": 102,
+        "stock": 1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 103,
+        "stock": 1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 104,
+        "stock": 1
+      },
+      {
+        "goodsKind": 2,
+        "configId": 101,
+        "stock": 2
+      },
+      {
+        "goodsKind": 1,
+        "configId": 1010,
+        "stock": 1
       }
     ]
   }
