@@ -21,6 +21,7 @@ namespace FE.Core
         private readonly ReadOnlyCollection<int> currentCustomCardIdsView;
 
         public StageConfig Stage { get; }
+        public int DifficultyId => RosterState.CampaignDifficultyId ?? Stage.DifficultyId;
         public int CampaignXpCap { get; }
         public int MaxDeployLimit { get; }
         public int CommanderId { get; private set; }
@@ -489,7 +490,7 @@ namespace FE.Core
         public void Revalidate()
         {
             List<int> deployedIds = GetDeployedCharacterIdList();
-            List<int> traumaWeaknesses = RosterState.BuildTraumaWeaknessCards(deployedIds, Stage.DifficultyId);
+            List<int> traumaWeaknesses = RosterState.BuildTraumaWeaknessCards(deployedIds, DifficultyId);
             CurrentValidation = LubanDeckbuilderService.ValidateDeck(
                 CommanderId,
                 deployedIds,
@@ -648,14 +649,14 @@ namespace FE.Core
                 energy,
                 cards,
                 rules,
-                enemyAiRules: LubanBattleFactory.CreateEnemyAiRules(Stage.DifficultyId), stage: Stage);
+                enemyAiRules: LubanBattleFactory.CreateEnemyAiRules(DifficultyId), stage: Stage);
         }
 
         public BattleContext BuildFinalBattleContext(BattleMap map, int randomSeed, bool enableOpeningMulligan = false)
         {
             if (!CanStartBattle(out string reason)) throw new InvalidOperationException(reason);
             List<int> deployedIds = GetDeployedCharacterIdList();
-            List<int> traumaWeaknesses = RosterState.BuildTraumaWeaknessCards(deployedIds, Stage.DifficultyId);
+            List<int> traumaWeaknesses = RosterState.BuildTraumaWeaknessCards(deployedIds, DifficultyId);
             var battle = LubanBattleFactory.CreateBattleContextFromStage(
                 Stage,
                 map,
@@ -666,6 +667,7 @@ namespace FE.Core
                 CampaignXpCap,
                 traumaWeaknesses,
                 enableOpeningMulligan,
+                difficultyOverrideId: DifficultyId,
                 unlockedCardIds: RosterState.UnlockedCardIds);
             battle.LaunchRoster = RosterState;
             return battle;

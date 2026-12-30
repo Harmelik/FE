@@ -6,6 +6,45 @@ using FE.Core.Config;
 
 namespace FE.Core
 {
+    public readonly struct CampaignChapterRecord
+    {
+        public int StageId { get; }
+        public string StageName { get; }
+        public int Turns { get; }
+        public int Rewinds { get; }
+        public int DefeatedEnemies { get; }
+        public int TotalEnemies { get; }
+        public bool BonusObjectiveAchieved { get; }
+
+        public CampaignChapterRecord(int stageId, string stageName, int turns, int rewinds,
+            int defeatedEnemies, int totalEnemies, bool bonusObjectiveAchieved)
+        {
+            StageId = stageId;
+            StageName = stageName ?? string.Empty;
+            Turns = Math.Max(0, turns);
+            Rewinds = Math.Max(0, rewinds);
+            DefeatedEnemies = Math.Max(0, defeatedEnemies);
+            TotalEnemies = Math.Max(0, totalEnemies);
+            BonusObjectiveAchieved = bonusObjectiveAchieved;
+        }
+    }
+
+    public readonly struct CampaignUnitRecord
+    {
+        public int CharacterId { get; }
+        public int BattlesDeployed { get; }
+        public int TotalKills { get; }
+        public int TotalRetreats { get; }
+
+        public CampaignUnitRecord(int characterId, int battlesDeployed, int totalKills, int totalRetreats)
+        {
+            CharacterId = characterId;
+            BattlesDeployed = Math.Max(0, battlesDeployed);
+            TotalKills = Math.Max(0, totalKills);
+            TotalRetreats = Math.Max(0, totalRetreats);
+        }
+    }
+
     /// <summary>
     /// Full persistent campaign state spanning multiple chapters, deck presets,
     /// convoy inventory, XP budget cap, and every character's dual-track progression.
@@ -28,7 +67,14 @@ namespace FE.Core
             }
         }
         public int CampaignXpCap { get; set; }
-        public int DifficultyId { get; set; }
+        public int DifficultyId
+        {
+            get => RosterState.CampaignDifficultyId.Value;
+            set => RosterState.CampaignDifficultyId = value;
+        }
+        public bool IsCampaignCleared { get; set; }
+        public List<CampaignChapterRecord> ChapterRecords { get; } = new();
+        public Dictionary<int, CampaignUnitRecord> UnitRecords { get; } = new();
         public int SelectedCommanderId { get; set; }
         public int SavedDeploymentStageId { get; set; }
         public Dictionary<int, GridCoord> SavedDeployedPositions { get; } = new Dictionary<int, GridCoord>();
@@ -46,8 +92,8 @@ namespace FE.Core
         {
             CurrentStageId = Math.Max(1, currentStageId);
             CampaignXpCap = Math.Max(0, campaignXpCap);
-            DifficultyId = Math.Max(1, difficultyId);
             RosterState = rosterState ?? new CampaignRosterState();
+            DifficultyId = Math.Max(1, difficultyId);
             PresetStore = presetStore ?? new CommanderDeckPresetStore();
 
             if (completedStageIds != null)
@@ -62,37 +108,46 @@ namespace FE.Core
             }
         }
 
-        public static CampaignProgressState CreateNewCampaign(int startStageId = 1)
+        public void UpsertChapterRecord(CampaignChapterRecord record)
         {
-            int xpCap = 8;
-            int diffId = 2;
-            if (FE.Core.Config.Config.IsLoaded && FE.Core.Config.Config.Stage.TryGet(startStageId, out StageConfig st))
+            if (record.StageId <= 0) throw new ArgumentOutOfRangeException(nameof(record));
+            int index = ChapterRecords.FindIndex(r => r.StageId == record.StageId);
+            if (index < 0) ChapterRecords.Add(record);
+            else ChapterRecords[index] = record;
+        }
+
+        public void AccumulateUnitRecord(int characterId, int kills, bool retreated)
+        {
+            if (characterId <= 0) throw new ArgumentOutOfRangeException(nameof(characterId));
+            UnitRecords.TryGetValue(characterId, out var prior);
+            static int Add(int value, int delta) => (int)Math.Min(int.MaxValue, (long)value + Math.Max(0, delta));
+            UnitRecords[characterId] = new CampaignUnitRecord(characterId, Add(prior.BattlesDeployed, 1),
+                Add(prior.TotalKills, kills), Add(prior.TotalRetreats, retreated ? 1 : 0));
+        }
+
+        public static CampaignProgressState CreateNewCampaign(int startStageId = 1, int? difficultyId = null)
+        {
+            if (difficultyId is int selected)
             {
-                xpCap = st.CampaignXpCap;
-                diffId = st.DifficultyId;
+                bool valid = Config.Config.IsLoaded
+                    ? Config.Config.Difficulty.TryGet(selected, out _)
+                    : selected >= 1 && selected <= 3;
+                if (!valid) throw new ArgumentOutOfRangeException(nameof(difficultyId), selected, "无效的战役难度。");
             }
 
+            Config.Config.Stage.TryGet(startStageId, out var stage);
             var state = new CampaignProgressState(
                 startStageId,
-                xpCap,
-                diffId,
-                new CampaignRosterState(),
-                new CommanderDeckPresetStore())
+                stage?.CampaignXpCap ?? 8,
+                difficultyId ?? stage?.DifficultyId ?? 2)
             {
-                Gold = Config.Config.GlobalConst?.StartingGold ?? 500
+                Gold = Config.Config.GlobalConst?.StartingGold ?? 500,
+                SelectedCommanderId = stage?.DefaultCommanderId ?? 0
             };
 
-            if (FE.Core.Config.Config.IsLoaded &&
-                FE.Core.Config.Config.Stage.TryGet(startStageId, out StageConfig stageCfg))
+            if (stage?.RosterCharacterIds != null)
             {
-                state.SelectedCommanderId = stageCfg.DefaultCommanderId;
-                if (stageCfg.RosterCharacterIds != null)
-                {
-                    for (int i = 0; i < stageCfg.RosterCharacterIds.Count; i++)
-                    {
-                        state.RosterState.GetOrCreateCharacter(stageCfg.RosterCharacterIds[i]);
-                    }
-                }
+                foreach (int id in stage.RosterCharacterIds) state.RosterState.GetOrCreateCharacter(id);
             }
 
             return state;
@@ -167,6 +222,7 @@ namespace FE.Core
         public int ClearedStageId { get; }
         public string ClearedStageName { get; }
         public int NextStageId { get; }
+        public bool IsCampaignCleared { get; }
         public int TurnCount { get; }
         public int RewindCount { get; }
         public int DefeatedEnemies { get; }
@@ -201,7 +257,22 @@ namespace FE.Core
             IList<int> newlyUnlockedCardIds = null,
             int clearGoldReward = 0,
             int totalGold = 0)
+            : this(nextStageId == 0, clearedStageId, clearedStageName, nextStageId, turnCount, rewindCount,
+                defeatedEnemies, totalEnemies, bonusObjectiveAchieved, bonusObjectiveDesc, oldXpCap, newXpCap,
+                unitReports, rewardWeaponIds, rewardItemIds, benchRecoveredCharacterIds, bonusObjective, loot,
+                newlyUnlockedCardIds, clearGoldReward, totalGold)
         {
+        }
+
+        internal BattleSettlementReport(
+            bool isCampaignCleared, int clearedStageId, string clearedStageName, int nextStageId,
+            int turnCount, int rewindCount, int defeatedEnemies, int totalEnemies,
+            bool bonusObjectiveAchieved, string bonusObjectiveDesc, int oldXpCap, int newXpCap,
+            IList<BattleSettlementUnitReport> unitReports, IList<int> rewardWeaponIds,
+            IList<int> rewardItemIds, IList<int> benchRecoveredCharacterIds, BonusObjectiveResult bonusObjective,
+            BattleLootLedger loot, IList<int> newlyUnlockedCardIds, int clearGoldReward, int totalGold)
+        {
+            IsCampaignCleared = isCampaignCleared;
             BonusObjective = bonusObjective;
             EarnedGold = loot?.EarnedGold ?? 0;
             ClearGoldReward = clearGoldReward;
@@ -404,11 +475,6 @@ namespace FE.Core
                 }
             }
 
-            if (!customMap && !campaign.CompletedStageIds.Contains(stage.Id))
-            {
-                campaign.CompletedStageIds.Add(stage.Id);
-            }
-
             int nextStageId = 0;
             if (!customMap && stage.NextStageId > 0 && FE.Core.Config.Config.Stage.TryGet(stage.NextStageId, out StageConfig nextStage))
             {
@@ -426,8 +492,10 @@ namespace FE.Core
                 }
             }
 
-            finishedContext.VictorySettled = true;
-            return new BattleSettlementReport(
+            // Standalone maps also return nextStageId == 0, but never clear a campaign chapter.
+            bool cleared = !customMap && nextStageId == 0;
+            var report = new BattleSettlementReport(
+                cleared,
                 stage.Id,
                 stage.Name,
                 nextStageId,
@@ -448,6 +516,18 @@ namespace FE.Core
                 unlocked,
                 clearGold,
                 finalGold);
+
+            if (!customMap)
+            {
+                if (!campaign.CompletedStageIds.Contains(stage.Id)) campaign.CompletedStageIds.Add(stage.Id);
+                campaign.UpsertChapterRecord(new CampaignChapterRecord(stage.Id, stage.Name, report.TurnCount,
+                    rewindCount, defeatedEnemies, totalEnemies, bonusAchieved));
+                foreach (var unit in unitReports)
+                    campaign.AccumulateUnitRecord(unit.CharacterId, unit.Kills, unit.WasRetreated);
+                if (cleared) campaign.IsCampaignCleared = true;
+            }
+            finishedContext.VictorySettled = true;
+            return report;
         }
     }
 }

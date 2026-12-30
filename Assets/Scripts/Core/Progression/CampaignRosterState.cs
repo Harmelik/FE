@@ -15,6 +15,8 @@ namespace FE.Core
         private readonly Dictionary<int, CharacterProgressionState> characters = new Dictionary<int, CharacterProgressionState>();
 
         public List<int> UnlockedCardIds { get; } = new();
+        // Prep receives the shared roster. Standalone rosters keep the stage's default rules.
+        internal int? CampaignDifficultyId { get; set; }
         public ConvoyInventory Convoy { get; }
         public int TraumaWeaknessCardId { get; }
         public IReadOnlyDictionary<int, CharacterProgressionState> Characters => characters;

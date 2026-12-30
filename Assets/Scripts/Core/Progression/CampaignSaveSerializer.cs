@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using FE.Core.Config;
 using Luban.SimpleJSON;
 
@@ -12,6 +14,12 @@ namespace FE.Core
         public string StageName { get; }
         public int CampaignXpCap { get; }
         public int CompletedCount { get; }
+        public int CompletedChapterCount => CompletedCount;
+        public int DifficultyId { get; }
+        public string DifficultyName { get; }
+        public int Gold { get; }
+        public bool IsCampaignCleared { get; }
+        public int TotalTurns { get; }
         public string SavedAtUtc { get; }
         public string Label { get; }
 
@@ -23,6 +31,14 @@ namespace FE.Core
             int completedCount,
             string savedAtUtc,
             string label)
+            : this(saveVersion, stageId, stageName, campaignXpCap, completedCount, savedAtUtc, label,
+                0, string.Empty, 0, false, 0)
+        {
+        }
+
+        public SaveSlotSummary(int saveVersion, int stageId, string stageName, int campaignXpCap,
+            int completedCount, string savedAtUtc, string label, int difficultyId, string difficultyName,
+            int gold, bool isCampaignCleared, int totalTurns)
         {
             SaveVersion = saveVersion;
             StageId = stageId;
@@ -31,6 +47,42 @@ namespace FE.Core
             CompletedCount = completedCount;
             SavedAtUtc = savedAtUtc ?? string.Empty;
             Label = label ?? string.Empty;
+            DifficultyId = difficultyId;
+            DifficultyName = difficultyName ?? string.Empty;
+            Gold = gold;
+            IsCampaignCleared = isCampaignCleared;
+            TotalTurns = totalTurns;
+        }
+    }
+
+    public static class SaveSlotSelector
+    {
+        private static readonly string[] TimestampFormats =
+        {
+            "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", "yyyy-MM-dd'T'HH:mm:ssK",
+            "yyyy-MM-dd HH:mm:ss" // Original v1 saves stored UTC without a zone.
+        };
+
+        /// <summary>Pass default for empty slots. Equal instants favor the lower index. No valid slot returns -1.</summary>
+        public static int FindLatestSlotIndex(IReadOnlyList<SaveSlotSummary> slots)
+        {
+            if (slots == null) throw new ArgumentNullException(nameof(slots));
+            int best = -1;
+            DateTimeOffset latest = default;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                var slot = slots[i];
+                if (slot.SaveVersion <= 0 || slot.StageId <= 0 ||
+                    !DateTimeOffset.TryParseExact(slot.SavedAtUtc, TimestampFormats, CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var savedAt))
+                    continue;
+                if (best < 0 || savedAt > latest)
+                {
+                    best = i;
+                    latest = savedAt;
+                }
+            }
+            return best;
         }
     }
 
@@ -54,7 +106,7 @@ namespace FE.Core
             var root = new JSONObject();
             root["saveVersion"] = CurrentSaveVersion;
             root["label"] = label ?? string.Empty;
-            root["savedAtUtc"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss");
+            root["savedAtUtc"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
             root["currentStageId"] = state.CurrentStageId;
             root["stageName"] = stageName;
             root["campaignXpCap"] = state.CampaignXpCap;
@@ -80,12 +132,35 @@ namespace FE.Core
             }
             root["savedDeployedPositions"] = savedPosArr;
 
-            var completed = new JSONArray();
-            for (int i = 0; i < state.CompletedStageIds.Count; i++)
+            root["completedStageIds"] = WriteIntList(state.CompletedStageIds);
+            root["isCampaignCleared"] = state.IsCampaignCleared;
+            var chapters = new JSONArray();
+            foreach (var chapter in state.ChapterRecords)
             {
-                completed.Add(state.CompletedStageIds[i]);
+                chapters.Add(new JSONObject
+                {
+                    ["stageId"] = chapter.StageId,
+                    ["stageName"] = chapter.StageName,
+                    ["turns"] = chapter.Turns,
+                    ["rewinds"] = chapter.Rewinds,
+                    ["defeatedEnemies"] = chapter.DefeatedEnemies,
+                    ["totalEnemies"] = chapter.TotalEnemies,
+                    ["bonusObjectiveAchieved"] = chapter.BonusObjectiveAchieved
+                });
             }
-            root["completedStageIds"] = completed;
+            root["chapterRecords"] = chapters;
+            var units = new JSONArray();
+            foreach (var unit in state.UnitRecords.Values.OrderBy(u => u.CharacterId))
+            {
+                units.Add(new JSONObject
+                {
+                    ["characterId"] = unit.CharacterId,
+                    ["battlesDeployed"] = unit.BattlesDeployed,
+                    ["totalKills"] = unit.TotalKills,
+                    ["totalRetreats"] = unit.TotalRetreats
+                });
+            }
+            root["unitRecords"] = units;
 
             // Convoy
             var convoyObj = new JSONObject();
@@ -197,8 +272,14 @@ namespace FE.Core
         }
 
         public static bool TryReadSummary(string json, out SaveSlotSummary summary)
+            => TryReadSummary(json, out summary, out _, out _);
+
+        private static bool TryReadSummary(string json, out SaveSlotSummary summary, out JSONNode root,
+            out Dictionary<int, CampaignChapterRecord> chapters)
         {
             summary = default;
+            root = null;
+            chapters = new Dictionary<int, CampaignChapterRecord>();
             if (string.IsNullOrWhiteSpace(json))
             {
                 return false;
@@ -206,13 +287,27 @@ namespace FE.Core
 
             try
             {
-                JSONNode root = JSON.Parse(json);
+                root = JSON.Parse(json);
                 if (root == null || !root.IsObject)
                 {
                     return false;
                 }
 
-                int completedCount = root["completedStageIds"].IsArray ? root["completedStageIds"].Count : 0;
+                var records = root["chapterRecords"];
+                if (records.IsArray)
+                {
+                    for (int i = 0; i < records.Count; i++)
+                    {
+                        var row = records[i];
+                        int id = row["stageId"].AsInt;
+                        if (id <= 0) continue;
+                        chapters[id] = new CampaignChapterRecord(id, row["stageName"].Value, row["turns"].AsInt,
+                            row["rewinds"].AsInt, row["defeatedEnemies"].AsInt, row["totalEnemies"].AsInt,
+                            row["bonusObjectiveAchieved"].AsBool);
+                    }
+                }
+                int difficultyId = Math.Max(1, root["difficultyId"].AsInt);
+                int completedCount = ReadIntList(root["completedStageIds"]).Where(id => id > 0).Union(chapters.Keys).Count();
                 summary = new SaveSlotSummary(
                     root["saveVersion"].AsInt,
                     root["currentStageId"].AsInt,
@@ -220,7 +315,12 @@ namespace FE.Core
                     root["campaignXpCap"].AsInt,
                     completedCount,
                     root["savedAtUtc"].Value,
-                    root["label"].Value);
+                    root["label"].Value,
+                    difficultyId,
+                    CampaignEndingService.GetDifficultyName(difficultyId),
+                    root["gold"].AsInt,
+                    root["isCampaignCleared"].AsBool,
+                    (int)Math.Min(int.MaxValue, chapters.Values.Sum(c => (long)c.Turns)));
                 return summary.SaveVersion > 0 && summary.StageId > 0;
             }
             catch
@@ -233,14 +333,13 @@ namespace FE.Core
         {
             state = null;
             summary = default;
-            if (!TryReadSummary(json, out summary))
+            if (!TryReadSummary(json, out summary, out var root, out var chapters))
             {
                 return false;
             }
 
             try
             {
-                JSONNode root = JSON.Parse(json);
                 var convoy = new ConvoyInventory();
                 JSONNode convoyObj = root["convoy"];
                 if (convoyObj != null && convoyObj.IsObject)
@@ -350,13 +449,27 @@ namespace FE.Core
                 }
 
                 state = new CampaignProgressState(
-                    root["currentStageId"].AsInt,
-                    root["campaignXpCap"].AsInt,
-                    root["difficultyId"].AsInt,
+                    summary.StageId,
+                    summary.CampaignXpCap,
+                    summary.DifficultyId,
                     roster,
                     presetStore,
                     ReadIntList(root["completedStageIds"]));
-                state.Gold = root["gold"]?.AsInt ?? 0;
+                state.Gold = summary.Gold;
+                state.IsCampaignCleared = summary.IsCampaignCleared;
+                state.ChapterRecords.AddRange(chapters.Values);
+                var units = root["unitRecords"];
+                if (units.IsArray)
+                {
+                    for (int i = 0; i < units.Count; i++)
+                    {
+                        var row = units[i];
+                        int id = row["characterId"].AsInt;
+                        if (id > 0)
+                            state.UnitRecords[id] = new CampaignUnitRecord(id, row["battlesDeployed"].AsInt,
+                                row["totalKills"].AsInt, row["totalRetreats"].AsInt);
+                    }
+                }
                 JSONNode purchases = root["shopPurchasedCounts"];
                 if (purchases != null && purchases.IsObject && root["shopStockStageId"].AsInt == state.CurrentStageId)
                 {
