@@ -116,6 +116,21 @@ namespace FE.Presentation
             if (!announcing) StartCoroutine(ShowReports());
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal void ReportDebugImmediate(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message) || notice == null || toast == null) return;
+            messages.Clear();
+            if (announcing)
+            {
+                notice.text = message;
+                toast.alpha = 1f;
+                return;
+            }
+            Report(message);
+        }
+#endif
+
         private IEnumerator ShowReports()
         {
             announcing = true;

@@ -83,8 +83,27 @@ namespace FE.Presentation
         private void Update()
         {
             if (battleEvents != null && battleEvents.BlocksInput) return;
-            if (Input.GetKeyDown(KeyCode.F8)) BattleAiDebugOptions.ToggleInfo();
-            if (Input.GetKeyDown(KeyCode.F9)) BattleAiDebugOptions.CycleDifficulty();
+            if (Input.GetKeyDown(KeyCode.F8))
+            {
+                BattleAiDebugOptions.ToggleInfo();
+                NotifyAiDebugChange();
+            }
+            if (Input.GetKeyDown(KeyCode.F9))
+            {
+                BattleAiDebugOptions.CycleDifficulty();
+                NotifyAiDebugChange();
+            }
+        }
+
+        private void NotifyAiDebugChange()
+        {
+            string infoState = BattleAiDebugOptions.ShowEnemyAiDebugInfo ? "开" : "关";
+            string effective = activeBattleContext != null
+                ? activeBattleContext.EnemyAiRules.DifficultyId switch { 1 => "普通", 2 => "困难", 3 => "疯狂", _ => "默认" }
+                : BattleAiDebugOptions.DifficultyLabel;
+            string msg = $"[AI调试] F8 信息显示：{infoState}  ｜  F9 难度：{BattleAiDebugOptions.DifficultyLabel}（当前生效：{effective}）";
+            battleEvents?.ReportDebugImmediate(msg);
+            Debug.Log(msg);
         }
 
         private void ApplyAiDebugOptions()
