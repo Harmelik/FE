@@ -39,7 +39,8 @@ namespace FE.Core
                     unit.IsAiAggroActivated,
                     unit.IsInRecoveryMode,
                     unit.IsEscaped,
-                    unit.WasAbandonedOnEscape);
+                    unit.WasAbandonedOnEscape,
+                    unit.HasCommittedMovement);
             }
 
             return new BattleSnapshot(
@@ -85,6 +86,7 @@ namespace FE.Core
             {
                 BattleUnit unit = roster[unitState.UnitId];
                 unit.IsEscaped = unitState.IsEscaped;
+                unit.HasCommittedMovement = unitState.HasCommittedMovement;
                 unit.WasAbandonedOnEscape = unitState.WasAbandonedOnEscape;
                 unit.RestoreState(
                     unitState.CurrentHP,

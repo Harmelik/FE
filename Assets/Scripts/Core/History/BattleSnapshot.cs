@@ -17,6 +17,7 @@ namespace FE.Core
         public bool IsEscaped { get; }
         public bool WasAbandonedOnEscape { get; }
         public bool HasActed { get; }
+        public bool HasCommittedMovement { get; }
         public WeaponProfile EquippedWeapon { get; }
         public InventoryItemEntry[] InventoryItems { get; }
         public int EquippedWeaponIndex { get; }
@@ -46,7 +47,8 @@ namespace FE.Core
             bool isAiAggroActivated = false,
             bool isInRecoveryMode = false,
             bool isEscaped = false,
-            bool wasAbandonedOnEscape = false)
+            bool wasAbandonedOnEscape = false,
+            bool hasCommittedMovement = false)
         {
             if (currentHP < 0)
             {
@@ -80,6 +82,7 @@ namespace FE.Core
                     : Array.Empty<TimedValue>());
             Grid = grid;
             HasActed = hasActed;
+            HasCommittedMovement = hasCommittedMovement;
             IsEscaped = isEscaped;
             WasAbandonedOnEscape = wasAbandonedOnEscape;
             EquippedWeapon = equippedWeapon ??

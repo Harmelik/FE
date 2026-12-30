@@ -10,14 +10,18 @@ namespace FE.Core
         private readonly List<BattleHistoryEntry> entries = new();
         private readonly ReadOnlyCollection<BattleHistoryEntry> entriesView;
         private int maxEntries = int.MaxValue;
+        private readonly int maxRewinds;
+        internal event Action Rewound;
 
         public IReadOnlyList<BattleHistoryEntry> Entries => entriesView;
         public int Count => entries.Count;
         public int MaxEntries => maxEntries;
-        public bool CanRewind => !context.VictorySettled && entries.Count > 0;
+        public bool CanRewind => !context.VictorySettled && entries.Count > 0 &&
+            (maxRewinds < 0 || context.RewindCount < maxRewinds);
 
-        public BattleHistoryService(BattleContext context)
+        public BattleHistoryService(BattleContext context, int maxRewinds = -1)
         {
+            this.maxRewinds = maxRewinds;
             this.context = context ??
                 throw new ArgumentNullException(nameof(context));
             entriesView =
@@ -49,6 +53,8 @@ namespace FE.Core
                 entries[entryIndex].BeforeState;
             BattleSnapshotService.Restore(context, snapshot);
             entries.RemoveRange(entryIndex, entries.Count - entryIndex);
+            context.RewindCount++;
+            Rewound?.Invoke();
             return true;
         }
 

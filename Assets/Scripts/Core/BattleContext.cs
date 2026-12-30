@@ -13,6 +13,18 @@ namespace FE.Core
 
         public Config.StageConfig Stage { get; }
         public int TurnLimit { get; }
+        internal int LastPlayableTurn
+        {
+            get
+            {
+                int limit = TurnLimit > 0 ? TurnLimit : int.MaxValue;
+                return Objective is DefendBattleObjective defense ? Math.Min(limit, defense.RequiredTurns) : limit;
+            }
+        }
+
+        // A terminal phase transition advances the internal clock without starting a playable turn.
+        public int TurnCount => Math.Min(Turns.TurnNumber, LastPlayableTurn);
+        internal int RewindCount { get; set; }
         public BattleMapEventState MapEvents { get; internal set; }
         internal bool VictorySettled { get; set; }
         public BattleMap Map { get; }

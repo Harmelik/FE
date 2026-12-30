@@ -40,6 +40,8 @@ namespace FE.Presentation
                 case BattleHistoryActionType.Attack:
                     return FormatAttack(entry, context, actorName);
 
+                case BattleHistoryActionType.PlayCard:
+                    return $"{actorName}触发陷阱，单位技中断";
                 case BattleHistoryActionType.Seize:
                     return $"{actorName}压制据点";
                 case BattleHistoryActionType.Escape:
@@ -178,6 +180,24 @@ namespace FE.Presentation
             return $"{actorName}待命";
         }
 
+        internal static string FormatCardEffects(CardPlayResult play)
+        {
+            int shield = 0, heal = 0, damage = 0;
+            foreach (var hit in play.UnitHits)
+            {
+                if (hit.AppliedStatus == UnitStatusType.Shield) shield += hit.StatusAmount;
+                heal += hit.HealApplied;
+                damage += hit.DamageDealt;
+            }
+            if (play.EffectKind == CardEffectKind.GrantShield) shield = play.AppliedAmount;
+            if (play.EffectKind == CardEffectKind.MagicDamageNoCounter) damage = play.AppliedAmount;
+            if (play.EffectKind == CardEffectKind.GrantTurnMovement) return $"+{play.AppliedAmount} 移动";
+            if (shield > 0 && heal > 0) return $"+{shield} 盾 · +{heal} HP";
+            if (shield > 0) return $"+{shield} 盾";
+            if (heal > 0) return $"+{heal} HP";
+            return damage > 0 ? $"{damage} 伤" : string.Empty;
+        }
+
         private static string FormatCardPlay(
             CardPlayResult play,
             BattleContext context)
@@ -225,10 +245,9 @@ namespace FE.Presentation
                         : string.Empty;
                     if (play.UnitHits != null && play.UnitHits.Count > 0)
                     {
-                        int hitCount = play.UnitHits.Count;
-                        return play.AppliedAmount > 0
-                            ? $"{actor}{movePrefix}打出【{play.CardName}】，命中{hitCount}个目标（总计{play.AppliedAmount}点效果）"
-                            : $"{actor}{movePrefix}打出【{play.CardName}】，作用于{hitCount}个目标";
+                        string effects = FormatCardEffects(play);
+                        string suffix = effects.Length > 0 ? $"（{effects}）" : string.Empty;
+                        return $"{actor}{movePrefix}打出【{play.CardName}】{suffix}";
                     }
 
                     if (play.TargetGrid.HasValue)

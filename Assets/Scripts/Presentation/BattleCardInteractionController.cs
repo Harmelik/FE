@@ -1151,7 +1151,7 @@ namespace FE.Presentation
                                     out string label,
                                     out Color color);
                                 combatPresentationController?.ShowCardFeedback(
-                                    unitView.transform.position,
+                                    unitView.transform.position + Vector3.up * (hit.HealApplied > 0 ? .45f : 0f),
                                     label,
                                     color);
                             }
@@ -1243,7 +1243,7 @@ namespace FE.Presentation
 
             if (shieldPower > 0)
             {
-                unitView.ShowShieldPreview(shieldPower);
+                unitView.ShowShieldPreview(shieldPower, healPower);
             }
             else if (healPower > 0)
             {
@@ -1273,27 +1273,27 @@ namespace FE.Presentation
                 switch (hit.AppliedStatus.Value)
                 {
                     case UnitStatusType.Shield:
-                        label = $"+{playResult.AppliedAmount} 护盾";
+                        label = $"+{hit.StatusAmount} 盾";
                         color = new Color(0.55f, 0.94f, 1f, 1f);
                         return;
                     case UnitStatusType.MovementDelta:
-                        label = playResult.AppliedAmount >= 0
-                            ? $"移动 +{playResult.AppliedAmount}"
-                            : $"移动 {playResult.AppliedAmount}";
-                        color = playResult.AppliedAmount >= 0
+                        label = hit.StatusAmount >= 0
+                            ? $"移动 +{hit.StatusAmount}"
+                            : $"移动 {hit.StatusAmount}";
+                        color = hit.StatusAmount >= 0
                             ? new Color(0.45f, 1f, 0.58f, 1f)
                             : new Color(0.95f, 0.62f, 0.34f, 1f);
                         return;
                     case UnitStatusType.NextStrikeDamageBonus:
-                        label = $"下次攻击 +{playResult.AppliedAmount}";
+                        label = $"下次攻击 +{hit.StatusAmount}";
                         color = new Color(1f, 0.56f, 0.30f, 1f);
                         return;
                     case UnitStatusType.NextStrikeCritBonus:
-                        label = $"下次暴击 +{playResult.AppliedAmount}%";
+                        label = $"下次暴击 +{hit.StatusAmount}%";
                         color = new Color(0.98f, 0.84f, 0.32f, 1f);
                         return;
                     case UnitStatusType.AttackSpeedBonus:
-                        label = $"攻速 +{playResult.AppliedAmount}";
+                        label = $"攻速 +{hit.StatusAmount}";
                         color = new Color(0.36f, 0.95f, 0.72f, 1f);
                         return;
                     case UnitStatusType.ApplyPoisonOnHit:
@@ -1304,7 +1304,7 @@ namespace FE.Presentation
             }
 
             label = playResult.EffectKind == CardEffectKind.Composable &&
-                    playResult.AppliedAmount == 0 &&
+                    hit.ShieldAbsorbed == 0 &&
                     hit.DamageDealt == 0 &&
                     !hit.AppliedStatus.HasValue
                 ? "生命已满"

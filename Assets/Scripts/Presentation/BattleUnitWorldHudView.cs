@@ -64,7 +64,7 @@ namespace FE.Presentation
                 healAmount);
         }
 
-        public void ShowShieldPreview(int shieldAmount)
+        public void ShowShieldPreview(int shieldAmount, int healAmount = 0)
         {
             if (unit == null || healthBar == null)
             {
@@ -75,7 +75,7 @@ namespace FE.Presentation
                 unit.CurHP,
                 unit.BaseStats.MaxHP,
                 unit.Shield,
-                shieldAmount);
+                shieldAmount, healAmount);
         }
 
         public void ClearHealthPreview()

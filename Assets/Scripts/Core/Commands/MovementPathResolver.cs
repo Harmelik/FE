@@ -38,7 +38,8 @@ namespace FE.Core
             MovementRange range,
             GridCoord destination,
             out GridCoord finalGrid,
-            out MovementTrapTriggerResult? trapTrigger)
+            out MovementTrapTriggerResult? trapTrigger,
+            bool attackAtDestination = false)
         {
             finalGrid = unit != null ? unit.CurGrid : default;
             trapTrigger = null;
@@ -61,76 +62,70 @@ namespace FE.Core
                 return false;
             }
 
-            return TryFollowPath(context, unit, path, out finalGrid, out trapTrigger);
+            return TryFollowPath(context, unit, path, out finalGrid, out trapTrigger, attackAtDestination);
+        }
+
+        public static int GetStopIndex(BattleContext context, BattleUnit unit, IReadOnlyList<GridCoord> path)
+        {
+            for (int i = 1; i < path.Count; i++)
+            {
+                if (IsDefensePoint(context, unit, path[i]) || IsTrap(context, unit, path[i], out _))
+                    return i;
+            }
+            return path.Count - 1;
+        }
+
+        private static bool IsDefensePoint(BattleContext context, BattleUnit unit, GridCoord grid) =>
+            unit.Fac == Faction.Enemy && context.Objective is DefendBattleObjective defense &&
+            defense.DefendGrids.Contains(grid);
+
+        private static bool IsTrap(BattleContext context, BattleUnit unit, GridCoord grid, out TileOverlayInstance overlay) =>
+            context.Map.TryGetOverlay(grid, out overlay) && overlay.Type == TileOverlayType.Trap &&
+            overlay.OwnerFaction != unit.Fac && !context.Units.IsOccupied(grid);
+
+        private static void TriggerCrossedZones(BattleContext context, BattleUnit unit,
+            IReadOnlyList<GridCoord> path, int stop)
+        {
+            if (unit.Fac != Faction.Player) return;
+            // The command processor also handles stationary actions at the landing tile.
+            for (int i = 1; i < stop; i++)
+                BattleReinforcementService.OnPlayerLanding(context, path[i]);
         }
 
         internal static bool TryFollowPath(BattleContext context, BattleUnit unit, IReadOnlyList<GridCoord> path,
-            out GridCoord finalGrid, out MovementTrapTriggerResult? trapTrigger)
+            out GridCoord finalGrid, out MovementTrapTriggerResult? trapTrigger, bool attackAtDestination = false)
         {
             finalGrid = unit.CurGrid;
             trapTrigger = null;
-            GridCoord destination = path[path.Count - 1];
-            for (int i = 1; i < path.Count; i++)
+            if (unit.HasCommittedMovement && path.Count > 1) return false;
+            int stop = GetStopIndex(context, unit, path);
+            GridCoord step = path[stop];
+            bool trapped = IsTrap(context, unit, step, out var overlay);
+            if (step != unit.CurGrid)
             {
-                GridCoord step = path[i];
-                if (unit.Fac == Faction.Enemy && context.Objective is DefendBattleObjective defense &&
-                    defense.DefendGrids.Contains(step))
-                {
-                    context.MapEvents.BreachedGrid = step;
-                    finalGrid = context.Units.MoveUnit(unit, step, context.Map) ?? unit.CurGrid;
-                    return true;
-                }
-                if (context.Map.TryGetOverlay(step, out TileOverlayInstance overlay) &&
-                    overlay.Type == TileOverlayType.Trap &&
-                    overlay.OwnerFaction != unit.Fac &&
-                    !context.Units.IsOccupied(step))
-                {
-                    GridCoord? trappedPos = context.Units.MoveUnit(unit, step, context.Map);
-                    if (!trappedPos.HasValue)
-                    {
-                        return false;
-                    }
-
-                    context.Map.RemoveOverlay(step);
-
-                    int rootTurns = overlay.Power > 0 ? overlay.Power : 2;
-                    int dotPercent = overlay.SecondaryPower > 0 ? overlay.SecondaryPower : 20;
-
-                    unit.AddStatus(new UnitStatusInstance(
-                        UnitStatusType.Rooted,
-                        value: 1,
-                        remainingTurns: rootTurns,
-                        scope: StatusScope.MultiTurn,
-                        stackMode: StatusStackMode.RefreshDuration,
-                        sourceId: "trap_root"));
-
-                    unit.AddStatus(new UnitStatusInstance(
-                        UnitStatusType.PercentMaxHpDot,
-                        value: dotPercent,
-                        remainingTurns: rootTurns,
-                        scope: StatusScope.MultiTurn,
-                        stackMode: StatusStackMode.RefreshDuration,
-                        sourceId: "trap_bleed"));
-
-                    finalGrid = trappedPos.Value;
-                    trapTrigger = new MovementTrapTriggerResult(
-                        unit.Id,
-                        step,
-                        rootTurns,
-                        dotPercent,
-                        interrupted: true);
-                    return true;
-                }
+                var position = context.Units.MoveUnit(unit, step, context.Map);
+                if (!position.HasValue) return false;
+                finalGrid = position.Value;
             }
+            TriggerCrossedZones(context, unit, path, stop);
 
-            if (destination == unit.CurGrid) return true;
-            GridCoord? movedPosition = context.Units.MoveUnit(unit, destination, context.Map);
-            if (!movedPosition.HasValue)
+            // A strike from the line is resolved first. IsBreached then checks living occupants.
+            if (!trapped && IsDefensePoint(context, unit, step) && (!attackAtDestination || stop < path.Count - 1))
+                context.MapEvents.BreachedGrid = step;
+
+            if (trapped)
             {
-                return false;
+                context.Map.RemoveOverlay(step);
+                int rootTurns = overlay.Power > 0 ? overlay.Power : 2;
+                int dotPercent = overlay.SecondaryPower > 0 ? overlay.SecondaryPower : 20;
+                unit.AddStatus(new UnitStatusInstance(UnitStatusType.Rooted, value: 1,
+                    remainingTurns: rootTurns, scope: StatusScope.MultiTurn,
+                    stackMode: StatusStackMode.RefreshDuration, sourceId: "trap_root"));
+                unit.AddStatus(new UnitStatusInstance(UnitStatusType.PercentMaxHpDot, value: dotPercent,
+                    remainingTurns: rootTurns, scope: StatusScope.MultiTurn,
+                    stackMode: StatusStackMode.RefreshDuration, sourceId: "trap_bleed"));
+                trapTrigger = new MovementTrapTriggerResult(unit.Id, step, rootTurns, dotPercent, interrupted: true);
             }
-
-            finalGrid = movedPosition.Value;
             return true;
         }
     }

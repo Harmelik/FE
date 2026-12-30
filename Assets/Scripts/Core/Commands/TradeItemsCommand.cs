@@ -81,14 +81,20 @@ namespace FE.Core
             if (actor.CurGrid != Destination)
             {
                 if (!MovementQuery.TryCalculate(actor, context.Map, context.Units, out MovementRange range) ||
-                    !range.TryGetCost(Destination, out _))
+                    !range.CanStopAt(Destination))
                 {
                     return BattleCommandResult.Failure("目标落点不可到达。");
                 }
 
-                if (!context.Units.MoveUnit(actor, Destination, context.Map).HasValue)
+                if (!MovementPathResolver.TryMoveAlongPathWithTraps(context, actor, range, Destination,
+                        out _, out var trap))
                 {
                     return BattleCommandResult.Failure("无法移动到交换位置。");
+                }
+                if (trap.HasValue)
+                {
+                    actor.MarkActed();
+                    return BattleCommandResult.Success(trap.Value);
                 }
             }
 
@@ -97,6 +103,7 @@ namespace FE.Core
                 return BattleCommandResult.Failure(reason);
             }
 
+            actor.HasCommittedMovement = true;
             return BattleCommandResult.Success();
         }
     }

@@ -165,6 +165,16 @@ namespace FE.Presentation
             continueBtn.GetComponentInChildren<TMP_Text>().text = btnLbl;
         }
 
+        internal void RequestDefeatRewind()
+        {
+            if (defeatRewindBtn == null || !defeatRewindBtn.isActiveAndEnabled ||
+                !defeatRewindBtn.IsInteractable() || onDefeatRewindCb == null) return;
+            Action callback = onDefeatRewindCb;
+            onDefeatRewindCb = null;
+            Hide();
+            callback();
+        }
+
         public void ShowDefeat(
             BattleResultSummary summary,
             bool canRewind,
@@ -194,7 +204,7 @@ namespace FE.Presentation
             {
                 defeatRewindBtn.gameObject.SetActive(true);
                 defeatRewindBtn.GetComponentInChildren<TMP_Text>().text =
-                    maxRewinds >= 0 ? $"①  使用回溯（剩余 {remainingRewinds} 次）" : "①  使用回溯（选择回溯节点）";
+                    maxRewinds >= 0 ? $"①  [R] 使用回溯（剩余 {remainingRewinds} 次）" : "①  [R] 使用回溯（选择回溯节点）";
             }
             else
             {
@@ -308,14 +318,9 @@ namespace FE.Presentation
             dvlg.childForceExpandWidth = true;
             dvlg.childForceExpandHeight = false;
 
-            defeatRewindBtn = PrepUiTheme.CreateButton("DefeatRewind", btnStack, "①  使用回溯", 18f, new Color(0.46f, 0.34f, 0.10f, 0.98f), PrepUiTheme.GoldBright, PrepUiTheme.GoldBright);
+            defeatRewindBtn = PrepUiTheme.CreateButton("DefeatRewind", btnStack, "①  [R] 使用回溯", 18f, new Color(0.46f, 0.34f, 0.10f, 0.98f), PrepUiTheme.GoldBright, PrepUiTheme.GoldBright);
             defeatRewindBtn.gameObject.AddComponent<LayoutElement>().preferredHeight = 56f;
-            defeatRewindBtn.onClick.AddListener(() =>
-            {
-                Action cb = onDefeatRewindCb;
-                Hide();
-                cb?.Invoke();
-            });
+            defeatRewindBtn.onClick.AddListener(RequestDefeatRewind);
 
             defeatReturnPrepBtn = PrepUiTheme.CreateButton("DefeatPrep", btnStack, "②  返回战前整备（放弃本场经验与物品）", 16f, PrepUiTheme.InkBgRow, PrepUiTheme.TextPrimary, PrepUiTheme.GoldDim);
             defeatReturnPrepBtn.gameObject.AddComponent<LayoutElement>().preferredHeight = 56f;

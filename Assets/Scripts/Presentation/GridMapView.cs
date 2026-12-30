@@ -343,6 +343,7 @@ namespace FE.Presentation
                 {
                     if (tile != null)
                     {
+                        tile.gameObject.SetActive(false);
                         Destroy(tile.gameObject);
                     }
                 }
@@ -352,6 +353,7 @@ namespace FE.Presentation
             {
                 if (overlayGo != null)
                 {
+                    overlayGo.SetActive(false);
                     DestroyVisualObject(overlayGo);
                 }
             }
@@ -368,6 +370,7 @@ namespace FE.Presentation
             cardHighlightGrids.Clear();
             pulsingCardHighlightGrids.Clear();
             dangerZoneGrids.Clear();
+            previewAttackGrids.Clear();
             cardHighlightPulseElapsed = 0f;
         }
 

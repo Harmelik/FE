@@ -535,7 +535,7 @@ namespace FE.Presentation
             worldHudView?.ShowHealPreview(healAmount);
         }
 
-        public void ShowShieldPreview(int shieldAmount)
+        public void ShowShieldPreview(int shieldAmount, int healAmount = 0)
         {
             if (overlayHealthBar != null && battleUnit != null)
             {
@@ -543,11 +543,11 @@ namespace FE.Presentation
                     battleUnit.CurHP,
                     battleUnit.BaseStats.MaxHP,
                     battleUnit.Shield,
-                    shieldAmount);
+                    shieldAmount, healAmount);
                 return;
             }
 
-            worldHudView?.ShowShieldPreview(shieldAmount);
+            worldHudView?.ShowShieldPreview(shieldAmount, healAmount);
         }
 
         public void ClearHealthPreview()

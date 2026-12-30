@@ -23,10 +23,10 @@ namespace FE.Core
         public int EarnedGold { get; internal set; }
         public int PendingBonusXpCap { get; internal set; }
         internal readonly List<int> Weapons = new();
-        internal readonly List<int> Items = new();
+        internal readonly List<ConsumableBackpackEntry> Items = new();
         internal readonly List<int> Cards = new();
         public IReadOnlyList<int> PendingConvoyWeapons => Weapons;
-        public IReadOnlyList<int> PendingConvoyItems => Items;
+        public IReadOnlyList<int> PendingConvoyItems => Items.ConvertAll(item => item.ItemId);
         public IReadOnlyList<int> PendingUnlockedCardIds => Cards;
 
         internal BattleLootLedger Copy()
@@ -54,6 +54,7 @@ namespace FE.Core
 
     public sealed class BattleMapEventState
     {
+        internal HashSet<int> AlertedGroups { get; } = new();
         private readonly HashSet<int> triggered = new();
         private readonly List<StageDialogueConfig> dialogueLog = new();
         public IReadOnlyCollection<int> TriggeredDialogueIds => triggered;
@@ -61,6 +62,7 @@ namespace FE.Core
         public IReadOnlyList<MapInteractable> Interactables { get; }
         public IReadOnlyList<ReinforcementState> Reinforcements { get; }
         public BattleLootLedger Loot { get; }
+        internal int LastEnemyPhaseTurn { get; set; }
         public int NextDynamicUnitId { get; internal set; }
         public GridCoord? SeizedGrid { get; internal set; }
         public GridCoord? BreachedGrid { get; internal set; }
@@ -83,12 +85,14 @@ namespace FE.Core
         internal BattleMapEventState(BattleMapEventState source)
         {
             stage = source.stage;
+            LastEnemyPhaseTurn = source.LastEnemyPhaseTurn;
             NextDynamicUnitId = source.NextDynamicUnitId;
             SeizedGrid = source.SeizedGrid;
             BreachedGrid = source.BreachedGrid;
             Loot = source.Loot.Copy();
             Interactables = source.Interactables.Select(i => i.Copy()).ToArray();
             Reinforcements = source.Reinforcements.Select(r => r.Copy()).ToArray();
+            AlertedGroups.UnionWith(source.AlertedGroups);
             triggered.UnionWith(source.triggered);
             dialogueLog.AddRange(source.dialogueLog);
         }

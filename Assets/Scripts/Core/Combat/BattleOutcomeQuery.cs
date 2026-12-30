@@ -74,8 +74,7 @@ namespace FE.Core
                 context.Objective.GetProgress(context);
             if (!progress.IsSatisfied)
             {
-                if (context.Objective.Kind != BattleObjectiveKind.Defend &&
-                    context.TurnLimit > 0 && context.Turns.TurnNumber > context.TurnLimit)
+                if (context.TurnLimit > 0 && context.Turns.TurnNumber > context.TurnLimit)
                 {
                     result = new BattleOutcomeResult(BattleOutcomeType.PlayerDefeat, BattleOutcomeReason.TurnLimitExceeded);
                     return true;

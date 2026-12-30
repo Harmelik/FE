@@ -179,6 +179,21 @@ namespace FE.Core
         private readonly Dictionary<int, int> weaponCounts = new Dictionary<int, int>();
         private readonly Dictionary<int, int> itemCounts = new Dictionary<int, int>();
 
+        // Unspecified copies (including old saves) use MaxUses when withdrawn.
+        private readonly Dictionary<int, Queue<int>> storedUses = new();
+
+        internal IEnumerable<int> GetStoredUses(int id) =>
+            storedUses.TryGetValue(id, out var uses) ? uses : Array.Empty<int>();
+
+        internal void StoreItem(ConsumableBackpackEntry item)
+        {
+            AddItem(item.ItemId);
+            if (item.ItemId <= 0 || item.RemainingUses <= 0) return;
+            if (!storedUses.TryGetValue(item.ItemId, out var uses))
+                storedUses.Add(item.ItemId, uses = new Queue<int>());
+            uses.Enqueue(item.RemainingUses);
+        }
+
         public void AddWeapon(int weaponId, int qty = 1)
         {
             if (weaponId <= 0 || qty <= 0)
@@ -225,11 +240,20 @@ namespace FE.Core
             itemCounts[itemId] = cur + qty;
         }
 
-        public bool TryTakeItem(int itemId)
+        public bool TryTakeItem(int itemId) => TryTakeItem(itemId, out _);
+
+        internal bool TryTakeItem(int itemId, out int? remainingUses)
         {
+            remainingUses = null;
             if (!itemCounts.TryGetValue(itemId, out int cur) || cur <= 0)
             {
                 return false;
+            }
+
+            if (storedUses.TryGetValue(itemId, out var uses))
+            {
+                remainingUses = uses.Dequeue();
+                if (uses.Count == 0) storedUses.Remove(itemId);
             }
 
             if (cur == 1)

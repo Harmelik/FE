@@ -27,7 +27,7 @@ namespace FE.Battle
 
         public BattleMap CreateMap()
         {
-            BattleMap map = new BattleMap(width, height);
+            BattleMap map = new BattleMap(width, height, isScenarioMap: true);
 
             foreach (TerrainPlacementData placement in terrainPlacements)
             {

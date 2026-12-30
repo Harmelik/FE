@@ -130,7 +130,8 @@ namespace FE.Core
                         range,
                         Destination,
                         out _,
-                        out MovementTrapTriggerResult? trapTrigger))
+                        out MovementTrapTriggerResult? trapTrigger,
+                        attackAtDestination: true))
                 {
                     if (switchedWeapon)
                     {

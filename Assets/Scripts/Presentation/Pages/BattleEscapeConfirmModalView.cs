@@ -35,6 +35,7 @@ namespace FE.Presentation
             var leave = CreateButton("Escape", panel, "确认指挥官撤离", 22, InkBgRowInvalid, TextPrimary, ErrorRed);
             Place(leave.transform, 211, -237, 396, 60);
             leave.onClick.AddListener(() => { close(); confirm(); });
+            overlay.SetChoices(stay, leave);
         }
     }
 }

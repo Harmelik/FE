@@ -40,16 +40,18 @@ namespace FE.Core
         private readonly Dictionary<GridCoord, TemporaryTerrainOverride> _temporaryOverrides = new();
         private readonly Dictionary<GridCoord, TileOverlayInstance> _overlays = new();
 
+        internal bool IsScenarioMap { get; private set; }
         public int Width { get; }
         public int Height { get; }
 
-        public BattleMap(int width, int height)
+        public BattleMap(int width, int height, bool isScenarioMap = false)
         {
             if (width <= 0 || height <= 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(width), width, "width error:" + width.ToString());
             }
 
+            IsScenarioMap = isScenarioMap;
             Width = width;
             Height = height;
             _terrainTypes = new TerrainType[Width, Height];
@@ -204,6 +206,7 @@ namespace FE.Core
                     "Grid coordinate must be inside the map.");
             }
 
+            if (durationTurns <= 0) IsScenarioMap = true;
             if (terrainType == TerrainType.EmpowermentArray)
             {
                 SetOverlay(

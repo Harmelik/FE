@@ -51,6 +51,7 @@ namespace FE.Presentation
             Place(cancel.transform, -222, -308, 358, 58);
             cancel.onClick.AddListener(overlay.CancelModal);
 
+            var choices = new List<Button>();
             Image selected = null;
             Color previous = default;
             // Core fills free slots in reward order, then sends the remaining copies.
@@ -77,6 +78,10 @@ namespace FE.Presentation
                 else Row(i, entry.Consumable.DisplayName, $"回复 {entry.Consumable.Power} HP   剩余 {entry.RemainingUses} 次", sendable[i]);
             }
 
+            choices.Add(ok);
+            choices.Add(cancel);
+            overlay.SetChoices(choices.ToArray());
+
             void Row(int slot, string name, string detail, bool allowed)
             {
                 bool fresh = slot < 0;
@@ -89,6 +94,7 @@ namespace FE.Presentation
                 Label(row.transform, $"{tag}{name}     {detail}{suffix}", 20,
                     allowed ? TextPrimary : TextMuted, 0, 0, 774, fresh ? 68 : 50, TextAlignmentOptions.Left);
                 row.interactable = allowed;
+                if (allowed) choices.Add(row);
                 row.onClick.AddListener(() =>
                 {
                     if (selected != null) selected.color = previous;

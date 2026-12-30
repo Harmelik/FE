@@ -32,9 +32,7 @@ namespace FE.Core
 
             // Check the turn boundary before a new player phase can deal DoT or draw cards.
             if (upcomingFaction == Faction.Player &&
-                (context.Objective is DefendBattleObjective defense
-                    ? context.Turns.TurnNumber >= defense.RequiredTurns
-                    : context.TurnLimit > 0 && context.Turns.TurnNumber >= context.TurnLimit))
+                context.Turns.TurnNumber >= context.LastPlayableTurn)
                 return BattleCommandResult.Success(context.Turns.AdvancePhase());
 
             var statusEvents = new List<TurnStartStatusEvent>();

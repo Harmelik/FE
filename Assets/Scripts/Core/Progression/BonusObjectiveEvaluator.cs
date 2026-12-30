@@ -34,10 +34,8 @@ namespace FE.Core
             bool defeat = outcome == BattleOutcomeType.PlayerDefeat;
             var units = context.Units.AllUnits;
             var kind = stage.BonusObjectiveType;
-            int turn = context.Turns.TurnNumber;
-            if (context.Turns.CurrentOutcome.Reason == BattleOutcomeReason.DefenseHeld &&
-                context.Objective is DefendBattleObjective defense)
-                turn = Math.Min(turn, defense.RequiredTurns);
+            int turn = context.TurnCount;
+            rewindCount = Math.Max(context.RewindCount, rewindCount);
 
             BonusObjectiveResult Result(int current, int required, string text, bool achieved, bool failed = false)
             {

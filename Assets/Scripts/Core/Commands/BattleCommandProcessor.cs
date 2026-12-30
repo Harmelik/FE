@@ -9,7 +9,7 @@ namespace FE.Core
         private UnitActionTransaction activeUnitAction;
 
         public BattleHistoryService History { get; }
-        public int RewindCount { get; private set; }
+        public int RewindCount => context.RewindCount;
         public int MaxRewinds { get; }
         public int RemainingRewinds => MaxRewinds < 0 ? int.MaxValue : Math.Max(0, MaxRewinds - RewindCount);
         public bool CanRewind => !context.VictorySettled && (MaxRewinds < 0 || RewindCount < MaxRewinds);
@@ -21,7 +21,12 @@ namespace FE.Core
             this.context = context ??
                 throw new ArgumentNullException(nameof(context));
             MaxRewinds = maxRewinds;
-            History = new BattleHistoryService(context);
+            History = new BattleHistoryService(context, maxRewinds);
+            History.Rewound += () =>
+            {
+                CancelUnitAction();
+                StateChanged?.Invoke(context);
+            };
         }
 
         public bool BeginUnitAction(UnitId unitId)
@@ -66,26 +71,7 @@ namespace FE.Core
             activeUnitAction = null;
         }
 
-        public bool TryRewindToBefore(int historyIndex)
-        {
-            if (!CanRewind ||
-                historyIndex < 0 ||
-                historyIndex >= History.Count)
-            {
-                return false;
-            }
-
-            CancelUnitAction();
-            bool rewound =
-                History.TryRewindToBefore(historyIndex);
-            if (rewound)
-            {
-                RewindCount++;
-                StateChanged?.Invoke(context);
-            }
-
-            return rewound;
-        }
+        public bool TryRewindToBefore(int historyIndex) => History.TryRewindToBefore(historyIndex);
 
         public BattleCommandResult Execute(IBattleCommand command)
         {
@@ -213,7 +199,7 @@ namespace FE.Core
 
                     BattleUnit txActor = context.Units.GetUnitById(transaction.UnitId);
                     bool actorFinishedTurn = txActor == null || !txActor.IsOnBoard || txActor.HasActed;
-                    if (createdAutomaticTransaction || (descriptor.Value.ActionType != BattleHistoryActionType.Trade && actorFinishedTurn))
+                    if (createdAutomaticTransaction || actorFinishedTurn)
                     {
                         CommitUnitAction();
                     }
@@ -227,6 +213,15 @@ namespace FE.Core
                     History.RecordPhaseTransition(
                         phaseSnapshot,
                         result.PhaseTransition.Value);
+                }
+                else if (descriptor.Value.Kind == BattleHistoryKind.CardPlay &&
+                         cardPlaySnapshot != null && result.TrapTrigger is MovementTrapTriggerResult trap)
+                {
+                    // The trap ends the action before a card or energy is consumed.
+                    var steps = activeUnitAction?.Steps ?? new List<BattleHistoryStep>();
+                    steps.Add(CreateStep(descriptor.Value, result));
+                    History.RecordUnitAction(cardPlaySnapshot, trap.UnitId, Faction.Player, steps);
+                    activeUnitAction = null;
                 }
                 else if (descriptor.Value.Kind ==
                          BattleHistoryKind.CardPlay &&
@@ -320,7 +315,7 @@ namespace FE.Core
             return new BattleHistoryStep(
                 descriptor.ActionType,
                 descriptor.TargetUnitId,
-                descriptor.Destination,
+                result.TrapTrigger?.TrapGrid ?? descriptor.Destination,
                 result.AttackResult,
                 result.ItemUseResult,
                 result.HealAllyResult);

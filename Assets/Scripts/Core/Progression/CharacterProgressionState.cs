@@ -705,13 +705,14 @@ namespace FE.Core
                 return false;
             }
 
-            if (!convoy.TryTakeItem(itemId))
+            if (!convoy.TryTakeItem(itemId, out int? remainingUses))
             {
                 feedback = $"运输队中没有《{item.Name}》。";
                 return false;
             }
 
-            consumables.Add(new ConsumableBackpackEntry(itemId, Math.Max(1, item.MaxUses)));
+            int maxUses = Math.Max(1, item.MaxUses);
+            consumables.Add(new ConsumableBackpackEntry(itemId, Math.Min(remainingUses ?? maxUses, maxUses)));
             consumableItemIds.Add(itemId);
             feedback = $"已携带《{item.Name}》。";
             return true;
@@ -726,9 +727,9 @@ namespace FE.Core
             }
 
             int id = consumables[consumableIndex].ItemId;
+            convoy.StoreItem(consumables[consumableIndex]);
             consumables.RemoveAt(consumableIndex);
             consumableItemIds.RemoveAt(consumableIndex);
-            convoy.AddItem(id, 1);
             feedback = FE.Core.Config.Config.Item.TryGet(id, out ItemConfig it)
                 ? $"已将《{it.Name}》存入运输队。"
                 : "已存入运输队。";

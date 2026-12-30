@@ -98,12 +98,12 @@ namespace FE.Core
 
             return new BattleResultSummary(
                 context.Turns.CurrentOutcome,
-                context.Turns.TurnNumber,
+                context.TurnCount,
                 defeatedEnemies,
                 totalEnemies,
                 survivingPlayers,
                 totalPlayers,
-                rewindCount);
+                Math.Max(context.RewindCount, rewindCount));
         }
     }
 }

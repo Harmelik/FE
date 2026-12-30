@@ -547,6 +547,12 @@ namespace FE.Presentation
                 Debug.LogError(result.ErrorMessage);
             }
 
+            if (result.TrapTrigger.HasValue)
+            {
+                FinishTrapInterruption(unit, result);
+                return;
+            }
+
             preMoveEquippedWeaponIndex = null;
             unitView.RefreshToDefaultPosition();
             ClearAllSelectionStatus(unit);
@@ -1265,6 +1271,13 @@ namespace FE.Presentation
                 return;
             }
 
+            if (result.TrapTrigger.HasValue)
+            {
+                combatPresentationController?.EndDeferringProgression();
+                FinishTrapInterruption(attacker, result);
+                return;
+            }
+
             preMoveEquippedWeaponIndex = null;
 
             battleUnitsViewController.TryGetUnitViewById(attacker.Id, out var attackerView);
@@ -1491,12 +1504,28 @@ namespace FE.Presentation
             }
             if (result.TrapTrigger.HasValue)
             {
-                gridMapView.RefreshOverlay(context.Map, result.TrapTrigger.Value.TrapGrid);
-                Events.Report("触发陷阱，行动中断");
+                FinishTrapInterruption(unit, result);
+                return;
             }
-            else if (point?.Status == MapInteractableStatus.Claimed)
+            if (point?.Status == MapInteractableStatus.Claimed)
                 Events.Report(BattleInventoryOverflowModalView.RewardText(point.Config));
             battleUnitsViewController.RefreshAfterCommand(context);
+            ClearAllSelectionStatus(unit);
+            HideHoverInfoPanels();
+            cardInteractionController?.RefreshHud();
+            if (point?.Status == MapInteractableStatus.Claimed &&
+                (point.Config.RewardKind == StageRewardKindCfg.CardToHand ||
+                 point.Config.SecondaryRewardKind == StageRewardKindCfg.CardToHand))
+                cardInteractionController?.FlushPendingCardFlowAnimations();
+            if (result.BattleOutcome.HasValue) EnterBattleEnded(result.BattleOutcome.Value);
+        }
+
+        private void FinishTrapInterruption(BattleUnit unit, BattleCommandResult result)
+        {
+            gridMapView.RefreshOverlay(context.Map, result.TrapTrigger.Value.TrapGrid);
+            Events?.Report("触发陷阱，行动中断");
+            battleUnitsViewController.RefreshAfterCommand(context);
+            ClearInactiveEnemySelections();
             ClearAllSelectionStatus(unit);
             HideHoverInfoPanels();
             cardInteractionController?.RefreshHud();
@@ -1681,7 +1710,16 @@ namespace FE.Presentation
                         return false;
                     }
 
+                    if (res.TrapTrigger.HasValue)
+                    {
+                        FinishTrapInterruption(unit, res);
+                        return false;
+                    }
+
                     hasCommittedTradeThisAction = true;
+                    preMoveEquippedWeaponIndex = unit.EquippedWeaponIndex;
+                    previewGrid = unit.CurGrid;
+                    previewPath = new[] { unit.CurGrid };
                     battleUnitsViewController?.RefreshAfterCommand(context);
                     RefreshPostMoveAttackTargets(unit, destination);
                     message = "交换完成，双方主手装备已自动重算。";
@@ -1841,6 +1879,12 @@ namespace FE.Presentation
                 return;
             }
 
+            if (result.TrapTrigger.HasValue)
+            {
+                FinishTrapInterruption(unit, result);
+                return;
+            }
+
             preMoveEquippedWeaponIndex = null;
             battleUnitsViewController.RefreshAfterCommand(context);
 
@@ -1959,6 +2003,14 @@ namespace FE.Presentation
                     skillCard.InstanceId,
                     playTarget,
                     pendingWeaponSlot));
+
+            if (result.IsSuccess && result.TrapTrigger.HasValue)
+            {
+                combatPresentationController?.EndDeferringProgression();
+                cardInteractionController?.ClearStagedCard();
+                FinishTrapInterruption(caster, result);
+                return;
+            }
 
             if (!result.IsSuccess || !result.CardPlayResult.HasValue)
             {

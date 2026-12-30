@@ -83,7 +83,7 @@ namespace FE.Core
 
             return new BattleObjectiveProgress(
                 completed,
-                required);
+                required + BattleReinforcementService.CountPendingSpawns(context));
         }
     }
 

@@ -15,6 +15,7 @@ namespace FE.Core
             if (source.IsOnBoard) source.IsAiAggroActivated = true;
             int group = source.AiProfile.AiGroupId;
             if (group == 0) return;
+            context.MapEvents.AlertedGroups.Add(group);
             foreach (BattleUnit other in context.Units.AllUnits)
             {
                 if (other.IsOnBoard && other.Fac == Faction.Enemy && other.AiProfile.AiGroupId == group)

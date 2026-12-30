@@ -41,6 +41,8 @@ namespace FE.Presentation
             inputRouter.CancelRequested += OnCancelRequested;
         }
 
+        public void ResetBattleEnded() => isBattleEnded = false;
+
         public void ForceHideForPrep()
         {
             isBattleEnded = true;

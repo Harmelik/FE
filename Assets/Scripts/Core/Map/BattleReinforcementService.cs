@@ -15,10 +15,28 @@ namespace FE.Core
                 _ => false
             };
 
-        public static bool HasPendingWaves(BattleContext context) =>
-            context.MapEvents.Reinforcements.Any(r =>
-                (r.Status == ReinforcementStatus.Pending || r.Status == ReinforcementStatus.Triggered) &&
-                !Stopped(context, r.Config));
+        public static bool HasPendingWaves(BattleContext context) => CountPendingSpawns(context) > 0;
+
+        internal static int CountPendingSpawns(BattleContext context)
+        {
+            // BattleEnded replaces the phase, so preserve whether this turn's spawn window has passed.
+            int nextSpawnTurn = System.Math.Max(context.Turns.TurnNumber, context.MapEvents.LastEnemyPhaseTurn + 1);
+            int last = context.LastPlayableTurn;
+            if (nextSpawnTurn > last) return 0;
+            int count = 0;
+            foreach (var row in context.MapEvents.Reinforcements)
+            {
+                if (row.Status != ReinforcementStatus.Pending && row.Status != ReinforcementStatus.Triggered) continue;
+                var config = row.Config;
+                if (Stopped(context, config)) continue;
+                // A triggered but blocked spawn can retry on every remaining enemy phase.
+                if (row.Status == ReinforcementStatus.Pending &&
+                    config.TriggerKind == StageReinforcementTriggerCfg.OnTurn &&
+                    (config.TriggerTurn < nextSpawnTurn || config.TriggerTurn > last)) continue;
+                count++;
+            }
+            return count;
+        }
 
         internal static void CancelStoppedWaves(BattleContext context)
         {
@@ -46,6 +64,7 @@ namespace FE.Core
         {
             CancelStoppedWaves(context);
             var events = context.MapEvents;
+            events.LastEnemyPhaseTurn = context.Turns.TurnNumber;
             foreach (var r in events.Reinforcements)
             {
                 var c = r.Config;
@@ -62,6 +81,8 @@ namespace FE.Core
                 var unit = CreateUnit(id, c.Spawn, origin);
                 if (!TryFindGrid(context, origin, unit.MovementType, out var grid)) continue;
                 unit.MoveTo(grid);
+                if (events.AlertedGroups.Contains(unit.AiProfile.AiGroupId))
+                    unit.IsAiAggroActivated = true;
                 unit.MarkActed();
                 if (context.Units.AddUnit(unit, context.Map) == null)
                     throw new System.InvalidOperationException($"Cannot register reinforcement {id}.");

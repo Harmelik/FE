@@ -109,7 +109,7 @@ namespace FE.Presentation
             }
 
             string limit = battleContext.TurnLimit > 0
-                ? $"    <color=#FF7575>限时 {battleContext.Turns.TurnNumber} / {battleContext.TurnLimit} 回合</color>" : "";
+                ? $"    <color=#FF7575>限时 {battleContext.TurnCount} / {battleContext.TurnLimit} 回合</color>" : "";
             string content = $"<color=#F5D67A><b>◆ 战场目标</b></color>{limit}\n{main}";
             var stage = battleContext.Stage;
             if (stage != null)

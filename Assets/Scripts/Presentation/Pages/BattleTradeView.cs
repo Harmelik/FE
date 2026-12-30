@@ -475,7 +475,9 @@ namespace FE.Presentation
             }
 
             string msg = string.Empty;
-            if (onSwapRequested != null && onSwapRequested(partner, actorSlot, partnerSlot, out msg))
+            bool swapped = onSwapRequested != null && onSwapRequested(partner, actorSlot, partnerSlot, out msg);
+            if (!IsOpen) return; // Movement may have hit a trap and ended the action.
+            if (swapped)
             {
                 selectedSide = -1;
                 selectedSlot = -1;

@@ -82,6 +82,7 @@ namespace FE.Presentation
 
         private void Update()
         {
+            if (battleEvents != null && battleEvents.BlocksInput) return;
             if (Input.GetKeyDown(KeyCode.F8)) BattleAiDebugOptions.ToggleInfo();
             if (Input.GetKeyDown(KeyCode.F9)) BattleAiDebugOptions.CycleDifficulty();
         }
@@ -168,14 +169,15 @@ namespace FE.Presentation
 
         private void RefreshMapEvents(BattleContext battle)
         {
-            battleUnitsViewController.SyncRoster(battle);
-            markers.Refresh(battle);
             if (activeCommandProcessor.RewindCount != observedRewinds)
             {
                 observedRewinds = activeCommandProcessor.RewindCount;
                 battleEvents.ResetAfterRewind();
-                battleUnitsViewController.RefreshAfterCommand(battle);
+                // The rewind coordinator rebuilds the final roster, tiles and markers together.
+                return;
             }
+            battleUnitsViewController.SyncRoster(battle);
+            markers.Refresh(battle);
             battleEvents.Sync(battle);
         }
 
@@ -330,7 +332,9 @@ namespace FE.Presentation
             prepScreenController?.ShowMainToast("已开启第 1 章新战役。", isError: false);
         }
 
-        private void OnPrepStartBattleConfirmed()
+        private void OnPrepStartBattleConfirmed() => StartPreparedBattle(fromPrep: true);
+
+        private void StartPreparedBattle(bool fromPrep)
         {
             if (prepSessionState == null)
             {
@@ -342,8 +346,8 @@ namespace FE.Presentation
                 BattleSetUpFactory.CreateMapForStage(prepSessionState.Stage, activeLubanMapConfig),
                 battleRandomSeed,
                 enableOpeningMulligan: true);
-            prepScreenController?.ExitPrep();
-            StartLiveBattle(finalContext, reuseExistingMapAndCamera: true);
+            if (fromPrep) prepScreenController?.ExitPrep();
+            StartLiveBattle(finalContext, reuseExistingMapAndCamera: fromPrep);
         }
 
         private void EnsureCoreSceneControllers(BattleContext context, out GridGeometry gg)
@@ -421,9 +425,6 @@ namespace FE.Presentation
             if (reuseExistingMapAndCamera)
             {
                 gg = new GridGeometry(gridMap.transform.position, cellSize);
-                gridCursorController.SetNavigationEnabled(true);
-                battleInputRouter.SetWorldInputEnabled(true);
-                battleCameraController.SetInputEnabled(true);
                 battleUnitsViewController.Init(context, gg, gridMap, unitHudOverlay);
                 InitializeGridCursor(context);
             }
@@ -431,6 +432,9 @@ namespace FE.Presentation
             {
                 EnsureCoreSceneControllers(context, out gg);
             }
+            gridCursorController.SetNavigationEnabled(true);
+            battleInputRouter.SetWorldInputEnabled(true);
+            battleCameraController.SetInputEnabled(true);
 
             terrainOcclusionController = GetComponent<BattleTerrainOcclusionController>();
             if (terrainOcclusionController == null)
@@ -587,7 +591,8 @@ namespace FE.Presentation
                 RewindCoordinator,
                 battleInputRouter,
                 battleSelectionController,
-                battleTurnPresentationController);
+                battleTurnPresentationController,
+                settlementPanelView);
 
             EnsureBattleMenu();
             bool campaignBattle = useLubanStage && prepSessionState != null && activeCampaign != null;
@@ -710,6 +715,7 @@ namespace FE.Presentation
                                       onRewound: () =>
                                       {
                                           levelUpToastView?.HideImmediate();
+                                          battleMenuController?.ResetBattleEnded();
                                           battleSceneFlowController?.ResumeAfterDefeatRewind();
                                       },
                                       onCancelled: () =>
@@ -726,10 +732,7 @@ namespace FE.Presentation
                     // Discard all in-battle EXP/items by simply returning to the untouched activeCampaign prep state
                     StartPrepScreen(activeLubanMapConfig);
                 },
-                onRetryBattle: () =>
-                {
-                    OnPrepStartBattleConfirmed();
-                });
+                onRetryBattle: () => StartPreparedBattle(fromPrep: false));
         }
 
         private void EnsureLevelUpToastView()

@@ -123,7 +123,7 @@ namespace FE.Battle
         {
             if (stage != null && ChapterMapCatalog.TryCreateBuiltInMap(stage.MapAssetKey, out BattleMap builtIn))
                 return builtIn;
-            return fallback != null ? fallback.CreateMap() : new BattleMap(12, 10);
+            return fallback != null ? fallback.CreateMap() : new BattleMap(12, 10, isScenarioMap: true);
         }
 
         public BattleContext CreateContextFromLubanStage(

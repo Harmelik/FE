@@ -64,7 +64,11 @@ namespace FE.Presentation
 
         private void Update()
         {
-            if (Events != null && Events.BlocksInput) return;
+            if (Events != null && Events.BlocksInput)
+            {
+                UpdateModalInput();
+                return;
+            }
             UpdateInputMode();
             if (WorldInputEnabled)
             {
@@ -74,6 +78,30 @@ namespace FE.Presentation
             UpdateNavigation();
             UpdateCameraInput();
             UpdateButtons();
+        }
+
+        private void UpdateModalInput()
+        {
+            if (!Events.AcceptsNavigation)
+            {
+                navigationRepeater.Reset();
+                return;
+            }
+
+            var axes = new Vector2(ReadAxisKey(KeyCode.LeftArrow, KeyCode.RightArrow),
+                ReadAxisKey(KeyCode.DownArrow, KeyCode.UpArrow));
+            if (axes == Vector2.zero)
+                axes = new Vector2(ReadAxisRawSafe("GamepadCursorHorizontal"), ReadAxisRawSafe("GamepadCursorVertical"));
+
+            if (Input.GetButtonDown("Cancel") || Input.GetMouseButtonDown(1) ||
+                Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1))
+                Events.CancelFocused();
+            else if (Input.GetButtonDown("Submit") || Input.GetKeyDown(KeyCode.Space) ||
+                Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) ||
+                Input.GetKeyDown(KeyCode.JoystickButton0))
+                Events.SubmitFocused();
+            else if (navigationRepeater.TryUpdate(ResolveDirection(axes), Time.unscaledTime, out var step))
+                Events.MoveFocus(step == GridDirection.Up || step == GridDirection.Left ? -1 : 1);
         }
 
         public void SetWorldInputEnabled(bool isEnabled)
@@ -192,6 +220,7 @@ namespace FE.Presentation
                  !pointerOverUi))
             {
                 SubmitRequested?.Invoke();
+                if (Events != null && Events.BlocksInput) return;
             }
 
             if (Input.GetMouseButtonDown(1) ||

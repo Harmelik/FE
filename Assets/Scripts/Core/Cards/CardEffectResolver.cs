@@ -226,6 +226,7 @@ namespace FE.Core
                         for (int i = 0; i < targets.Count; i++)
                         {
                             BattleUnit recipient = targets[i];
+                            int shieldBefore = recipient.Shield;
                             recipient.AddStatus(new UnitStatusInstance(
                                 atom.StatusType,
                                 atom.Power,
@@ -242,7 +243,9 @@ namespace FE.Core
                             unitHits.Add(new CardUnitHitResult(
                                 recipient.Id,
                                 recipient.CurGrid,
-                                appliedStatus: atom.StatusType));
+                                appliedStatus: atom.StatusType,
+                                statusAmount: atom.StatusType == UnitStatusType.Shield
+                                    ? recipient.Shield - shieldBefore : atom.Power));
                         }
 
                         break;

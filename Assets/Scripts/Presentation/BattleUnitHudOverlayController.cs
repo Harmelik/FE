@@ -26,6 +26,11 @@ namespace FE.Presentation
         private readonly List<TrackedEntry> entries = new();
         private readonly List<int> depthSortOrder = new();
 
+        private System.Comparison<int> compareDepth;
+
+        private int CompareDepth(int left, int right) =>
+            entries[right].ScreenDepth.CompareTo(entries[left].ScreenDepth);
+
         private struct TrackedEntry
         {
             public BattleUnitView UnitView;
@@ -47,6 +52,7 @@ namespace FE.Presentation
 
         public void Init(Camera targetCamera)
         {
+            compareDepth ??= CompareDepth;
             battleCamera = targetCamera != null ? targetCamera : Camera.main;
             barsContainer ??= transform as RectTransform;
         }
@@ -227,8 +233,7 @@ namespace FE.Presentation
                 return;
             }
 
-            depthSortOrder.Sort((leftIdx, rightIdx) =>
-                entries[rightIdx].ScreenDepth.CompareTo(entries[leftIdx].ScreenDepth));
+            depthSortOrder.Sort(compareDepth);
 
             for (int siblingIndex = 0; siblingIndex < depthSortOrder.Count; siblingIndex++)
             {

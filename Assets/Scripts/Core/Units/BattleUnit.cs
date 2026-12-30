@@ -67,7 +67,7 @@ namespace FE.Core
         public int BattleMasteryEarnedTotal { get; private set; }
         public int BattleKillsCount { get; private set; }
         public int NewlyUnlockedMasteryPassiveId { get; private set; }
-        public int Movement => IsRooted ? 0 : Math.Max(0, UnitClass.Movement + TurnMovementBonus);
+        public int Movement => IsRooted || HasCommittedMovement ? 0 : Math.Max(0, UnitClass.Movement + TurnMovementBonus);
         public MovementType MovementType => UnitClass.MovementType;
         public int AttackPower =>
             (EquippedWeapon.DamageType == DamageType.Magical
@@ -198,6 +198,7 @@ namespace FE.Core
         public int TurnMovementBonus => GetStatusSum(UnitStatusType.MovementDelta);
         public GridCoord CurGrid { get; private set; }
         public bool HasActed { get; private set; }
+        public bool HasCommittedMovement { get; internal set; }
         public bool IsBoss { get; }
         public bool IsCommander { get; }
         public EnemyAiProfile AiProfile { get; private set; }
@@ -936,6 +937,7 @@ namespace FE.Core
         {
             if (!IsOnBoard) return;
             HasActed = false;
+            HasCommittedMovement = false;
             for (int i = statuses.Count - 1; i >= 0; i--)
             {
                 UnitStatusInstance entry = statuses[i];

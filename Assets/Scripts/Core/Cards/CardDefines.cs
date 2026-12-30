@@ -609,6 +609,7 @@ namespace FE.Core
         public int HealApplied { get; }
         public bool Defeated { get; }
         public UnitStatusType? AppliedStatus { get; }
+        public int StatusAmount { get; }
 
         public CardUnitHitResult(
             UnitId unitId,
@@ -617,7 +618,8 @@ namespace FE.Core
             int shieldAbsorbed = 0,
             int healApplied = 0,
             bool defeated = false,
-            UnitStatusType? appliedStatus = null)
+            UnitStatusType? appliedStatus = null,
+            int statusAmount = 0)
         {
             UnitId = unitId;
             Grid = grid;
@@ -626,6 +628,7 @@ namespace FE.Core
             HealApplied = healApplied;
             Defeated = defeated;
             AppliedStatus = appliedStatus;
+            StatusAmount = statusAmount;
         }
     }
 

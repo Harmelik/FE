@@ -124,6 +124,11 @@ namespace FE.Presentation
             BattleSnapshot backup = previewBackup;
             previewBackup = null;
             BattleSnapshotService.Restore(context, backup);
+            RefreshRestoredBattle();
+        }
+
+        private void RefreshRestoredBattle()
+        {
             cameraController?.ForceExitCombatFocus();
             RefreshSnapshotViews();
             selectionController.RefreshAfterRewind(context);
@@ -133,15 +138,12 @@ namespace FE.Presentation
 
         public bool ConfirmRewindFromPreview(int historyIndex)
         {
-            if (previewBackup != null)
-            {
-                BattleSnapshot backup = previewBackup;
-                previewBackup = null;
-                BattleSnapshotService.Restore(context, backup);
-                RefreshSnapshotViews();
-            }
-
-            return TryRewindToBefore(historyIndex);
+            if (previewBackup == null) return TryRewindToBefore(historyIndex);
+            BattleSnapshotService.Restore(context, previewBackup);
+            previewBackup = null;
+            if (TryRewindToBefore(historyIndex)) return true;
+            RefreshRestoredBattle();
+            return false;
         }
 
         public bool TryRewindToBefore(int historyIndex)
@@ -161,11 +163,7 @@ namespace FE.Presentation
                 return false;
             }
 
-            cameraController?.ForceExitCombatFocus();
-            RefreshSnapshotViews();
-            selectionController.RefreshAfterRewind(context);
-            cardInteractionController?.RefreshAfterRewind();
-            turnController?.RefreshAfterRewind();
+            RefreshRestoredBattle();
             if (focusGrid.HasValue)
             {
                 cameraController?.FocusOn(focusGrid.Value, force: true);

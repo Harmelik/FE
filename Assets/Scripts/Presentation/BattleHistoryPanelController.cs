@@ -14,6 +14,8 @@ namespace FE.Presentation
         private BattleInputRouter inputRouter;
         private BattleSelectionController selectionController;
         private BattleTurnPresentationController turnController;
+        private BattleSettlementPanelView settlement;
+        private int lastToggleFrame = -1;
         private bool initialized;
         private bool isOpen;
         private bool isDefeatRecoveryMode;
@@ -27,7 +29,8 @@ namespace FE.Presentation
             BattleRewindCoordinator rewindCoordinator,
             BattleInputRouter inputRouter,
             BattleSelectionController selectionController,
-            BattleTurnPresentationController turnController)
+            BattleTurnPresentationController turnController,
+            BattleSettlementPanelView settlement = null)
         {
             if (this.turnController != null)
             {
@@ -40,6 +43,7 @@ namespace FE.Presentation
             onDefeatCancelled = null;
 
             this.context = context;
+            this.settlement = settlement;
             this.rewindCoordinator = rewindCoordinator;
             this.inputRouter = inputRouter;
             this.selectionController = selectionController;
@@ -92,8 +96,10 @@ namespace FE.Presentation
 
         private void OnHistoryRequested()
         {
-            if (!initialized)
+            if (!initialized || lastToggleFrame == Time.frameCount) return;
+            if (!isOpen && context.Turns.CurrentOutcome.OutcomeType == BattleOutcomeType.PlayerDefeat)
             {
+                if (rewindCoordinator.CanRewind) settlement?.RequestDefeatRewind();
                 return;
             }
 
@@ -200,6 +206,7 @@ namespace FE.Presentation
                 return;
             }
 
+            lastToggleFrame = Time.frameCount;
             isOpen = true;
             inputRouter?.SetWorldInputEnabled(false);
             selectionController?.SetExternalInputSuspended(true);
@@ -239,6 +246,7 @@ namespace FE.Presentation
                 return;
             }
 
+            lastToggleFrame = Time.frameCount;
             isOpen = false;
             view.Hide();
             if (!didRewind && rewindCoordinator != null && rewindCoordinator.IsPreviewing)

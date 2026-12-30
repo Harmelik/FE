@@ -102,6 +102,10 @@ namespace FE.Core
                 var e = new JSONObject();
                 e["id"] = items[i].Key;
                 e["qty"] = items[i].Value;
+                var uses = new JSONArray();
+                foreach (int remaining in state.RosterState.Convoy.GetStoredUses(items[i].Key))
+                    uses.Add(remaining);
+                if (uses.Count > 0) e["uses"] = uses;
                 convoyItems.Add(e);
             }
             convoyObj["items"] = convoyItems;
@@ -250,7 +254,15 @@ namespace FE.Core
                     {
                         for (int i = 0; i < iArr.Count; i++)
                         {
-                            convoy.AddItem(iArr[i]["id"].AsInt, iArr[i]["qty"].AsInt);
+                            int id = iArr[i]["id"].AsInt;
+                            int qty = iArr[i]["qty"].AsInt;
+                            JSONNode uses = iArr[i]["uses"];
+                            if (uses != null && uses.IsArray)
+                            {
+                                for (int j = 0; j < uses.Count && qty > 0; j++, qty--)
+                                    convoy.StoreItem(new ConsumableBackpackEntry(id, uses[j].AsInt));
+                            }
+                            convoy.AddItem(id, qty);
                         }
                     }
                 }
@@ -295,7 +307,11 @@ namespace FE.Core
                         {
                             for (int k = 0; k < cArr.Count; k++)
                             {
-                                consList.Add(new ConsumableBackpackEntry(cArr[k]["id"].AsInt, cArr[k]["uses"].AsInt));
+                                int id = cArr[k]["id"].AsInt;
+                                JSONNode uses = cArr[k]["uses"];
+                                int remaining = uses != null ? uses.AsInt :
+                                    FE.Core.Config.Config.Item.TryGet(id, out var item) ? Math.Max(1, item.MaxUses) : 0;
+                                consList.Add(new ConsumableBackpackEntry(id, remaining));
                             }
                         }
 

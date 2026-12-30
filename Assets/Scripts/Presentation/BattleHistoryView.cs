@@ -552,7 +552,7 @@ namespace FE.Presentation
                 pBg.rectTransform.anchorMax = new Vector2(1f, 0.5f);
                 pBg.rectTransform.pivot = new Vector2(1f, 0.5f);
                 pBg.rectTransform.anchoredPosition = new Vector2(-24f, 0f);
-                pBg.rectTransform.sizeDelta = new Vector2(78f, 22f);
+                pBg.rectTransform.sizeDelta = new Vector2(78f, pill.Contains("\n") ? 36f : 22f);
                 TMP_Text pTxt = PrepUiTheme.CreateText("Txt", pBg.transform, pill, 12f, pillColor, TextAlignmentOptions.Center, FontStyles.Bold);
                 PrepUiTheme.Stretch(pTxt.rectTransform, 3f, 0f, 3f, 0f);
             }
@@ -772,10 +772,6 @@ namespace FE.Presentation
             if (entry.Kind == BattleHistoryKind.CardPlay && entry.CardPlayResult.HasValue)
             {
                 CardPlayResult cp = entry.CardPlayResult.Value;
-                bool isHeal = cp.AppliedAmount > 0 && cp.TargetUnitId.HasValue && cp.CasterUnitId.HasValue &&
-                              context.Units.GetUnitById(cp.TargetUnitId.Value)?.Fac == Faction.Player &&
-                              cp.EffectKind == CardEffectKind.Composable && !cp.TargetDefeated &&
-                              (cp.CardName.Contains("包扎") || cp.CardName.Contains("疗") || cp.CardName.Contains("愈"));
                 if (cp.CastMode == CardCastMode.UnitSkill && cp.CasterUnitId.HasValue)
                 {
                     string casterName = GetUnitName(context, cp.CasterUnitId);
@@ -783,21 +779,6 @@ namespace FE.Presentation
                     badgeBg = new Color(0.30f, 0.20f, 0.44f, 0.95f);
                     title = $"{casterName} · 单位技";
                     sub = $"《{cp.CardName}》{tradeSuffix}";
-                    if (cp.TargetDefeated)
-                    {
-                        pill = "击破";
-                        pillColor = RoseAccent;
-                    }
-                    else if (cp.AppliedAmount > 0)
-                    {
-                        pill = isHeal ? $"+{cp.AppliedAmount} HP" : $"{cp.AppliedAmount} 伤";
-                        pillColor = isHeal ? EmeraldAccent : RoseAccent;
-                    }
-                    else
-                    {
-                        pill = "已释放";
-                        pillColor = CyanAccent;
-                    }
                 }
                 else
                 {
@@ -806,24 +787,13 @@ namespace FE.Presentation
                     title = $"指挥战术 · 《{cp.CardName}》";
                     string targetName = GetUnitName(context, cp.TargetUnitId);
                     sub = !string.IsNullOrEmpty(targetName) ? $"→ {targetName}" : "全域/地块";
-                    if (cp.TargetDefeated)
-                    {
-                        pill = "击破";
-                        pillColor = RoseAccent;
-                    }
-                    else if (cp.AppliedAmount > 0)
-                    {
-                        pill = cp.EffectKind == CardEffectKind.GrantShield
-                            ? $"盾+{cp.AppliedAmount}"
-                            : (isHeal ? $"+{cp.AppliedAmount} HP" : $"{cp.AppliedAmount} 伤");
-                        pillColor = isHeal ? EmeraldAccent : CyanAccent;
-                    }
-                    else
-                    {
-                        pill = "生效";
-                        pillColor = CyanAccent;
-                    }
                 }
+
+                pill = cp.TargetDefeated ? "击破" : BattleHistoryTextFormatter.FormatCardEffects(cp);
+                if (string.IsNullOrEmpty(pill)) pill = "生效";
+                if (pill.Contains(" · ")) pill = pill.Replace(" · ", "\n");
+                if (cp.TargetDefeated || pill.EndsWith("伤")) pillColor = RoseAccent;
+                else if (pill.Contains("HP")) pillColor = EmeraldAccent;
                 return;
             }
 
@@ -835,6 +805,12 @@ namespace FE.Presentation
 
             switch (entry.PrimaryActionType)
             {
+                case BattleHistoryActionType.PlayCard:
+                    title = $"{actorName} · 单位技";
+                    sub = $"触发陷阱{tradeSuffix}";
+                    pill = "中断";
+                    pillColor = RoseAccent;
+                    break;
                 case BattleHistoryActionType.Attack:
                 {
                     string targetName = GetUnitName(context, entry.TargetUnitId);

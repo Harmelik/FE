@@ -126,7 +126,7 @@ namespace FE.Presentation
                     out targetView);
             }
 
-            IReadOnlyList<GridCoord> visualPath = TruncatePathAtEnemyTrap(
+            IReadOnlyList<GridCoord> visualPath = TruncateAtMovementStop(
                 context,
                 enemy,
                 path,
@@ -280,7 +280,7 @@ namespace FE.Presentation
             unitsViewController.RefreshAfterCommand(context);
         }
 
-        private static IReadOnlyList<GridCoord> TruncatePathAtEnemyTrap(
+        private static IReadOnlyList<GridCoord> TruncateAtMovementStop(
             BattleContext context,
             BattleUnit mover,
             IReadOnlyList<GridCoord> path,
@@ -297,26 +297,12 @@ namespace FE.Presentation
                 return path;
             }
 
-            for (int i = 1; i < path.Count; i++)
-            {
-                GridCoord step = path[i];
-                if (context.Map.TryGetOverlay(step, out TileOverlayInstance overlay) &&
-                    overlay.Type == TileOverlayType.Trap &&
-                    overlay.OwnerFaction != mover.Fac &&
-                    !context.Units.IsOccupied(step))
-                {
-                    var truncated = new List<GridCoord>(i + 1);
-                    for (int k = 0; k <= i; k++)
-                    {
-                        truncated.Add(path[k]);
-                    }
-
-                    stopGrid = step;
-                    return truncated;
-                }
-            }
-
-            return path;
+            int stop = MovementPathResolver.GetStopIndex(context, mover, path);
+            if (stop == path.Count - 1) return path;
+            stopGrid = path[stop];
+            var truncated = new List<GridCoord>(stop + 1);
+            for (int i = 0; i <= stop; i++) truncated.Add(path[i]);
+            return truncated;
         }
 
         private IEnumerator ExecuteWaitFallback(BattleUnit enemy)

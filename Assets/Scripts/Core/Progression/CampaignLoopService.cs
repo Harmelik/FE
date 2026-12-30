@@ -184,7 +184,7 @@ namespace FE.Core
             EarnedGold = loot?.EarnedGold ?? 0;
             BonusXpCapFromLoot = loot?.PendingBonusXpCap ?? 0;
             ConvoyWeaponIds = loot?.Weapons.ToArray() ?? Array.Empty<int>();
-            ConvoyItemIds = loot?.Items.ToArray() ?? Array.Empty<int>();
+            ConvoyItemIds = loot?.Items.ConvertAll(item => item.ItemId).ToArray() ?? Array.Empty<int>();
             NewlyUnlockedCardIds = new ReadOnlyCollection<int>(newlyUnlockedCardIds ?? Array.Empty<int>());
             ClearedStageId = clearedStageId;
             ClearedStageName = clearedStageName ?? string.Empty;
@@ -206,6 +206,14 @@ namespace FE.Core
 
     public static class BattleSettlementService
     {
+        private static bool HasPlayedTurn(BattleContext battle)
+        {
+            if (battle.Turns.TurnNumber > 1) return true;
+            foreach (var unit in battle.Units.AllUnits)
+                if (unit.Fac == Faction.Player && unit.HasActed) return true;
+            return false;
+        }
+
         public static BattleSettlementReport ApplyVictorySettlement(
             CampaignProgressState campaign,
             PrepSessionState prepSession,
@@ -218,16 +226,21 @@ namespace FE.Core
 
             StageConfig stage = prepSession.Stage;
             var outcome = finishedContext.Turns.CurrentOutcome.OutcomeType;
-            // Legacy battles without map loot can be finalized by the campaign loop.
-            // A reward-bearing map requires a confirmed victory before any roster writes.
+            // Legacy campaign simulations use an unconfigured plain board without map rewards.
+            bool legacySimulation = outcome == BattleOutcomeType.None && finishedContext.Stage == stage &&
+                !finishedContext.Map.IsScenarioMap && finishedContext.Cards.IsInitialized &&
+                stage.Interactables.Count == 0 && finishedContext.MapEvents.Interactables.Count == 0 &&
+                stage.Reinforcements.Count == 0 && finishedContext.Objective is DefeatBossBattleObjective &&
+                HasPlayedTurn(finishedContext);
             if (finishedContext.VictorySettled || outcome == BattleOutcomeType.PlayerDefeat ||
                 (finishedContext.Stage != null && finishedContext.Stage.Id != stage.Id) ||
-                (outcome != BattleOutcomeType.PlayerVictory &&
-                    (stage.Interactables.Count != 0 || finishedContext.MapEvents.Interactables.Count != 0)))
+                (outcome != BattleOutcomeType.PlayerVictory && !legacySimulation))
                 throw new InvalidOperationException("Victory settlement is unavailable for this battle.");
 
+            rewindCount = Math.Max(rewindCount, finishedContext.RewindCount);
             var bonus = BonusObjectiveEvaluator.Evaluate(finishedContext, stage, rewindCount, BattleOutcomeType.PlayerVictory);
             var loot = finishedContext.MapEvents.Loot;
+            int finalGold = checked(campaign.Gold + loot.EarnedGold);
             var unlocked = new List<int>();
             foreach (int id in loot.PendingUnlockedCardIds)
             {
@@ -235,9 +248,9 @@ namespace FE.Core
                 campaign.UnlockedCardIds.Add(id);
                 unlocked.Add(id);
             }
-            campaign.Gold += loot.EarnedGold;
+            campaign.Gold = finalGold;
             foreach (int id in loot.PendingConvoyWeapons) campaign.RosterState.Convoy.AddWeapon(id, 1);
-            foreach (int id in loot.PendingConvoyItems) campaign.RosterState.Convoy.AddItem(id, 1);
+            foreach (var item in loot.Items) campaign.RosterState.Convoy.StoreItem(item);
             var deployedIds = new List<int>();
             var unitReports = new List<BattleSettlementUnitReport>();
             int defeatedEnemies = 0;
@@ -359,7 +372,7 @@ namespace FE.Core
                 stage.Id,
                 stage.Name,
                 nextStageId,
-                finishedContext.Turns.TurnNumber,
+                finishedContext.TurnCount,
                 rewindCount,
                 defeatedEnemies,
                 totalEnemies,

@@ -29,8 +29,15 @@ namespace FE.Presentation
         private Action cancel, afterDialogue;
         private bool savedNavigation;
         private EventSystem events;
+        private readonly List<Button> choices = new();
+        private Button continueButton, skipButton;
+        private TMP_Text focusMarker;
+        private int focusIndex;
+        private bool LevelUpBlocks => progression != null && progression.BlocksBattleInput;
+        internal bool AcceptsNavigation => !LevelUpBlocks && Time.frameCount > openedFrame &&
+            lastAdvance != Time.frameCount && choices.Count > 0;
         public bool Pending => cursor < context.MapEvents.DialogueLog.Count;
-        public bool BlocksInput => Pending || cancel != null || lastAdvance == Time.frameCount;
+        public bool BlocksInput => LevelUpBlocks || Pending || cancel != null || lastAdvance == Time.frameCount;
 
         public static BattleDialogueOverlayView Create(BattleContext battle, BattleSelectionController selection,
             BattleCombatPresentationController combat, BattleLevelUpToastView progression)
@@ -71,6 +78,7 @@ namespace FE.Presentation
             blocker = CreatePanel("Dialogue", transform, new Color(0, 0, 0, .12f)).rectTransform;
             Stretch(blocker);
             var bar = CreateButton("Continue", blocker, null, 20, InkBgDark, GoldBright, GoldBorder);
+            continueButton = bar;
             dialogueBar = bar.gameObject;
             Place(bar.transform, 0, 161, 1260, 252, .5f, 0);
             bar.onClick.AddListener(() => Advance(false));
@@ -84,8 +92,12 @@ namespace FE.Presentation
             counter = Label(root, "", 19, TextSecondary, 108, -88, 968, 34, TextAlignmentOptions.Right);
             var skip = CreateButton("Skip", root, "跳过  Esc", 19, InkBgRow, GoldBright, GoldDim);
             Place(skip.transform, 518, 83, 150, 40);
+            skipButton = skip;
             skip.onClick.AddListener(() => Advance(true));
             blocker.gameObject.SetActive(false);
+            focusMarker = Label(transform, "▶", 24, GoldBright, 0, 0, 32, 36);
+            focusMarker.raycastTarget = false;
+            focusMarker.gameObject.SetActive(false);
 
             var panel = CreatePanel("Report", transform, InkBgDark, GoldBorder);
             panel.raycastTarget = false;
@@ -189,7 +201,7 @@ namespace FE.Presentation
             {
                 blocker.gameObject.SetActive(false);
                 showing = false;
-                RestoreNavigation();
+                ClearChoices();
                 var callback = afterDialogue;
                 afterDialogue = null;
                 callback?.Invoke();
@@ -198,17 +210,24 @@ namespace FE.Presentation
             var lines = log[cursor].Lines;
             var line = lines[page];
             var speakerName = string.IsNullOrWhiteSpace(line.SpeakerName) ? "战场" : line.SpeakerName;
-            bool hostile = speakerName.Contains("敌") || (line.PortraitKey?.Contains("enemy") ?? false);
+            string key = line.PortraitKey ?? string.Empty;
+            bool hostile = key.StartsWith("empire_", StringComparison.OrdinalIgnoreCase) ||
+                key.StartsWith("enemy", StringComparison.OrdinalIgnoreCase) || speakerName.Contains("敌");
             foreach (var unit in context.Units.AllUnits)
-                if (unit.DisplayName == speakerName) hostile = unit.Fac == Faction.Enemy;
+            {
+                if (unit.DisplayName != speakerName) continue;
+                hostile = unit.Fac == Faction.Enemy;
+                break;
+            }
+            speaker.color = hostile ? ErrorRed : CyanGlow;
             portrait.color = hostile ? InkBgRowInvalid : InkBgRowSelected;
             badge.color = hostile ? ErrorRed : CyanGlow;
             badge.text = "◆\n" + speakerName.Substring(0, 1);
             speaker.text = speakerName;
             body.text = line.Text;
             counter.text = $"{page + 1} / {lines.Count}         ▼ 点击 / 空格 继续";
-            openedFrame = Time.frameCount;
             blocker.gameObject.SetActive(true);
+            SetChoices(continueButton, skipButton);
         }
 
         private void Advance(bool skip)
@@ -220,21 +239,75 @@ namespace FE.Presentation
             DisplayPage();
         }
 
-        private void Update()
+        internal void SetChoices(params Button[] buttons)
         {
-            if (cancel != null)
-            {
-                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1)) cancel();
-                return;
-            }
-            if (!dialogueBar.activeInHierarchy) return;
-            if (Input.GetKeyDown(KeyCode.Escape)) Advance(true);
-            else if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) ||
-                     Input.GetKeyDown(KeyCode.KeypadEnter)) Advance(false);
+            openedFrame = Time.frameCount;
+            choices.Clear();
+            choices.AddRange(buttons);
+            focusIndex = -1;
+            MoveFocus(1);
         }
 
-        private void CaptureNavigation()
+        internal void MoveFocus(int direction)
         {
+            for (int n = 0; n < choices.Count; n++)
+            {
+                focusIndex = (focusIndex + direction + choices.Count) % choices.Count;
+                Button choice = choices[focusIndex];
+                if (!choice.isActiveAndEnabled || !choice.IsInteractable()) continue;
+                Focus(choice);
+                return;
+            }
+        }
+
+        private void Focus(Button choice)
+        {
+            if (events != null && !events.alreadySelecting) events.SetSelectedGameObject(choice.gameObject);
+            var marker = focusMarker.rectTransform;
+            marker.SetParent(choice.transform, false);
+            Place(marker, -19, 0, 32, 36, 0, .5f);
+            marker.gameObject.SetActive(true);
+        }
+
+        internal void SubmitFocused()
+        {
+            var button = choices[focusIndex];
+            if (button.isActiveAndEnabled && button.IsInteractable()) button.onClick.Invoke();
+        }
+
+        internal void CancelFocused()
+        {
+            if (cancel != null) CancelModal();
+            else Advance(true);
+        }
+
+        private void ClearChoices()
+        {
+            choices.Clear();
+            if (focusMarker == null) return;
+            focusMarker.gameObject.SetActive(false);
+            focusMarker.rectTransform.SetParent(transform, false);
+        }
+
+        private void LateUpdate()
+        {
+            // Keep Unity's automatic Submit disabled until every Update has consumed the closing press.
+            if (!Pending && cancel == null && !LevelUpBlocks)
+            {
+                RestoreNavigation();
+                return;
+            }
+            if (choices.Count == 0 || events == null || LevelUpBlocks) return;
+            var selected = events.currentSelectedGameObject;
+            if (selected == choices[focusIndex].gameObject) return;
+            int clicked = selected != null ? choices.IndexOf(selected.GetComponent<Button>()) : -1;
+            if (clicked >= 0 && choices[clicked].IsInteractable()) focusIndex = clicked;
+            Focus(choices[focusIndex]);
+        }
+
+        internal void CaptureNavigation()
+        {
+            if (events != null) return;
             events = EventSystem.current;
             if (events == null) return;
             savedNavigation = events.sendNavigationEvents;
@@ -244,6 +317,7 @@ namespace FE.Presentation
 
         private void RestoreNavigation()
         {
+            if (choices.Count != 0) ClearChoices();
             if (events != null) events.sendNavigationEvents = savedNavigation;
             events = null;
         }
@@ -262,7 +336,7 @@ namespace FE.Presentation
             {
                 cancel = null;
                 lastAdvance = Time.frameCount;
-                RestoreNavigation();
+                ClearChoices();
                 shade.gameObject.SetActive(false);
                 Destroy(shade.gameObject);
             }

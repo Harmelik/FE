@@ -138,6 +138,9 @@ namespace FE.Presentation
         private bool useLowerPostCombatAnchor;
         private float stripTargetY = StripIdleMapY;
 
+        private int modalClosedFrame = -1;
+        public bool BlocksBattleInput => viewState == ViewState.ShowingLevelUpModal || modalClosedFrame == Time.frameCount;
+
         public bool IsBusyOrPending => viewState != ViewState.Idle || pendingQueue.Count > 0;
 
         public bool HasActiveOrPendingLevelUp
@@ -225,6 +228,7 @@ namespace FE.Presentation
 
         public void HideImmediate()
         {
+            if (viewState == ViewState.ShowingLevelUpModal) modalClosedFrame = Time.frameCount;
             pendingQueue.Clear();
             pendingPostLevelUpCallback = null;
             currentEvent = null;
@@ -691,6 +695,7 @@ namespace FE.Presentation
 
             modalElapsed = 0f;
             viewState = ViewState.ShowingLevelUpModal;
+            inputRouter?.Events?.CaptureNavigation();
             if (modalOverlayRoot != null)
             {
                 modalOverlayRoot.SetActive(true);
@@ -709,6 +714,7 @@ namespace FE.Presentation
                 modalOverlayRoot.SetActive(false);
             }
 
+            modalClosedFrame = Time.frameCount;
             onLevelUpConfirmedCallback?.Invoke();
             StartNextEventOrFinish();
         }
@@ -896,6 +902,8 @@ namespace FE.Presentation
                         (Input.GetKeyDown(KeyCode.Space) ||
                          Input.GetKeyDown(KeyCode.Return) ||
                          Input.GetKeyDown(KeyCode.KeypadEnter) ||
+                         Input.GetKeyDown(KeyCode.JoystickButton0) ||
+                         Input.GetKeyDown(KeyCode.JoystickButton1) ||
                          Input.GetKeyDown(KeyCode.Escape)))
                     {
                         ConfirmCurrentModal();

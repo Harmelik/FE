@@ -397,10 +397,12 @@ namespace FE.Presentation
             int currentHp,
             int maxHp,
             int currentShield,
-            int shieldAmount)
+            int shieldAmount,
+            int healAmount = 0)
         {
             ResolveReferences();
-            ClearPreview();
+            if (healAmount > 0) ShowHealPreview(currentHp, maxHp, healAmount);
+            else ClearPreview();
 
             if (maxHp <= 0 || shieldAmount <= 0)
             {

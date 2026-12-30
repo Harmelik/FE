@@ -30,7 +30,8 @@ namespace FE.Core
         {
             if (!CanClaim(unit, point)) return null;
             var rewards = new Rewards();
-            if (!rewards.Read(point.Config) || (rewards.Exp > 0 && !unit.HasBattleProgression)) return null;
+            if (!rewards.Read(point.Config) || !rewards.CanCredit(context.MapEvents.Loot) ||
+                (rewards.Exp > 0 && !unit.HasBattleProgression)) return null;
             if (NeedsOverflowChoice(unit, point))
             {
                 if (!choice.HasValue || (choice != -1 && !rewards.CanSend(unit, choice.Value))) return null;
@@ -50,7 +51,8 @@ namespace FE.Core
             private readonly List<InventoryItemEntry> physical = new();
             private readonly List<CardProfile> hand = new();
             private readonly List<int> unlocks = new();
-            private int gold;
+            private long gold;
+            public bool CanCredit(BattleLootLedger ledger) => gold + ledger.EarnedGold <= int.MaxValue;
             private int cap;
             public int Exp { get; private set; }
 
@@ -120,7 +122,7 @@ namespace FE.Core
                     }
                     unit.ReplaceInventory(inventory);
                 }
-                ledger.EarnedGold += gold;
+                ledger.EarnedGold += (int)gold;
                 ledger.PendingBonusXpCap += cap;
                 foreach (var id in unlocks)
                     if (!ledger.Cards.Contains(id)) ledger.Cards.Add(id);
@@ -130,7 +132,7 @@ namespace FE.Core
                 void Store(InventoryItemEntry entry)
                 {
                     if (entry.Kind == BattleItemKind.Weapon) ledger.Weapons.Add(entry.Weapon.ConfigWeaponId);
-                    else ledger.Items.Add(entry.Consumable.ConfigItemId);
+                    else ledger.Items.Add(new ConsumableBackpackEntry(entry.Consumable.ConfigItemId, entry.RemainingUses));
                 }
             }
         }
