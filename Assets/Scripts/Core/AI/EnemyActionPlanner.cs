@@ -136,7 +136,7 @@ namespace FE.Core
                 danger = new HashSet<GridCoord>();
                 foreach (BattleUnit player in context.Units.AllUnits)
                 {
-                    if (player.IsDead || player.Fac != Faction.Player) continue;
+                    if (!player.IsOnBoard || player.Fac != Faction.Player) continue;
                     if (MovementQuery.TryCalculate(player, context.Map, context.Units, out var range, unit))
                         danger.UnionWith(AttackRangeQuery.CalculateCoverage(player, context.Map, range));
                 }
@@ -152,7 +152,7 @@ namespace FE.Core
                 int? positionScore = null;
                 foreach (BattleUnit target in context.Units.AllUnits)
                 {
-                    if (target.IsDead || target.Fac != Faction.Player) continue;
+                    if (!target.IsOnBoard || target.Fac != Faction.Player) continue;
                     int distance = Distance(cell, target.CurGrid);
                     for (int slot = 0; slot < unit.Inventory.Count; slot++)
                     {
@@ -222,7 +222,7 @@ namespace FE.Core
             GridCoord destination = default;
             foreach (BattleUnit ally in context.Units.AllUnits)
             {
-                if (ally == unit || ally.Fac != unit.Fac || ally.IsDead || ally.CurHP >= ally.BaseStats.MaxHP ||
+                if (ally == unit || ally.Fac != unit.Fac || !ally.IsOnBoard || ally.CurHP >= ally.BaseStats.MaxHP ||
                     (!ally.IsInRecoveryMode && ally.CurHP * 2L > ally.BaseStats.MaxHP)) continue;
 
                 if (FindSupportPosition(ally, out GridCoord stop))
@@ -291,7 +291,7 @@ namespace FE.Core
             var blockers = new HashSet<GridCoord>();
             foreach (BattleUnit target in context.Units.AllUnits)
             {
-                if (target.IsDead || target.Fac != Faction.Player) continue;
+                if (!target.IsOnBoard || target.Fac != Faction.Player) continue;
                 bool effective = false;
                 foreach (GridCoord cell in AttackRangeQuery.TryCalculateAttackRangesByGrid(unit, context.Map, target.CurGrid))
                 {

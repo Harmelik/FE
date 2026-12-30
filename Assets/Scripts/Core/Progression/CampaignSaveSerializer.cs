@@ -58,6 +58,8 @@ namespace FE.Core
             root["currentStageId"] = state.CurrentStageId;
             root["stageName"] = stageName;
             root["campaignXpCap"] = state.CampaignXpCap;
+            root["gold"] = state.Gold;
+            root["unlockedCardIds"] = WriteIntList(state.UnlockedCardIds);
             root["difficultyId"] = state.DifficultyId;
             root["selectedCommanderId"] = state.SelectedCommanderId;
             root["savedDeploymentStageId"] = state.SavedDeploymentStageId;
@@ -332,6 +334,9 @@ namespace FE.Core
                     roster,
                     presetStore,
                     ReadIntList(root["completedStageIds"]));
+                state.Gold = root["gold"]?.AsInt ?? 0;
+                foreach (var id in ReadIntList(root["unlockedCardIds"]))
+                    if (id > 0 && !state.UnlockedCardIds.Contains(id)) state.UnlockedCardIds.Add(id);
                 if (root["selectedCommanderId"] != null)
                 {
                     state.SelectedCommanderId = root["selectedCommanderId"].AsInt;

@@ -12,7 +12,7 @@ namespace FE.Core
         public int RewindCount { get; private set; }
         public int MaxRewinds { get; }
         public int RemainingRewinds => MaxRewinds < 0 ? int.MaxValue : Math.Max(0, MaxRewinds - RewindCount);
-        public bool CanRewind => MaxRewinds < 0 || RewindCount < MaxRewinds;
+        public bool CanRewind => !context.VictorySettled && (MaxRewinds < 0 || RewindCount < MaxRewinds);
         public event Action<BattleContext> StateChanged;
         public event Action<IReadOnlyList<BattleProgressionGainEvent>> ProgressionGained;
 
@@ -32,7 +32,7 @@ namespace FE.Core
             }
 
             BattleUnit unit = context.Units.GetUnitById(unitId);
-            if (unit == null || unit.IsDead)
+            if (unit == null || !unit.IsOnBoard)
             {
                 return false;
             }
@@ -89,6 +89,9 @@ namespace FE.Core
 
         public BattleCommandResult Execute(IBattleCommand command)
         {
+            if (context.VictorySettled)
+                return BattleCommandResult.Failure("The battle was already settled.");
+
             if (command == null)
             {
                 return BattleCommandResult.Failure(
@@ -173,6 +176,15 @@ namespace FE.Core
                 return result;
             }
 
+            if (descriptor?.ActorUnitId is UnitId actorId &&
+                context.Units.GetUnitById(actorId) is BattleUnit actor && actor.Fac == Faction.Player)
+                BattleReinforcementService.OnPlayerLanding(context, actor.CurGrid);
+
+            foreach (var unit in context.Units.AllUnits)
+                if (unit.Fac == Faction.Enemy && unit.IsBoss && unit.IsDead)
+                    context.MapEvents.Trigger(Config.StageDialogueTriggerCfg.BossDefeated, unit.CharacterConfigId);
+            BattleReinforcementService.CancelStoppedWaves(context);
+
             // Latch entry on a committed player move, even if another action later
             // removes the intruder from the guard's reach. History owns the prior state.
             if (context.Turns.CurrentPhase == BattlePhase.PlayerPhase || result.PhaseTransition.HasValue)
@@ -182,6 +194,8 @@ namespace FE.Core
                     context,
                     out BattleOutcomeResult outcome))
             {
+                if (outcome.Reason == BattleOutcomeReason.Seized)
+                    context.MapEvents.Trigger(Config.StageDialogueTriggerCfg.SeizeVictory);
                 context.Turns.EndBattle(outcome);
                 result = result.WithBattleOutcome(outcome);
             }
@@ -198,7 +212,7 @@ namespace FE.Core
                             result));
 
                     BattleUnit txActor = context.Units.GetUnitById(transaction.UnitId);
-                    bool actorFinishedTurn = txActor == null || txActor.IsDead || txActor.HasActed;
+                    bool actorFinishedTurn = txActor == null || !txActor.IsOnBoard || txActor.HasActed;
                     if (createdAutomaticTransaction || (descriptor.Value.ActionType != BattleHistoryActionType.Trade && actorFinishedTurn))
                     {
                         CommitUnitAction();
@@ -285,7 +299,7 @@ namespace FE.Core
 
             BattleUnit actor =
                 context.Units.GetUnitById(actorId);
-            if (actor == null || actor.IsDead)
+            if (actor == null || !actor.IsOnBoard)
             {
                 return true;
             }

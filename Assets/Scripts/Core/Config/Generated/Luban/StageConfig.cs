@@ -43,6 +43,16 @@ public sealed partial class StageConfig : Luban.BeanBase
         { if(!_buf["bonusObjectiveDesc"].IsString) { throw new SerializationException(); }  BonusObjectiveDesc = _buf["bonusObjectiveDesc"]; }
         { var __json0 = _buf["rewardWeaponIds"]; if(!__json0.IsArray) { throw new SerializationException(); } RewardWeaponIds = new System.Collections.Generic.List<int>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { int __v0;  { if(!__e0.IsNumber) { throw new SerializationException(); }  __v0 = __e0; }  RewardWeaponIds.Add(__v0); }   }
         { var __json0 = _buf["rewardItemIds"]; if(!__json0.IsArray) { throw new SerializationException(); } RewardItemIds = new System.Collections.Generic.List<int>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { int __v0;  { if(!__e0.IsNumber) { throw new SerializationException(); }  __v0 = __e0; }  RewardItemIds.Add(__v0); }   }
+        { if(!_buf["turnLimit"].IsNumber) { throw new SerializationException(); }  TurnLimit = _buf["turnLimit"]; }
+        { if(!_buf["escapeRuleMode"].IsNumber) { throw new SerializationException(); }  EscapeRuleMode = (StageEscapeModeCfg)_buf["escapeRuleMode"].AsInt; }
+        { var __json0 = _buf["seizeGrids"]; if(!__json0.IsArray) { throw new SerializationException(); } SeizeGrids = new System.Collections.Generic.List<GridCoordCfg>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { GridCoordCfg __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.GridCoordCfg.DeserializeGridCoordCfg(__e0);  }  SeizeGrids.Add(__v0); }   }
+        { var __json0 = _buf["defendGrids"]; if(!__json0.IsArray) { throw new SerializationException(); } DefendGrids = new System.Collections.Generic.List<GridCoordCfg>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { GridCoordCfg __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.GridCoordCfg.DeserializeGridCoordCfg(__e0);  }  DefendGrids.Add(__v0); }   }
+        { var __json0 = _buf["escapeGrids"]; if(!__json0.IsArray) { throw new SerializationException(); } EscapeGrids = new System.Collections.Generic.List<GridCoordCfg>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { GridCoordCfg __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.GridCoordCfg.DeserializeGridCoordCfg(__e0);  }  EscapeGrids.Add(__v0); }   }
+        { if(!_buf["bonusObjectiveType"].IsNumber) { throw new SerializationException(); }  BonusObjectiveType = (StageBonusObjectiveTypeCfg)_buf["bonusObjectiveType"].AsInt; }
+        { if(!_buf["bonusObjectiveParam"].IsNumber) { throw new SerializationException(); }  BonusObjectiveParam = _buf["bonusObjectiveParam"]; }
+        { var __json0 = _buf["interactables"]; if(!__json0.IsArray) { throw new SerializationException(); } Interactables = new System.Collections.Generic.List<StageInteractableConfig>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { StageInteractableConfig __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.StageInteractableConfig.DeserializeStageInteractableConfig(__e0);  }  Interactables.Add(__v0); }   }
+        { var __json0 = _buf["reinforcements"]; if(!__json0.IsArray) { throw new SerializationException(); } Reinforcements = new System.Collections.Generic.List<StageReinforcementConfig>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { StageReinforcementConfig __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.StageReinforcementConfig.DeserializeStageReinforcementConfig(__e0);  }  Reinforcements.Add(__v0); }   }
+        { var __json0 = _buf["dialogues"]; if(!__json0.IsArray) { throw new SerializationException(); } Dialogues = new System.Collections.Generic.List<StageDialogueConfig>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { StageDialogueConfig __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.StageDialogueConfig.DeserializeStageDialogueConfig(__e0);  }  Dialogues.Add(__v0); }   }
     }
 
     public static StageConfig DeserializeStageConfig(JSONNode _buf)
@@ -139,6 +149,46 @@ public sealed partial class StageConfig : Luban.BeanBase
     /// </summary>
     public readonly System.Collections.Generic.List<int> RewardItemIds;
     public System.Collections.Generic.List<ItemConfig> RewardItemIds_Ref;
+    /// <summary>
+    /// 回合上限（0无限）
+    /// </summary>
+    public readonly int TurnLimit;
+    /// <summary>
+    /// 撤离规则
+    /// </summary>
+    public readonly StageEscapeModeCfg EscapeRuleMode;
+    /// <summary>
+    /// 压制格
+    /// </summary>
+    public readonly System.Collections.Generic.List<GridCoordCfg> SeizeGrids;
+    /// <summary>
+    /// 防线格
+    /// </summary>
+    public readonly System.Collections.Generic.List<GridCoordCfg> DefendGrids;
+    /// <summary>
+    /// 撤离格
+    /// </summary>
+    public readonly System.Collections.Generic.List<GridCoordCfg> EscapeGrids;
+    /// <summary>
+    /// 次要目标
+    /// </summary>
+    public readonly StageBonusObjectiveTypeCfg BonusObjectiveType;
+    /// <summary>
+    /// 次要目标参数
+    /// </summary>
+    public readonly int BonusObjectiveParam;
+    /// <summary>
+    /// 地图交互点
+    /// </summary>
+    public readonly System.Collections.Generic.List<StageInteractableConfig> Interactables;
+    /// <summary>
+    /// 敌军增援
+    /// </summary>
+    public readonly System.Collections.Generic.List<StageReinforcementConfig> Reinforcements;
+    /// <summary>
+    /// 战中对话
+    /// </summary>
+    public readonly System.Collections.Generic.List<StageDialogueConfig> Dialogues;
    
     public const int __ID__ = 1215177664;
     public override int GetTypeId() => __ID__;
@@ -158,6 +208,12 @@ public sealed partial class StageConfig : Luban.BeanBase
         RewardItemIds_Ref = new System.Collections.Generic.List<ItemConfig>();
         foreach (var _v in RewardItemIds) { RewardItemIds_Ref.Add(tables.TbItem.GetOrDefault(_v)); }
 
+        foreach (var _e in SeizeGrids) { _e?.ResolveRef(tables); }
+        foreach (var _e in DefendGrids) { _e?.ResolveRef(tables); }
+        foreach (var _e in EscapeGrids) { _e?.ResolveRef(tables); }
+        foreach (var _e in Interactables) { _e?.ResolveRef(tables); }
+        foreach (var _e in Reinforcements) { _e?.ResolveRef(tables); }
+        foreach (var _e in Dialogues) { _e?.ResolveRef(tables); }
     }
 
     public override string ToString()
@@ -184,6 +240,16 @@ public sealed partial class StageConfig : Luban.BeanBase
         + "bonusObjectiveDesc:" + BonusObjectiveDesc + ","
         + "rewardWeaponIds:" + Luban.StringUtil.CollectionToString(RewardWeaponIds) + ","
         + "rewardItemIds:" + Luban.StringUtil.CollectionToString(RewardItemIds) + ","
+        + "turnLimit:" + TurnLimit + ","
+        + "escapeRuleMode:" + EscapeRuleMode + ","
+        + "seizeGrids:" + Luban.StringUtil.CollectionToString(SeizeGrids) + ","
+        + "defendGrids:" + Luban.StringUtil.CollectionToString(DefendGrids) + ","
+        + "escapeGrids:" + Luban.StringUtil.CollectionToString(EscapeGrids) + ","
+        + "bonusObjectiveType:" + BonusObjectiveType + ","
+        + "bonusObjectiveParam:" + BonusObjectiveParam + ","
+        + "interactables:" + Luban.StringUtil.CollectionToString(Interactables) + ","
+        + "reinforcements:" + Luban.StringUtil.CollectionToString(Reinforcements) + ","
+        + "dialogues:" + Luban.StringUtil.CollectionToString(Dialogues) + ","
         + "}";
     }
 }

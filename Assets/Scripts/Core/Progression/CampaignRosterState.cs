@@ -14,6 +14,7 @@ namespace FE.Core
 
         private readonly Dictionary<int, CharacterProgressionState> characters = new Dictionary<int, CharacterProgressionState>();
 
+        public List<int> UnlockedCardIds { get; } = new();
         public ConvoyInventory Convoy { get; }
         public int TraumaWeaknessCardId { get; }
         public IReadOnlyDictionary<int, CharacterProgressionState> Characters => characters;

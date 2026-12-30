@@ -47,10 +47,10 @@ namespace FE.Core
                     "Attacker or defender does not exist.");
             }
 
-            if (attacker.IsDead || defender.IsDead)
+            if (!attacker.IsOnBoard || !defender.IsOnBoard)
             {
                 return BattleCommandResult.Failure(
-                    "Defeated units cannot participate in combat.");
+                    "Both combatants must be on the board.");
             }
 
             if (attacker.Fac == defender.Fac)
@@ -141,6 +141,12 @@ namespace FE.Core
                         $"Unit {AttackerId} failed to move to {Destination}.");
                 }
 
+                if (context.MapEvents.BreachedGrid.HasValue)
+                {
+                    attacker.MarkActed();
+                    return BattleCommandResult.Success();
+                }
+
                 if (trapTrigger.HasValue)
                 {
                     if (switchedWeapon)
@@ -152,6 +158,10 @@ namespace FE.Core
                     return BattleCommandResult.Success(trapTrigger.Value);
                 }
             }
+
+            if (attacker.IsBoss || defender.IsBoss)
+                context.MapEvents.Trigger(Config.StageDialogueTriggerCfg.BossFirstCombat,
+                    (attacker.IsBoss ? attacker : defender).CharacterConfigId);
 
             CombatAttackResult attackResult =
                 CombatAttackResolver.Resolve(

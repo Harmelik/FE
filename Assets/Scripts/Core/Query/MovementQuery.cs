@@ -118,7 +118,7 @@ namespace FE.Core
         {
             result = null;
 
-            if (unit == null || map == null || units == null || unit.IsDead)
+            if (unit == null || map == null || units == null || !unit.IsOnBoard)
             {
                 return false;
             }

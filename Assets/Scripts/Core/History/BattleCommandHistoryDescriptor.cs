@@ -19,7 +19,10 @@ namespace FE.Core
         PhaseTransition,
         PlayCard,
         Other,
-        HealAlly
+        HealAlly,
+        Seize,
+        Escape,
+        Interact
     }
 
     public readonly struct BattleCommandHistoryDescriptor

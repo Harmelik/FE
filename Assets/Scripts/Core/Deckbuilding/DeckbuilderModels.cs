@@ -199,7 +199,8 @@ namespace FE.Core
             IReadOnlyCollection<int> deployedCharacterIds,
             int campaignXpCap,
             IReadOnlyList<int> currentCustomCardIds,
-            bool allowUnimplementedConstructs = false)
+            bool allowUnimplementedConstructs = false,
+            IReadOnlyCollection<int> unlockedCardIds = null)
         {
             var cleaned = new List<int>();
             if (currentCustomCardIds == null || currentCustomCardIds.Count == 0 || !FE.Core.Config.Config.IsLoaded)
@@ -234,7 +235,8 @@ namespace FE.Core
                     continue;
                 }
 
-                if (!allowUnimplementedConstructs && !LubanDeckbuilderService.IsCardRuntimeSupported(card))
+                if (!LubanDeckbuilderService.IsCardUnlocked(card, unlockedCardIds) ||
+                    (!allowUnimplementedConstructs && !LubanDeckbuilderService.IsCardRuntimeSupported(card)))
                 {
                     continue;
                 }

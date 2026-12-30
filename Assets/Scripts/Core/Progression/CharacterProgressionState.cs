@@ -651,9 +651,13 @@ namespace FE.Core
                 return false;
             }
 
-            if (weaponIds.Count <= 1)
+            bool canStillEquip = false;
+            for (int i = 0; i < weaponIds.Count; i++)
+                if (i != weaponSlotIndex && FE.Core.Config.Config.Weapon.TryGet(weaponIds[i], out var other) &&
+                    CanEquipWeapon(other, out _)) canStillEquip = true;
+            if (!canStillEquip)
             {
-                feedback = "角色至少需保留 1 件武器。";
+                feedback = "角色至少需保留 1 件可装备武器。";
                 return false;
             }
 
@@ -668,7 +672,9 @@ namespace FE.Core
 
         public bool TryPromoteWeaponToPrimary(int weaponSlotIndex)
         {
-            if (weaponSlotIndex <= 0 || weaponSlotIndex >= weaponIds.Count)
+            if (weaponSlotIndex <= 0 || weaponSlotIndex >= weaponIds.Count ||
+                !FE.Core.Config.Config.Weapon.TryGet(weaponIds[weaponSlotIndex], out var weapon) ||
+                !CanEquipWeapon(weapon, out _))
             {
                 return false;
             }

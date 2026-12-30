@@ -54,8 +54,8 @@ namespace FE.Core
 
         // Live campaign progression state (enabled for player units spawned from Luban or initialized explicitly)
         public bool HasBattleProgression { get; private set; }
-        public int CharacterConfigId { get; private set; }
-        public int ClassConfigId { get; private set; }
+        public int CharacterConfigId { get; internal set; }
+        public int ClassConfigId { get; internal set; }
         public int CurrentExp { get; private set; }
         public StatBlock9Runtime GrowthAccumulators { get; private set; }
         public int ClassMasteryExp { get; private set; }
@@ -204,7 +204,10 @@ namespace FE.Core
         public bool IsAiAggroActivated { get; internal set; }
         public bool IsInRecoveryMode { get; private set; }
         public int HealAllyAmount => AiProfile.HealAllyPower + BaseStats.MAtk / 2;
-        public bool CanAct => !HasActed && CurHP > 0;
+        public bool IsEscaped { get; internal set; }
+        public bool WasAbandonedOnEscape { get; internal set; }
+        public bool IsOnBoard => !IsDead && !IsEscaped;
+        public bool CanAct => !HasActed && IsOnBoard;
         public bool IsDead => CurHP <= 0;
 
         public BattleUnit(
@@ -326,7 +329,7 @@ namespace FE.Core
 
         public int Heal(int amount)
         {
-            if (IsDead || amount <= 0)
+            if (!IsOnBoard || amount <= 0)
             {
                 return 0;
             }
@@ -354,23 +357,24 @@ namespace FE.Core
         {
             return weapon != null &&
                    UnitClass != null &&
-                   UnitClass.CanEquip(weapon.Category);
+                   UnitClass.CanEquip(weapon.Category) &&
+                   (!weapon.IsPersonal || !Config.Config.Weapon.TryGet(weapon.ConfigWeaponId, out var config) ||
+                    config.ExclusiveCharacterIds.Contains(CharacterConfigId));
         }
 
         public bool CanEquipInventorySlot(int slotIndex)
         {
-            return !IsDead &&
+            return IsOnBoard &&
                    slotIndex >= 0 &&
                    slotIndex < inventory.Count &&
                    inventory[slotIndex].Kind == BattleItemKind.Weapon &&
-                   inventory[slotIndex].Weapon != null &&
-                   UnitClass.CanEquip(inventory[slotIndex].Weapon.Category);
+                   CanEquipWeapon(inventory[slotIndex].Weapon);
         }
 
         public bool CanSwapInventorySlotWith(BattleUnit partner, int mySlot, int partnerSlot, out string reason)
         {
             reason = string.Empty;
-            if (partner == null || partner.Id == Id || IsDead || partner.IsDead)
+            if (partner == null || partner.Id == Id || !IsOnBoard || !partner.IsOnBoard)
             {
                 reason = "无法与该目标交换物品。";
                 return false;
@@ -509,7 +513,7 @@ namespace FE.Core
 
         public bool CanUseConsumableSlot(int slotIndex)
         {
-            if (IsDead || slotIndex < 0 || slotIndex >= inventory.Count)
+            if (!IsOnBoard || slotIndex < 0 || slotIndex >= inventory.Count)
             {
                 return false;
             }
@@ -522,7 +526,7 @@ namespace FE.Core
                 return false;
             }
 
-            return entry.Consumable.EffectKind != ConsumableEffectKind.HealSelf ||
+            return entry.Consumable.EffectKind == ConsumableEffectKind.HealSelf &&
                    CurHP < BaseStats.MaxHP;
         }
 
@@ -596,6 +600,13 @@ namespace FE.Core
             return true;
         }
 
+        internal void ReplaceInventory(List<InventoryItemEntry> entries)
+        {
+            inventory.Clear();
+            inventory.AddRange(entries);
+            RevalidateEquippedWeaponAfterSwap(EquippedWeapon);
+        }
+
         internal InventoryItemEntry[] CaptureInventory()
         {
             return inventory.Count == 0
@@ -611,7 +622,7 @@ namespace FE.Core
             hpDamage = 0;
             shieldAbsorbed = 0;
 
-            if (amount <= 0 || IsDead)
+            if (amount <= 0 || !IsOnBoard)
             {
                 return;
             }
@@ -867,7 +878,7 @@ namespace FE.Core
 
         internal void AddShield(int amount, int durationTurns = 1)
         {
-            if (amount <= 0 || IsDead)
+            if (amount <= 0 || !IsOnBoard)
             {
                 return;
             }
@@ -884,7 +895,7 @@ namespace FE.Core
 
         internal void AddTurnMovementBonus(int amount, int durationTurns = 1)
         {
-            if (amount <= 0 || IsDead)
+            if (amount <= 0 || !IsOnBoard)
             {
                 return;
             }
@@ -911,7 +922,7 @@ namespace FE.Core
 
         internal void MoveTo(GridCoord destination)
         {
-            if (IsDead) return;
+            if (!IsOnBoard) return;
             CurGrid = destination;
         }
 
@@ -923,7 +934,7 @@ namespace FE.Core
 
         public void ResetActionState()
         {
-            if (IsDead) return;
+            if (!IsOnBoard) return;
             HasActed = false;
             for (int i = statuses.Count - 1; i >= 0; i--)
             {

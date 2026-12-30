@@ -243,7 +243,8 @@ namespace FE.Core
                     prevDeployed,
                     nextDeployed,
                     currentCustomCardIds,
-                    CampaignXpCap);
+                    CampaignXpCap,
+                    unlockedCardIds: RosterState.UnlockedCardIds);
                 CurrentValidation = LastTransitionDiff.Validation;
                 feedback = "已移出出战阵容，请检查牌组槽位与专属卡。";
                 return true;
@@ -269,7 +270,8 @@ namespace FE.Core
                 prevDeployed,
                 afterAdd,
                 currentCustomCardIds,
-                CampaignXpCap);
+                CampaignXpCap,
+                unlockedCardIds: RosterState.UnlockedCardIds);
             CurrentValidation = LastTransitionDiff.Validation;
             feedback = "已加入出战阵容。";
             return true;
@@ -329,7 +331,8 @@ namespace FE.Core
                 prevDeployed,
                 nextDeployed,
                 currentCustomCardIds,
-                CampaignXpCap);
+                CampaignXpCap,
+                unlockedCardIds: RosterState.UnlockedCardIds);
             CurrentValidation = LastTransitionDiff.Validation;
 
             feedback = FE.Core.Config.Config.Character.TryGet(characterId, out CharacterConfig ch)
@@ -363,6 +366,10 @@ namespace FE.Core
             return true;
         }
 
+        public List<CardUpgradeFamily> BuildAvailableCardFamilies(bool includeUnimplemented = false) =>
+            LubanDeckbuilderService.BuildAvailableCardFamilies(CommanderId, GetDeployedCharacterIdList(),
+                includeUnimplemented, RosterState.UnlockedCardIds);
+
         public bool TryAddOrUpgradeCard(int cardId, out bool replacedExistingVariant, out string feedback)
         {
             replacedExistingVariant = false;
@@ -380,6 +387,11 @@ namespace FE.Core
                 return false;
             }
 
+            if (!LubanDeckbuilderService.IsCardUnlocked(card, RosterState.UnlockedCardIds))
+            {
+                feedback = "该卡牌尚未在战役中解锁。";
+                return false;
+            }
             if (!LubanDeckbuilderService.IsCardRuntimeSupported(card))
             {
                 feedback = $"《{card.Name}》机制暂未实装。";
@@ -456,7 +468,8 @@ namespace FE.Core
                 CommanderId,
                 GetDeployedCharacterIdList(),
                 CampaignXpCap,
-                currentCustomCardIds);
+                currentCustomCardIds,
+                unlockedCardIds: RosterState.UnlockedCardIds);
             currentCustomCardIds.Clear();
             currentCustomCardIds.AddRange(cleaned);
             PresetStore.SavePreset(CommanderId, currentCustomCardIds);
@@ -472,7 +485,8 @@ namespace FE.Core
                 deployedIds,
                 currentCustomCardIds,
                 CampaignXpCap,
-                traumaWeaknesses);
+                traumaWeaknesses,
+                unlockedCardIds: RosterState.UnlockedCardIds);
         }
 
         public int GetDeployedTraumaCount()
@@ -612,7 +626,7 @@ namespace FE.Core
                 energy,
                 cards,
                 rules,
-                enemyAiRules: LubanBattleFactory.CreateEnemyAiRules(Stage.DifficultyId));
+                enemyAiRules: LubanBattleFactory.CreateEnemyAiRules(Stage.DifficultyId), stage: Stage);
         }
 
         public BattleContext BuildFinalBattleContext(BattleMap map, int randomSeed, bool enableOpeningMulligan = false)
@@ -628,7 +642,8 @@ namespace FE.Core
                 currentCustomCardIds,
                 CampaignXpCap,
                 traumaWeaknesses,
-                enableOpeningMulligan);
+                enableOpeningMulligan,
+                unlockedCardIds: RosterState.UnlockedCardIds);
         }
 
         private void LoadOrCreateDeckForCommander(int commanderId)

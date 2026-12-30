@@ -45,10 +45,10 @@ namespace FE.Core
                     $"Unit {UnitId} does not exist.");
             }
 
-            if (unit.IsDead)
+            if (!unit.IsOnBoard)
             {
                 return BattleCommandResult.Failure(
-                    $"Unit {UnitId} is defeated.");
+                    $"Unit {UnitId} is not on the board.");
             }
 
             if (unit.HasActed)
@@ -105,6 +105,12 @@ namespace FE.Core
                 {
                     return BattleCommandResult.Failure(
                         $"Unit {UnitId} failed to move to {Destination}.");
+                }
+
+                if (context.MapEvents.BreachedGrid.HasValue)
+                {
+                    unit.MarkActed();
+                    return BattleCommandResult.Success();
                 }
 
                 if (trapTrigger.HasValue)

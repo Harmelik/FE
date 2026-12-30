@@ -51,7 +51,7 @@ namespace FE.Core
             }
 
             BattleUnit actor = context.Units.GetUnitById(ActorUnitId);
-            if (actor == null || actor.IsDead || actor.Fac != Faction.Player)
+            if (actor == null || !actor.IsOnBoard || actor.Fac != Faction.Player)
             {
                 return BattleCommandResult.Failure("无效的行动角色。");
             }
@@ -62,7 +62,7 @@ namespace FE.Core
             }
 
             BattleUnit partner = context.Units.GetUnitById(PartnerUnitId);
-            if (partner == null || partner.IsDead || partner.Fac != Faction.Player || partner.Id == actor.Id)
+            if (partner == null || !partner.IsOnBoard || partner.Fac != Faction.Player || partner.Id == actor.Id)
             {
                 return BattleCommandResult.Failure("无效的交换对象。");
             }

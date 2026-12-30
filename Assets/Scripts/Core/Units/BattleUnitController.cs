@@ -21,7 +21,7 @@ namespace FE.Core
 
         public BattleUnit AddUnit(BattleUnit unit, BattleMap map)
         {
-            if (unit == null || unit.IsDead) return null;
+            if (unit == null || !unit.IsOnBoard) return null;
             if (_allUnitsDictionaryById.ContainsKey(unit.Id)) return null;
             if (!map.IsInside(unit.CurGrid)) return null;
             if (GetUnitByGrid(unit.CurGrid) != null)
@@ -35,11 +35,11 @@ namespace FE.Core
             return unit;
         }
 
-        private void Clear()
+        internal void RestoreRoster(IEnumerable<BattleUnit> units)
         {
-            _allUnitsDictionaryById.Clear();
             _allUnitsList.Clear();
-            _allUnitsDictionaryByGrid.Clear();
+            _allUnitsList.AddRange(units);
+            RebuildIndexes();
         }
 
         public BattleUnit GetUnitById(UnitId id)
@@ -61,7 +61,7 @@ namespace FE.Core
                 return null;
             }
 
-            if (battleUnit.IsDead)
+            if (!battleUnit.IsOnBoard)
             {
                 _allUnitsDictionaryByGrid.Remove(grid);
                 return null;
@@ -93,7 +93,7 @@ namespace FE.Core
             GridCoord destination,
             BattleMap map)
         {
-            if (unit == null || unit.IsDead) return null;
+            if (unit == null || !unit.IsOnBoard) return null;
             if (!map.IsInside(destination)) return null;
             if (!_allUnitsDictionaryById.ContainsKey(unit.Id)) return null;
             if (_allUnitsDictionaryByGrid.ContainsKey(destination)) return null;
@@ -145,7 +145,7 @@ namespace FE.Core
 
                 _allUnitsDictionaryById.Add(unit.Id, unit);
 
-                if (unit.IsDead)
+                if (!unit.IsOnBoard)
                 {
                     continue;
                 }

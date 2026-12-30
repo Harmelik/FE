@@ -42,6 +42,61 @@
         <var name="allowRetreatToHeal" type="bool" comment="允许撤退使用伤药"/>
     </bean>
 
+    <enum name="StageEscapeModeCfg">
+        <var name="None" value="0"/>
+        <var name="AllUnitsAnyOrder" value="1"/>
+        <var name="CommanderLastLeaveTrauma" value="2"/>
+    </enum>
+
+    <enum name="StageBonusObjectiveTypeCfg">
+        <var name="None" value="0"/>
+        <var name="NoAlliedRetreat" value="1"/>
+        <var name="ClearWithinTurns" value="2"/>
+        <var name="AllVillagesSaved" value="3"/>
+        <var name="AllChestsOpened" value="4"/>
+        <var name="DefeatBoss" value="5"/>
+        <var name="DefeatAllEnemies" value="6"/>
+        <var name="NoRewind" value="7"/>
+    </enum>
+
+    <enum name="StageInteractableKindCfg">
+        <var name="Chest" value="1"/>
+        <var name="Village" value="2"/>
+    </enum>
+
+    <enum name="StageRewardKindCfg">
+        <var name="None" value="0"/>
+        <var name="Weapon" value="1"/>
+        <var name="Item" value="2"/>
+        <var name="UnitExp" value="3"/>
+        <var name="CampaignXpCap" value="4"/>
+        <var name="CardToHand" value="5"/>
+        <var name="CardUnlockPool" value="6"/>
+        <var name="Gold" value="7"/>
+    </enum>
+
+    <enum name="StageReinforcementTriggerCfg">
+        <var name="OnTurn" value="1"/>
+        <var name="OnEnterZone" value="2"/>
+    </enum>
+
+    <enum name="StageReinforcementStopCfg">
+        <var name="None" value="0"/>
+        <var name="BossDefeated" value="1"/>
+        <var name="SeizePointCaptured" value="2"/>
+    </enum>
+
+    <enum name="StageDialogueTriggerCfg">
+        <var name="BattleStart" value="1"/>
+        <var name="TurnStart" value="2"/>
+        <var name="EnterZone" value="3"/>
+        <var name="InteractableClaimed" value="4"/>
+        <var name="BossFirstCombat" value="5"/>
+        <var name="BossDefeated" value="6"/>
+        <var name="SeizeVictory" value="7"/>
+        <var name="ReinforcementSpawned" value="8"/>
+    </enum>
+
     <bean name="StageConfig" comment="关卡配置">
         <var name="id" type="int" comment="关卡编号"/>
         <var name="code" type="string" comment="程序标识"/>
@@ -64,7 +119,68 @@
         <var name="bonusObjectiveDesc" type="string" comment="次要目标说明"/>
         <var name="rewardWeaponIds" type="(list#sep=|),int#ref=TbWeapon" comment="通关奖励武器ID列表"/>
         <var name="rewardItemIds" type="(list#sep=|),int#ref=TbItem" comment="通关奖励道具ID列表"/>
+        <var name="turnLimit" type="int" comment="回合上限（0无限）"/>
+        <var name="escapeRuleMode" type="StageEscapeModeCfg" comment="撤离规则"/>
+        <var name="seizeGrids" type="(list#sep=|),GridCoordCfg" comment="压制格"/>
+        <var name="defendGrids" type="(list#sep=|),GridCoordCfg" comment="防线格"/>
+        <var name="escapeGrids" type="(list#sep=|),GridCoordCfg" comment="撤离格"/>
+        <var name="bonusObjectiveType" type="StageBonusObjectiveTypeCfg" comment="次要目标"/>
+        <var name="bonusObjectiveParam" type="int" comment="次要目标参数"/>
+        <var name="interactables" type="(list#sep=~),StageInteractableConfig" comment="地图交互点"/>
+        <var name="reinforcements" type="(list#sep=~),StageReinforcementConfig" comment="敌军增援"/>
+        <var name="dialogues" type="(list#sep=~),StageDialogueConfig" comment="战中对话"/>
     </bean>
 
     <table name="TbStage" value="StageConfig" input="Stage@Stage.xlsx" output="tbstage" comment="关卡配置表"/>
+
+    <bean name="StageInteractableConfig" sep="@" comment="地图交互点">
+        <var name="id" type="int" comment="编号"/>
+        <var name="stageId" type="int" comment="关卡"/>
+        <var name="kind" type="StageInteractableKindCfg" comment="类型"/>
+        <var name="x" type="int" comment="横坐标"/>
+        <var name="y" type="int" comment="纵坐标"/>
+        <var name="title" type="string" comment="名称"/>
+        <var name="rewardKind" type="StageRewardKindCfg" comment="奖励类型"/>
+        <var name="rewardId" type="int" comment="奖励编号"/>
+        <var name="rewardAmount" type="int" comment="数量"/>
+        <var name="alsoUnlockCardInCampaign" type="bool" comment="同时解锁手牌（默认true）"/>
+        <var name="secondaryRewardKind" type="StageRewardKindCfg" comment="第二奖励"/>
+        <var name="secondaryRewardId" type="int" comment="第二编号"/>
+        <var name="secondaryRewardAmount" type="int" comment="第二数量"/>
+        <var name="dialogueEventId" type="int" comment="对话事件（0无）"/>
+    </bean>
+
+    <bean name="StageReinforcementConfig" sep="@" comment="敌军增援">
+        <var name="id" type="int" comment="编号"/>
+        <var name="stageId" type="int" comment="关卡"/>
+        <var name="waveId" type="int" comment="波次"/>
+        <var name="triggerKind" type="StageReinforcementTriggerCfg" comment="触发方式"/>
+        <var name="triggerTurn" type="int" comment="回合"/>
+        <var name="zoneMinX" type="int" comment="左界"/>
+        <var name="zoneMinY" type="int" comment="下界"/>
+        <var name="zoneMaxX" type="int" comment="右界"/>
+        <var name="zoneMaxY" type="int" comment="上界"/>
+        <var name="stopCondition" type="StageReinforcementStopCfg" comment="停止条件"/>
+        <var name="spawn" type="StageEnemySpawn" comment="敌军部署"/>
+        <var name="dialogueEventId" type="int" comment="对话事件（0无）"/>
+        <var name="announceText" type="string" comment="提示"/>
+    </bean>
+
+    <bean name="StageDialogueLine" sep=":">
+        <var name="speakerName" type="string" comment="发言人"/>
+        <var name="portraitKey" type="string" comment="头像键"/>
+        <var name="text" type="string" comment="台词"/>
+    </bean>
+
+    <bean name="StageDialogueConfig" sep="@" comment="战中对话">
+        <var name="eventId" type="int" comment="事件编号"/>
+        <var name="stageId" type="int" comment="关卡"/>
+        <var name="triggerKind" type="StageDialogueTriggerCfg" comment="触发方式"/>
+        <var name="triggerParam" type="int" comment="参数"/>
+        <var name="zoneMinX" type="int" comment="左界"/>
+        <var name="zoneMinY" type="int" comment="下界"/>
+        <var name="zoneMaxX" type="int" comment="右界"/>
+        <var name="zoneMaxY" type="int" comment="上界"/>
+        <var name="lines" type="(list#sep=|),StageDialogueLine" comment="台词（姓名:头像:文本）"/>
+    </bean>
 </module>

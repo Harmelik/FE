@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 
 namespace FE.Core
@@ -42,7 +43,7 @@ namespace FE.Core
             finalGrid = unit != null ? unit.CurGrid : default;
             trapTrigger = null;
 
-            if (context == null || unit == null || range == null || unit.IsDead)
+            if (context == null || unit == null || range == null || !unit.IsOnBoard)
             {
                 return false;
             }
@@ -60,9 +61,25 @@ namespace FE.Core
                 return false;
             }
 
+            return TryFollowPath(context, unit, path, out finalGrid, out trapTrigger);
+        }
+
+        internal static bool TryFollowPath(BattleContext context, BattleUnit unit, IReadOnlyList<GridCoord> path,
+            out GridCoord finalGrid, out MovementTrapTriggerResult? trapTrigger)
+        {
+            finalGrid = unit.CurGrid;
+            trapTrigger = null;
+            GridCoord destination = path[path.Count - 1];
             for (int i = 1; i < path.Count; i++)
             {
                 GridCoord step = path[i];
+                if (unit.Fac == Faction.Enemy && context.Objective is DefendBattleObjective defense &&
+                    defense.DefendGrids.Contains(step))
+                {
+                    context.MapEvents.BreachedGrid = step;
+                    finalGrid = context.Units.MoveUnit(unit, step, context.Map) ?? unit.CurGrid;
+                    return true;
+                }
                 if (context.Map.TryGetOverlay(step, out TileOverlayInstance overlay) &&
                     overlay.Type == TileOverlayType.Trap &&
                     overlay.OwnerFaction != unit.Fac &&
@@ -106,6 +123,7 @@ namespace FE.Core
                 }
             }
 
+            if (destination == unit.CurGrid) return true;
             GridCoord? movedPosition = context.Units.MoveUnit(unit, destination, context.Map);
             if (!movedPosition.HasValue)
             {

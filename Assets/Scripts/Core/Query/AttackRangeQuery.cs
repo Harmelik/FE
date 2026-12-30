@@ -25,7 +25,7 @@ namespace FE.Core
         {
             if (unit == null ||
                 map == null ||
-                unit.IsDead ||
+                !unit.IsOnBoard ||
                 !map.IsInside(startPosition))
             {
                 return null;
@@ -144,7 +144,7 @@ namespace FE.Core
             if (unit == null ||
                 map == null ||
                 movementRange == null ||
-                unit.IsDead ||
+                !unit.IsOnBoard ||
                 movementRange.UnitId != unit.Id)
             {
                 return result;
@@ -176,7 +176,7 @@ namespace FE.Core
             foreach (BattleUnit unit in context.Units.AllUnits)
             {
                 if (unit == null ||
-                    unit.IsDead ||
+                    !unit.IsOnBoard ||
                     unit.Fac != Faction.Enemy)
                 {
                     continue;
@@ -216,7 +216,7 @@ namespace FE.Core
 
             if (context == null ||
                 attacker == null ||
-                attacker.IsDead)
+                !attacker.IsOnBoard)
             {
                 return result;
             }
@@ -248,7 +248,7 @@ namespace FE.Core
             if (context == null ||
                 attacker == null ||
                 attackRange == null ||
-                attacker.IsDead)
+                !attacker.IsOnBoard)
             {
                 return result;
             }
@@ -256,7 +256,7 @@ namespace FE.Core
             foreach (BattleUnit target in context.Units.AllUnits)
             {
                 if (target == null ||
-                    target.IsDead ||
+                    !target.IsOnBoard ||
                     ReferenceEquals(target, attacker) ||
                     target.Fac == attacker.Fac)
                 {

@@ -34,7 +34,7 @@ namespace FE.Core
         public bool CanUnitAct(BattleUnit unit)
         {
             return unit != null &&
-                   !unit.IsDead &&
+                   unit.IsOnBoard &&
                    !unit.HasActed &&
                    CanFactionAct(unit.Fac);
         }
@@ -86,7 +86,7 @@ namespace FE.Core
         {
             foreach (BattleUnit unit in units.AllUnits)
             {
-                if (unit.Fac == faction && !unit.IsDead)
+                if (unit.Fac == faction && unit.IsOnBoard)
                 {
                     unit.ResetActionState();
                 }

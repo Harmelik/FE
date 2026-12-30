@@ -560,6 +560,15 @@ namespace FE.Core
             hand.Clear();
         }
 
+        public CardInstance AddRewardToHand(CardProfile profile)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            var card = new CardInstance(new CardInstanceId(nextInstanceId++), profile);
+            hand.Add(card);
+            pendingFlowEvents.Add(CardFlowEvent.DrawnToHand(card));
+            return card;
+        }
+
         public BattleCardSnapshot CaptureState()
         {
             return new BattleCardSnapshot(

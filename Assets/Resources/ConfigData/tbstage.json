@@ -124,7 +124,17 @@
       101,
       103,
       201
-    ]
+    ],
+    "turnLimit": 0,
+    "escapeRuleMode": 0,
+    "seizeGrids": [],
+    "defendGrids": [],
+    "escapeGrids": [],
+    "bonusObjectiveType": 1,
+    "bonusObjectiveParam": 0,
+    "interactables": [],
+    "reinforcements": [],
+    "dialogues": []
   },
   {
     "id": 2,
@@ -268,10 +278,10 @@
       }
     ],
     "desc": "全灭盘踞边境村的帝国先遣队，夺回补给据点。",
-    "nextStageId": 0,
+    "nextStageId": 3,
     "clearXpCapReward": 2,
     "bonusXpCapReward": 1,
-    "bonusObjectiveDesc": "全员无撤退过关",
+    "bonusObjectiveDesc": "访问全部村庄",
     "rewardWeaponIds": [
       1005
     ],
@@ -279,6 +289,956 @@
       101,
       102,
       1
+    ],
+    "turnLimit": 0,
+    "escapeRuleMode": 0,
+    "seizeGrids": [],
+    "defendGrids": [],
+    "escapeGrids": [],
+    "bonusObjectiveType": 3,
+    "bonusObjectiveParam": 0,
+    "interactables": [
+      {
+        "id": 201,
+        "stageId": 2,
+        "kind": 2,
+        "x": 4,
+        "y": 2,
+        "title": "河畔磨坊",
+        "rewardKind": 7,
+        "rewardId": 0,
+        "rewardAmount": 300,
+        "alsoUnlockCardInCampaign": true,
+        "secondaryRewardKind": 0,
+        "secondaryRewardId": 0,
+        "secondaryRewardAmount": 0,
+        "dialogueEventId": 2002
+      },
+      {
+        "id": 202,
+        "stageId": 2,
+        "kind": 2,
+        "x": 4,
+        "y": 7,
+        "title": "林间药舍",
+        "rewardKind": 2,
+        "rewardId": 1,
+        "rewardAmount": 1,
+        "alsoUnlockCardInCampaign": true,
+        "secondaryRewardKind": 0,
+        "secondaryRewardId": 0,
+        "secondaryRewardAmount": 0,
+        "dialogueEventId": 2003
+      },
+      {
+        "id": 203,
+        "stageId": 2,
+        "kind": 1,
+        "x": 10,
+        "y": 8,
+        "title": "村卫兵器箱",
+        "rewardKind": 1,
+        "rewardId": 1002,
+        "rewardAmount": 1,
+        "alsoUnlockCardInCampaign": true,
+        "secondaryRewardKind": 0,
+        "secondaryRewardId": 0,
+        "secondaryRewardAmount": 0,
+        "dialogueEventId": 0
+      }
+    ],
+    "reinforcements": [
+      {
+        "id": 201,
+        "stageId": 2,
+        "waveId": 1,
+        "triggerKind": 1,
+        "triggerTurn": 3,
+        "zoneMinX": 0,
+        "zoneMinY": 0,
+        "zoneMaxX": 0,
+        "zoneMaxY": 0,
+        "stopCondition": 0,
+        "spawn": {
+          "characterId": 2001,
+          "classId": 0,
+          "level": 2,
+          "x": 11,
+          "y": 6,
+          "isBoss": false,
+          "aiActionPolicy": 1,
+          "aiMovePolicy": 1,
+          "aiGroupId": 0,
+          "aiActivateTurn": 0,
+          "recoveryThresholdPercent": 0,
+          "allowRetreatToHeal": false
+        },
+        "dialogueEventId": 0,
+        "announceText": "帝国巡逻队从东侧赶到！"
+      }
+    ],
+    "dialogues": [
+      {
+        "eventId": 2001,
+        "stageId": 2,
+        "triggerKind": 1,
+        "triggerParam": 0,
+        "zoneMinX": 0,
+        "zoneMinY": 0,
+        "zoneMaxX": 0,
+        "zoneMaxY": 0,
+        "lines": [
+          {
+            "speakerName": "哨兵",
+            "portraitKey": "emerald_ranger",
+            "text": "磨坊和药舍还亮着灯，村民没来得及走。"
+          },
+          {
+            "speakerName": "骑士",
+            "portraitKey": "hero_knight",
+            "text": "分两路去接应。清掉村里的帝国军！"
+          }
+        ]
+      },
+      {
+        "eventId": 2002,
+        "stageId": 2,
+        "triggerKind": 4,
+        "triggerParam": 201,
+        "zoneMinX": 0,
+        "zoneMinY": 0,
+        "zoneMaxX": 0,
+        "zoneMaxY": 0,
+        "lines": [
+          {
+            "speakerName": "磨坊主",
+            "portraitKey": "villager",
+            "text": "多谢相救！带上这些钱，给大伙添些干粮吧。"
+          }
+        ]
+      },
+      {
+        "eventId": 2003,
+        "stageId": 2,
+        "triggerKind": 4,
+        "triggerParam": 202,
+        "zoneMinX": 0,
+        "zoneMinY": 0,
+        "zoneMaxX": 0,
+        "zoneMaxY": 0,
+        "lines": [
+          {
+            "speakerName": "药师",
+            "portraitKey": "villager",
+            "text": "这是最后一瓶伤药，留给前线的伤员。"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "code": "ch03_fortress_seize",
+    "name": "第3章·要塞夺旗",
+    "chapterNum": 3,
+    "mapAssetKey": "Chapter03FortressMap",
+    "objectiveType": 3,
+    "objectiveParam": 0,
+    "campaignXpCap": 12,
+    "difficultyId": 2,
+    "maxDeployCount": 5,
+    "defaultCommanderId": 1001,
+    "rosterCharacterIds": [
+      1001,
+      1002,
+      1003,
+      1004,
+      1005
+    ],
+    "playerSpawnGrids": [
+      {
+        "x": 1,
+        "y": 4
+      },
+      {
+        "x": 1,
+        "y": 5
+      },
+      {
+        "x": 2,
+        "y": 3
+      },
+      {
+        "x": 2,
+        "y": 6
+      },
+      {
+        "x": 1,
+        "y": 7
+      }
+    ],
+    "enemySpawns": [
+      {
+        "characterId": 2001,
+        "classId": 0,
+        "level": 3,
+        "x": 5,
+        "y": 3,
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 1,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2003,
+        "classId": 0,
+        "level": 3,
+        "x": 5,
+        "y": 6,
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 2,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2002,
+        "classId": 0,
+        "level": 3,
+        "x": 8,
+        "y": 2,
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 2,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2005,
+        "classId": 0,
+        "level": 3,
+        "x": 9,
+        "y": 5,
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 2,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2004,
+        "classId": 0,
+        "level": 3,
+        "x": 10,
+        "y": 3,
+        "isBoss": false,
+        "aiActionPolicy": 3,
+        "aiMovePolicy": 2,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2099,
+        "classId": 0,
+        "level": 5,
+        "x": 11,
+        "y": 4,
+        "isBoss": true,
+        "aiActionPolicy": 2,
+        "aiMovePolicy": 4,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      }
+    ],
+    "desc": "十回合内由指挥官压制东侧旗台。",
+    "nextStageId": 4,
+    "clearXpCapReward": 2,
+    "bonusXpCapReward": 1,
+    "bonusObjectiveDesc": "8回合内通关",
+    "rewardWeaponIds": [],
+    "rewardItemIds": [
+      1
+    ],
+    "turnLimit": 10,
+    "escapeRuleMode": 0,
+    "seizeGrids": [
+      {
+        "x": 12,
+        "y": 4
+      }
+    ],
+    "defendGrids": [],
+    "escapeGrids": [],
+    "bonusObjectiveType": 2,
+    "bonusObjectiveParam": 8,
+    "interactables": [
+      {
+        "id": 301,
+        "stageId": 3,
+        "kind": 1,
+        "x": 4,
+        "y": 1,
+        "title": "救援密令",
+        "rewardKind": 5,
+        "rewardId": 2051,
+        "rewardAmount": 1,
+        "alsoUnlockCardInCampaign": true,
+        "secondaryRewardKind": 0,
+        "secondaryRewardId": 0,
+        "secondaryRewardAmount": 0,
+        "dialogueEventId": 0
+      },
+      {
+        "id": 302,
+        "stageId": 3,
+        "kind": 1,
+        "x": 10,
+        "y": 8,
+        "title": "要塞军械箱",
+        "rewardKind": 1,
+        "rewardId": 1010,
+        "rewardAmount": 1,
+        "alsoUnlockCardInCampaign": true,
+        "secondaryRewardKind": 7,
+        "secondaryRewardId": 0,
+        "secondaryRewardAmount": 400,
+        "dialogueEventId": 0
+      }
+    ],
+    "reinforcements": [
+      {
+        "id": 301,
+        "stageId": 3,
+        "waveId": 1,
+        "triggerKind": 2,
+        "triggerTurn": 0,
+        "zoneMinX": 6,
+        "zoneMinY": 0,
+        "zoneMaxX": 13,
+        "zoneMaxY": 9,
+        "stopCondition": 1,
+        "spawn": {
+          "characterId": 2005,
+          "classId": 0,
+          "level": 3,
+          "x": 12,
+          "y": 7,
+          "isBoss": false,
+          "aiActionPolicy": 1,
+          "aiMovePolicy": 1,
+          "aiGroupId": 0,
+          "aiActivateTurn": 0,
+          "recoveryThresholdPercent": 0,
+          "allowRetreatToHeal": false
+        },
+        "dialogueEventId": 0,
+        "announceText": "东南哨楼响起警钟！"
+      }
+    ],
+    "dialogues": [
+      {
+        "eventId": 3001,
+        "stageId": 3,
+        "triggerKind": 1,
+        "triggerParam": 0,
+        "zoneMinX": 0,
+        "zoneMinY": 0,
+        "zoneMaxX": 0,
+        "zoneMaxY": 0,
+        "lines": [
+          {
+            "speakerName": "哨兵",
+            "portraitKey": "emerald_ranger",
+            "text": "穿过城门就会惊动哨楼。"
+          },
+          {
+            "speakerName": "骑士",
+            "portraitKey": "hero_knight",
+            "text": "十回合内，指挥官必须亲自拿下东面旗台。"
+          }
+        ]
+      },
+      {
+        "eventId": 3002,
+        "stageId": 3,
+        "triggerKind": 5,
+        "triggerParam": 0,
+        "zoneMinX": 0,
+        "zoneMinY": 0,
+        "zoneMaxX": 0,
+        "zoneMaxY": 0,
+        "lines": [
+          {
+            "speakerName": "百夫长",
+            "portraitKey": "empire_captain",
+            "text": "想换掉这面旗？先过我这一关！"
+          }
+        ]
+      },
+      {
+        "eventId": 3003,
+        "stageId": 3,
+        "triggerKind": 7,
+        "triggerParam": 0,
+        "zoneMinX": 0,
+        "zoneMinY": 0,
+        "zoneMaxX": 0,
+        "zoneMaxY": 0,
+        "lines": [
+          {
+            "speakerName": "骑士",
+            "portraitKey": "hero_knight",
+            "text": "升旗！打开城门，让守桥的弟兄们看见。"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "code": "ch04_bridge_defend",
+    "name": "第4章·铁桥防线",
+    "chapterNum": 4,
+    "mapAssetKey": "Chapter04BridgeDefendMap",
+    "objectiveType": 4,
+    "objectiveParam": 6,
+    "campaignXpCap": 14,
+    "difficultyId": 2,
+    "maxDeployCount": 5,
+    "defaultCommanderId": 1001,
+    "rosterCharacterIds": [
+      1001,
+      1002,
+      1003,
+      1004,
+      1005
+    ],
+    "playerSpawnGrids": [
+      {
+        "x": 2,
+        "y": 4
+      },
+      {
+        "x": 2,
+        "y": 5
+      },
+      {
+        "x": 3,
+        "y": 3
+      },
+      {
+        "x": 3,
+        "y": 6
+      },
+      {
+        "x": 4,
+        "y": 5
+      }
+    ],
+    "enemySpawns": [
+      {
+        "characterId": 2001,
+        "classId": 0,
+        "level": 4,
+        "x": 7,
+        "y": 4,
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 1,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2003,
+        "classId": 0,
+        "level": 4,
+        "x": 8,
+        "y": 5,
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 1,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2002,
+        "classId": 0,
+        "level": 4,
+        "x": 9,
+        "y": 3,
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 1,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2005,
+        "classId": 0,
+        "level": 4,
+        "x": 9,
+        "y": 7,
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 1,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2099,
+        "classId": 0,
+        "level": 6,
+        "x": 11,
+        "y": 5,
+        "isBoss": true,
+        "aiActionPolicy": 2,
+        "aiMovePolicy": 4,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      }
+    ],
+    "desc": "守住西岸两处桥头六回合，任一失守即败。",
+    "nextStageId": 5,
+    "clearXpCapReward": 2,
+    "bonusXpCapReward": 1,
+    "bonusObjectiveDesc": "击败敌军首领",
+    "rewardWeaponIds": [],
+    "rewardItemIds": [
+      1
+    ],
+    "turnLimit": 0,
+    "escapeRuleMode": 0,
+    "seizeGrids": [],
+    "defendGrids": [
+      {
+        "x": 1,
+        "y": 4
+      },
+      {
+        "x": 1,
+        "y": 5
+      }
+    ],
+    "escapeGrids": [],
+    "bonusObjectiveType": 5,
+    "bonusObjectiveParam": 0,
+    "interactables": [
+      {
+        "id": 401,
+        "stageId": 4,
+        "kind": 2,
+        "x": 3,
+        "y": 8,
+        "title": "渡口渔村",
+        "rewardKind": 3,
+        "rewardId": 0,
+        "rewardAmount": 40,
+        "alsoUnlockCardInCampaign": true,
+        "secondaryRewardKind": 0,
+        "secondaryRewardId": 0,
+        "secondaryRewardAmount": 0,
+        "dialogueEventId": 0
+      },
+      {
+        "id": 402,
+        "stageId": 4,
+        "kind": 1,
+        "x": 3,
+        "y": 1,
+        "title": "守桥补给",
+        "rewardKind": 2,
+        "rewardId": 1,
+        "rewardAmount": 1,
+        "alsoUnlockCardInCampaign": true,
+        "secondaryRewardKind": 0,
+        "secondaryRewardId": 0,
+        "secondaryRewardAmount": 0,
+        "dialogueEventId": 0
+      }
+    ],
+    "reinforcements": [
+      {
+        "id": 401,
+        "stageId": 4,
+        "waveId": 1,
+        "triggerKind": 1,
+        "triggerTurn": 3,
+        "zoneMinX": 0,
+        "zoneMinY": 0,
+        "zoneMaxX": 0,
+        "zoneMaxY": 0,
+        "stopCondition": 0,
+        "spawn": {
+          "characterId": 2003,
+          "classId": 0,
+          "level": 4,
+          "x": 11,
+          "y": 4,
+          "isBoss": false,
+          "aiActionPolicy": 1,
+          "aiMovePolicy": 1,
+          "aiGroupId": 0,
+          "aiActivateTurn": 0,
+          "recoveryThresholdPercent": 0,
+          "allowRetreatToHeal": false
+        },
+        "dialogueEventId": 4002,
+        "announceText": "敌军从东岸增援！"
+      },
+      {
+        "id": 402,
+        "stageId": 4,
+        "waveId": 2,
+        "triggerKind": 1,
+        "triggerTurn": 5,
+        "zoneMinX": 0,
+        "zoneMinY": 0,
+        "zoneMaxX": 0,
+        "zoneMaxY": 0,
+        "stopCondition": 0,
+        "spawn": {
+          "characterId": 2005,
+          "classId": 0,
+          "level": 4,
+          "x": 10,
+          "y": 6,
+          "isBoss": false,
+          "aiActionPolicy": 1,
+          "aiMovePolicy": 1,
+          "aiGroupId": 0,
+          "aiActivateTurn": 0,
+          "recoveryThresholdPercent": 0,
+          "allowRetreatToHeal": false
+        },
+        "dialogueEventId": 0,
+        "announceText": "敌军精锐抵达桥头！"
+      }
+    ],
+    "dialogues": [
+      {
+        "eventId": 4001,
+        "stageId": 4,
+        "triggerKind": 1,
+        "triggerParam": 0,
+        "zoneMinX": 0,
+        "zoneMinY": 0,
+        "zoneMaxX": 0,
+        "zoneMaxY": 0,
+        "lines": [
+          {
+            "speakerName": "骑士",
+            "portraitKey": "hero_knight",
+            "text": "百姓还在过河。守住西岸两处桥头，六回合内一步也不能退！"
+          }
+        ]
+      },
+      {
+        "eventId": 4002,
+        "stageId": 4,
+        "triggerKind": 8,
+        "triggerParam": 1,
+        "zoneMinX": 0,
+        "zoneMinY": 0,
+        "zoneMaxX": 0,
+        "zoneMaxY": 0,
+        "lines": [
+          {
+            "speakerName": "哨兵",
+            "portraitKey": "emerald_ranger",
+            "text": "东岸又来了枪兵，堵住桥面！"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "code": "ch05_canyon_escape",
+    "name": "第5章·峡谷撤离",
+    "chapterNum": 5,
+    "mapAssetKey": "Chapter05EscapeMap",
+    "objectiveType": 5,
+    "objectiveParam": 0,
+    "campaignXpCap": 16,
+    "difficultyId": 2,
+    "maxDeployCount": 5,
+    "defaultCommanderId": 1001,
+    "rosterCharacterIds": [
+      1001,
+      1002,
+      1003,
+      1004,
+      1005
+    ],
+    "playerSpawnGrids": [
+      {
+        "x": 2,
+        "y": 3
+      },
+      {
+        "x": 2,
+        "y": 4
+      },
+      {
+        "x": 2,
+        "y": 5
+      },
+      {
+        "x": 1,
+        "y": 6
+      },
+      {
+        "x": 3,
+        "y": 6
+      }
+    ],
+    "enemySpawns": [
+      {
+        "characterId": 2001,
+        "classId": 0,
+        "level": 5,
+        "x": 5,
+        "y": 5,
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 2,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2002,
+        "classId": 0,
+        "level": 5,
+        "x": 7,
+        "y": 3,
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 2,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2003,
+        "classId": 0,
+        "level": 5,
+        "x": 8,
+        "y": 6,
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 2,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2005,
+        "classId": 0,
+        "level": 5,
+        "x": 10,
+        "y": 4,
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 2,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2002,
+        "classId": 0,
+        "level": 5,
+        "x": 11,
+        "y": 7,
+        "isBoss": false,
+        "aiActionPolicy": 1,
+        "aiMovePolicy": 2,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      }
+    ],
+    "desc": "十二回合内从东侧撤离。指挥官离开时滞留同伴将受创。",
+    "nextStageId": 0,
+    "clearXpCapReward": 2,
+    "bonusXpCapReward": 1,
+    "bonusObjectiveDesc": "开启全部宝箱",
+    "rewardWeaponIds": [],
+    "rewardItemIds": [
+      1
+    ],
+    "turnLimit": 12,
+    "escapeRuleMode": 2,
+    "seizeGrids": [],
+    "defendGrids": [],
+    "escapeGrids": [
+      {
+        "x": 13,
+        "y": 4
+      },
+      {
+        "x": 13,
+        "y": 5
+      }
+    ],
+    "bonusObjectiveType": 4,
+    "bonusObjectiveParam": 0,
+    "interactables": [
+      {
+        "id": 501,
+        "stageId": 5,
+        "kind": 1,
+        "x": 5,
+        "y": 2,
+        "title": "斥候手记",
+        "rewardKind": 4,
+        "rewardId": 0,
+        "rewardAmount": 1,
+        "alsoUnlockCardInCampaign": true,
+        "secondaryRewardKind": 0,
+        "secondaryRewardId": 0,
+        "secondaryRewardAmount": 0,
+        "dialogueEventId": 0
+      },
+      {
+        "id": 502,
+        "stageId": 5,
+        "kind": 1,
+        "x": 10,
+        "y": 7,
+        "title": "遗落军饷",
+        "rewardKind": 7,
+        "rewardId": 0,
+        "rewardAmount": 600,
+        "alsoUnlockCardInCampaign": true,
+        "secondaryRewardKind": 0,
+        "secondaryRewardId": 0,
+        "secondaryRewardAmount": 0,
+        "dialogueEventId": 0
+      }
+    ],
+    "reinforcements": [
+      {
+        "id": 501,
+        "stageId": 5,
+        "waveId": 1,
+        "triggerKind": 2,
+        "triggerTurn": 0,
+        "zoneMinX": 6,
+        "zoneMinY": 0,
+        "zoneMaxX": 13,
+        "zoneMaxY": 9,
+        "stopCondition": 0,
+        "spawn": {
+          "characterId": 2005,
+          "classId": 0,
+          "level": 5,
+          "x": 0,
+          "y": 4,
+          "isBoss": false,
+          "aiActionPolicy": 1,
+          "aiMovePolicy": 1,
+          "aiGroupId": 0,
+          "aiActivateTurn": 0,
+          "recoveryThresholdPercent": 0,
+          "allowRetreatToHeal": false
+        },
+        "dialogueEventId": 0,
+        "announceText": "追兵从谷口杀入！"
+      },
+      {
+        "id": 502,
+        "stageId": 5,
+        "waveId": 1,
+        "triggerKind": 2,
+        "triggerTurn": 0,
+        "zoneMinX": 6,
+        "zoneMinY": 0,
+        "zoneMaxX": 13,
+        "zoneMaxY": 9,
+        "stopCondition": 0,
+        "spawn": {
+          "characterId": 2002,
+          "classId": 0,
+          "level": 5,
+          "x": 0,
+          "y": 5,
+          "isBoss": false,
+          "aiActionPolicy": 1,
+          "aiMovePolicy": 1,
+          "aiGroupId": 0,
+          "aiActivateTurn": 0,
+          "recoveryThresholdPercent": 0,
+          "allowRetreatToHeal": false
+        },
+        "dialogueEventId": 0,
+        "announceText": "追兵从谷口杀入！"
+      }
+    ],
+    "dialogues": [
+      {
+        "eventId": 5001,
+        "stageId": 5,
+        "triggerKind": 1,
+        "triggerParam": 0,
+        "zoneMinX": 0,
+        "zoneMinY": 0,
+        "zoneMaxX": 0,
+        "zoneMaxY": 0,
+        "lines": [
+          {
+            "speakerName": "哨兵",
+            "portraitKey": "emerald_ranger",
+            "text": "东边有两条出谷的路。十二回合后，山洪就会封死谷口。"
+          }
+        ]
+      },
+      {
+        "eventId": 5002,
+        "stageId": 5,
+        "triggerKind": 3,
+        "triggerParam": 0,
+        "zoneMinX": 12,
+        "zoneMinY": 3,
+        "zoneMaxX": 13,
+        "zoneMaxY": 6,
+        "lines": [
+          {
+            "speakerName": "骑士",
+            "portraitKey": "hero_knight",
+            "text": "出口就在前面！让同伴先走，指挥官一撤，落在后面的人就会受伤。"
+          }
+        ]
+      }
     ]
   }
 ]

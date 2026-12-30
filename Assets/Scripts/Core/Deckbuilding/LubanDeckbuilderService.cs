@@ -10,6 +10,9 @@ namespace FE.Core
     /// </summary>
     public static class LubanDeckbuilderService
     {
+        public static bool IsCardUnlocked(CardConfig card, IReadOnlyCollection<int> unlockedCardIds) =>
+            !card.Tags.Contains("CampaignUnlock") || (unlockedCardIds != null && unlockedCardIds.Contains(card.Id));
+
         public static int GetRequiredCustomCount(int deployedAllyCount)
         {
             int baseSize = FE.Core.Config.Config.IsLoaded && FE.Core.Config.Config.GlobalConst != null
@@ -139,7 +142,8 @@ namespace FE.Core
         public static List<CardUpgradeFamily> BuildAvailableCardFamilies(
             int commanderId,
             IReadOnlyCollection<int> deployedCharacterIds,
-            bool includeUnimplemented = false)
+            bool includeUnimplemented = false,
+            IReadOnlyCollection<int> unlockedCardIds = null)
         {
             var families = new List<CardUpgradeFamily>();
             if (!FE.Core.Config.Config.IsLoaded)
@@ -169,6 +173,9 @@ namespace FE.Core
                     continue;
                 }
 
+                // Legacy collection views request the entire catalogue. Prep supplies its
+                // own campaign pool and enforces it again when editing/validating a deck.
+                if (unlockedCardIds != null && !IsCardUnlocked(card, unlockedCardIds)) continue;
                 bool isSupported = IsCardRuntimeSupported(card);
                 if (!isSupported && !includeUnimplemented)
                 {
@@ -288,7 +295,8 @@ namespace FE.Core
             IReadOnlyList<int> customCardIds,
             int campaignXpCap,
             IReadOnlyList<int> extraWeaknessCardIds = null,
-            bool allowUnimplementedConstructs = false)
+            bool allowUnimplementedConstructs = false,
+            IReadOnlyCollection<int> unlockedCardIds = null)
         {
             var issues = new List<DeckValidationIssue>();
             var issuesByCardId = new Dictionary<int, List<DeckValidationIssue>>();
@@ -389,6 +397,11 @@ namespace FE.Core
 
                     int groupKey = GetEffectiveUpgradeGroup(card);
 
+                    if (!IsCardUnlocked(card, unlockedCardIds))
+                    {
+                        AddIssue(new DeckValidationIssue(DeckValidationIssueKind.CardNotSelectableRole,
+                            $"《{card.Name}》尚未在战役中解锁。", "未解锁", cardId: cardId, upgradeGroup: groupKey));
+                    }
                     if (!allowUnimplementedConstructs && !IsCardRuntimeSupported(card))
                     {
                         AddIssue(new DeckValidationIssue(
@@ -516,7 +529,8 @@ namespace FE.Core
             IReadOnlyCollection<int> nextDeployedCharacterIds,
             IReadOnlyList<int> currentCustomCardIds,
             int campaignXpCap,
-            bool allowUnimplementedConstructs = false)
+            bool allowUnimplementedConstructs = false,
+            IReadOnlyCollection<int> unlockedCardIds = null)
         {
             int prevRequired = GetRequiredCustomCount(previousDeployedCharacterIds?.Count ?? 0);
             int nextRequired = GetRequiredCustomCount(nextDeployedCharacterIds?.Count ?? 0);
@@ -527,7 +541,8 @@ namespace FE.Core
                 nextDeployedCharacterIds,
                 currentCustomCardIds,
                 campaignXpCap,
-                allowUnimplementedConstructs: allowUnimplementedConstructs);
+                allowUnimplementedConstructs: allowUnimplementedConstructs,
+                unlockedCardIds: unlockedCardIds);
 
             var invalidCardIds = validation.IssuesByCardId.Keys.ToList();
             invalidCardIds.Sort();
@@ -589,7 +604,8 @@ namespace FE.Core
             List<CardUpgradeFamily> families = BuildAvailableCardFamilies(
                 commanderId,
                 deployedCharacterIds,
-                includeUnimplemented: false);
+                includeUnimplemented: false,
+                unlockedCardIds: Array.Empty<int>());
 
             var usedGroups = new HashSet<int>();
 

@@ -13,6 +13,13 @@ namespace FE.Core
                 return false;
             }
 
+            if (context.Objective is DefendBattleObjective defense && defense.IsBreached(context))
+            {
+                result = new BattleOutcomeResult(BattleOutcomeType.PlayerDefeat, BattleOutcomeReason.DefensePointBreached);
+                return true;
+            }
+
+            // Escaped allies remain alive, including an early departing commander.
             int playersAlive = 0;
             int enemiesAlive = 0;
             bool commanderDefeated = false;
@@ -67,12 +74,21 @@ namespace FE.Core
                 context.Objective.GetProgress(context);
             if (!progress.IsSatisfied)
             {
+                if (context.Objective.Kind != BattleObjectiveKind.Defend &&
+                    context.TurnLimit > 0 && context.Turns.TurnNumber > context.TurnLimit)
+                {
+                    result = new BattleOutcomeResult(BattleOutcomeType.PlayerDefeat, BattleOutcomeReason.TurnLimitExceeded);
+                    return true;
+                }
                 return false;
             }
 
             BattleOutcomeReason reason =
                 context.Objective.Kind switch
                 {
+                    BattleObjectiveKind.Seize => BattleOutcomeReason.Seized,
+                    BattleObjectiveKind.Defend => BattleOutcomeReason.DefenseHeld,
+                    BattleObjectiveKind.Escape => BattleOutcomeReason.Escaped,
                     BattleObjectiveKind.Rout =>
                         BattleOutcomeReason.AllEnemiesDefeated,
                     BattleObjectiveKind.DefeatBoss =>

@@ -65,7 +65,7 @@ namespace FE.Core
                 caster == null ||
                 card.CastMode != CardCastMode.UnitSkill ||
                 caster.Fac != Faction.Player ||
-                caster.IsDead ||
+                !caster.IsOnBoard ||
                 caster.HasActed ||
                 !MovementQuery.TryCalculate(
                     caster,
@@ -101,7 +101,7 @@ namespace FE.Core
                 caster == null ||
                 card.CastMode != CardCastMode.UnitSkill ||
                 caster.Fac != Faction.Player ||
-                caster.IsDead ||
+                !caster.IsOnBoard ||
                 caster.HasActed ||
                 !context.Map.IsInside(caster.CurGrid))
             {
@@ -173,7 +173,7 @@ namespace FE.Core
 
                     foreach (BattleUnit unit in context.Units.AllUnits)
                     {
-                        if (unit.IsDead || unit.Fac != requiredFaction)
+                        if (!unit.IsOnBoard || unit.Fac != requiredFaction)
                         {
                             continue;
                         }
@@ -280,7 +280,7 @@ namespace FE.Core
                 for (int j = 0; j < affected.Count; j++)
                 {
                     BattleUnit occupant = context.Units.GetUnitByGrid(affected[j]);
-                    if (occupant != null && !occupant.IsDead && occupant.Fac == Faction.Enemy)
+                    if (occupant != null && occupant.IsOnBoard && occupant.Fac == Faction.Enemy)
                     {
                         directions.Add(allDirs[i]);
                         break;
@@ -389,7 +389,7 @@ namespace FE.Core
 
                     BattleUnit targetUnit =
                         context.Units.GetUnitById(target.TargetUnitId.Value);
-                    if (targetUnit == null || targetUnit.IsDead)
+                    if (targetUnit == null || !targetUnit.IsOnBoard)
                     {
                         error = "Target unit does not exist or is defeated.";
                         return false;
@@ -446,7 +446,7 @@ namespace FE.Core
                     for (int i = 0; i < affected.Count; i++)
                     {
                         BattleUnit occupant = context.Units.GetUnitByGrid(affected[i]);
-                        if (occupant != null && !occupant.IsDead && occupant.Fac == Faction.Enemy)
+                        if (occupant != null && occupant.IsOnBoard && occupant.Fac == Faction.Enemy)
                         {
                             hitsEnemy = true;
                             break;
@@ -626,7 +626,7 @@ namespace FE.Core
             }
 
             caster = context.Units.GetUnitById(casterUnitId.Value);
-            if (caster == null || caster.IsDead)
+            if (caster == null || !caster.IsOnBoard)
             {
                 error = "Caster unit does not exist or is defeated.";
                 return false;
@@ -683,7 +683,7 @@ namespace FE.Core
                 bool inRangeOfAnyAlly = false;
                 foreach (BattleUnit unit in context.Units.AllUnits)
                 {
-                    if (!unit.IsDead &&
+                    if (unit.IsOnBoard &&
                         unit.Fac == Faction.Player &&
                         IsInSkillRange(context, card, unit.CurGrid, grid))
                     {
@@ -806,7 +806,7 @@ namespace FE.Core
             {
                 BattleUnit unitAtFocus = context.Units.GetUnitByGrid(focusGrid);
                 if (unitAtFocus != null &&
-                    !unitAtFocus.IsDead &&
+                    unitAtFocus.IsOnBoard &&
                     unitAtFocus.Fac == Faction.Enemy)
                 {
                     result.Add(unitAtFocus);
@@ -817,7 +817,7 @@ namespace FE.Core
 
             foreach (BattleUnit unit in context.Units.AllUnits)
             {
-                if (unit.IsDead || unit.Fac != Faction.Enemy)
+                if (!unit.IsOnBoard || unit.Fac != Faction.Enemy)
                 {
                     continue;
                 }
@@ -856,7 +856,7 @@ namespace FE.Core
             for (int i = 0; i < grids.Count; i++)
             {
                 BattleUnit unit = context.Units.GetUnitByGrid(grids[i]);
-                if (unit != null && !unit.IsDead && unit.Fac == Faction.Enemy)
+                if (unit != null && unit.IsOnBoard && unit.Fac == Faction.Enemy)
                 {
                     result.Add(unit);
                 }
@@ -971,7 +971,7 @@ namespace FE.Core
 
                 BattleUnit unit = context.Units.GetUnitByGrid(grid);
                 if (unit != null &&
-                    !unit.IsDead &&
+                    unit.IsOnBoard &&
                     unit.Fac == Faction.Player &&
                     (caster == null || unit.Id != caster.Id) &&
                     !result.Contains(unit))
@@ -981,7 +981,7 @@ namespace FE.Core
             }
 
             if (caster != null &&
-                !caster.IsDead &&
+                caster.IsOnBoard &&
                 caster.Fac == Faction.Player &&
                 casterIncludedInShape &&
                 !result.Contains(caster))
@@ -1038,7 +1038,7 @@ namespace FE.Core
             for (int i = 0; i < affectedEnemies.Count; i++)
             {
                 BattleUnit candidate = affectedEnemies[i];
-                if (candidate == null || candidate.IsDead)
+                if (candidate == null || !candidate.IsOnBoard)
                 {
                     continue;
                 }
@@ -1113,7 +1113,7 @@ namespace FE.Core
             if (context == null ||
                 card == null ||
                 caster == null ||
-                caster.IsDead)
+                !caster.IsOnBoard)
             {
                 return false;
             }

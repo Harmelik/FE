@@ -1579,5 +1579,36 @@
     "customHandler": "",
     "customArgs": [],
     "desc": "创伤弱点：无额外效果，仅占一张抽牌；花费1点能量打出即可移入弃牌堆。"
+  },
+  {
+    "id": 2051,
+    "code": "fortress_rescue",
+    "name": "要塞急援",
+    "upgradeGroup": 2051,
+    "color": 2,
+    "castMode": 1,
+    "role": 2,
+    "xpLevel": 0,
+    "energyCost": 0,
+    "maxCopiesOverride": 0,
+    "minRange": 0,
+    "maxRange": 0,
+    "targetKind": 2,
+    "areaShape": 1,
+    "weaponReq": 0,
+    "tags": [
+      "Buff",
+      "Heal",
+      "CampaignUnlock"
+    ],
+    "effectIds": [
+      104,
+      108
+    ],
+    "exhaustOnPlay": true,
+    "triggerOnDraw": false,
+    "customHandler": "",
+    "customArgs": [],
+    "desc": "为1名友军附加5点护盾并回复10点生命。使用后消耗。"
   }
 ]

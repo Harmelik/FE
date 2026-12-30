@@ -10,7 +10,8 @@ namespace FE.Core
 
     public enum ConsumableEffectKind
     {
-        HealSelf
+        HealSelf,
+        CarryOnly
     }
 
     /// <summary>

@@ -24,8 +24,8 @@ namespace FE.Core
             if (context == null ||
                 attacker == null ||
                 defender == null ||
-                attacker.IsDead ||
-                defender.IsDead ||
+                !attacker.IsOnBoard ||
+                !defender.IsOnBoard ||
                 ReferenceEquals(attacker, defender) ||
                 attacker.Id == defender.Id ||
                 attacker.Fac == defender.Fac ||

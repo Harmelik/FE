@@ -42,7 +42,7 @@ namespace FE.Core
             int skillKills = 0;
             bool allowUnitSkillExp = profile.CastMode == CardCastMode.UnitSkill &&
                                      caster != null &&
-                                     !caster.IsDead &&
+                                     caster.IsOnBoard &&
                                      caster.Fac == Faction.Player &&
                                      caster.HasBattleProgression;
 
@@ -102,6 +102,9 @@ namespace FE.Core
                         for (int i = 0; i < targets.Count; i++)
                         {
                             BattleUnit victim = targets[i];
+                            if (victim.IsBoss)
+                                context.MapEvents.Trigger(Config.StageDialogueTriggerCfg.BossFirstCombat, victim.CharacterConfigId);
+
                             int rawDamage = profile.EffectKind == CardEffectKind.MagicDamageNoCounter
                                 ? CardTargetQuery.PreviewMagicSkillDamage(
                                     context,
@@ -351,7 +354,7 @@ namespace FE.Core
             {
                 foreach (BattleUnit unit in context.Units.AllUnits)
                 {
-                    if (!unit.IsDead && unit.Fac == Faction.Player)
+                    if (unit.IsOnBoard && unit.Fac == Faction.Player)
                     {
                         targets.Add(unit);
                     }
@@ -363,7 +366,7 @@ namespace FE.Core
             if (profile.TargetKind == CardTargetKind.Self &&
                 profile.AreaShape.Kind == CardAreaShapeKind.SingleTarget &&
                 caster != null &&
-                !caster.IsDead)
+                caster.IsOnBoard)
             {
                 targets.Add(caster);
                 return targets;
@@ -372,7 +375,7 @@ namespace FE.Core
             if (profile.AreaShape.Kind == CardAreaShapeKind.SingleTarget &&
                 profile.AoeRadius <= 0)
             {
-                if (explicitTargetUnit != null && !explicitTargetUnit.IsDead)
+                if (explicitTargetUnit != null && explicitTargetUnit.IsOnBoard)
                 {
                     targets.Add(explicitTargetUnit);
                 }
@@ -383,7 +386,7 @@ namespace FE.Core
             for (int i = 0; i < affectedGrids.Count; i++)
             {
                 BattleUnit unit = context.Units.GetUnitByGrid(affectedGrids[i]);
-                if (unit != null && !unit.IsDead && unit.Fac == targetFaction)
+                if (unit != null && unit.IsOnBoard && unit.Fac == targetFaction)
                 {
                     targets.Add(unit);
                 }

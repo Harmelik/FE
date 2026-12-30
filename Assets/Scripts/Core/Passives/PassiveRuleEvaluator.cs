@@ -129,7 +129,7 @@ namespace FE.Core
             for (int u = 0; u < allUnits.Count; u++)
             {
                 BattleUnit source = allUnits[u];
-                if (source == null || source.IsDead || source.AllPassiveIds == null)
+                if (source == null || !source.IsOnBoard || source.AllPassiveIds == null)
                 {
                     continue;
                 }
@@ -445,7 +445,7 @@ namespace FE.Core
             for (int u = 0; u < allUnits.Count; u++)
             {
                 BattleUnit source = allUnits[u];
-                if (source == null || source.IsDead || source.AllPassiveIds == null)
+                if (source == null || !source.IsOnBoard || source.AllPassiveIds == null)
                 {
                     continue;
                 }
@@ -540,14 +540,14 @@ namespace FE.Core
         private static IEnumerable<(BattleUnit Source, PassiveConfig Config, IPassiveBehavior Behavior)> PostCombatAuras(
             BattleContext context, BattleUnit combatant)
         {
-            if (combatant == null || combatant.IsDead || context.Units == null || !Config.Config.IsLoaded)
+            if (combatant == null || !combatant.IsOnBoard || context.Units == null || !Config.Config.IsLoaded)
                 yield break;
 
             IReadOnlyList<BattleUnit> allUnits = context.Units.AllUnits;
             for (int u = 0; u < allUnits.Count; u++)
             {
                 BattleUnit source = allUnits[u];
-                if (source == null || source.IsDead || source.AllPassiveIds == null)
+                if (source == null || !source.IsOnBoard || source.AllPassiveIds == null)
                 {
                     continue;
                 }

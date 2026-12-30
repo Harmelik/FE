@@ -14,6 +14,8 @@ namespace FE.Core
         public int PermanentMovementBonus { get; }
         public TimedValue[] TemporaryMovementBonuses { get; }
         public GridCoord Grid { get; }
+        public bool IsEscaped { get; }
+        public bool WasAbandonedOnEscape { get; }
         public bool HasActed { get; }
         public WeaponProfile EquippedWeapon { get; }
         public InventoryItemEntry[] InventoryItems { get; }
@@ -42,7 +44,9 @@ namespace FE.Core
             BattleUnitProgressionSnapshot? progression = null,
             EnemyAiProfile aiProfile = null,
             bool isAiAggroActivated = false,
-            bool isInRecoveryMode = false)
+            bool isInRecoveryMode = false,
+            bool isEscaped = false,
+            bool wasAbandonedOnEscape = false)
         {
             if (currentHP < 0)
             {
@@ -76,6 +80,8 @@ namespace FE.Core
                     : Array.Empty<TimedValue>());
             Grid = grid;
             HasActed = hasActed;
+            IsEscaped = isEscaped;
+            WasAbandonedOnEscape = wasAbandonedOnEscape;
             EquippedWeapon = equippedWeapon ??
                 throw new ArgumentNullException(nameof(equippedWeapon));
             InventoryItems = inventoryItems != null && inventoryItems.Length > 0
@@ -99,6 +105,7 @@ namespace FE.Core
         private readonly TemporaryTerrainOverride[] temporaryTerrains;
         private readonly TileOverlayInstance[] tileOverlays;
 
+        internal BattleMapEventState MapEvents { get; }
         public int MapWidth { get; }
         public int MapHeight { get; }
         public int TurnNumber { get; }
@@ -125,8 +132,10 @@ namespace FE.Core
             TemporaryTerrainOverride[] temporaryTerrains = null,
             TileOverlayInstance[] tileOverlays = null,
             BattleCounterSnapshot counterState = null,
-            EnemyAiDifficultyRules enemyAiRules = null)
+            EnemyAiDifficultyRules enemyAiRules = null,
+            BattleMapEventState mapEvents = null)
         {
+            MapEvents = mapEvents;
             MapWidth = mapWidth;
             MapHeight = mapHeight;
             TurnNumber = turnNumber;

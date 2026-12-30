@@ -114,10 +114,10 @@ namespace FE.Core
                 actor == null ||
                 targetEnemy == null ||
                 movementRange == null ||
-                actor.IsDead ||
+                !actor.IsOnBoard ||
                 actor.Fac != Faction.Player ||
                 actor.HasActed ||
-                targetEnemy.IsDead ||
+                !targetEnemy.IsOnBoard ||
                 targetEnemy.Fac != Faction.Enemy ||
                 movementRange.UnitId != actor.Id)
             {

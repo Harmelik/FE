@@ -47,7 +47,7 @@ namespace FE.Core
                 return BattleCommandResult.Failure("The healer cannot act or has no healing ability.");
             }
 
-            if (ally == null || ally == healer || ally.IsDead || ally.Fac != healer.Fac ||
+            if (ally == null || ally == healer || !ally.IsOnBoard || ally.Fac != healer.Fac ||
                 ally.CurHP >= ally.BaseStats.MaxHP)
             {
                 return BattleCommandResult.Failure("Healing requires a wounded living ally.");
@@ -68,6 +68,7 @@ namespace FE.Core
             }
 
             healer.MarkActed();
+            if (context.MapEvents.BreachedGrid.HasValue) return BattleCommandResult.Success();
             if (trap.HasValue) return BattleCommandResult.Success(trap.Value);
 
             int amount = ally.Heal(healer.HealAllyAmount);

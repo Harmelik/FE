@@ -14,7 +14,12 @@ namespace FE.Core
         AllPlayersDefeated,
         BothSidesDefeated,
         BossDefeated,
-        CommanderDefeated
+        CommanderDefeated,
+        Seized,
+        DefenseHeld,
+        DefensePointBreached,
+        Escaped,
+        TurnLimitExceeded
     }
 
     public readonly struct BattleOutcomeResult

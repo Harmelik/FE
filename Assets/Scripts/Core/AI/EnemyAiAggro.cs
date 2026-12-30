@@ -12,12 +12,12 @@ namespace FE.Core
         private static void Activate(BattleContext context, BattleUnit source)
         {
             // Even a lethal hit can alert the other living members of this group.
-            if (!source.IsDead) source.IsAiAggroActivated = true;
+            if (source.IsOnBoard) source.IsAiAggroActivated = true;
             int group = source.AiProfile.AiGroupId;
             if (group == 0) return;
             foreach (BattleUnit other in context.Units.AllUnits)
             {
-                if (!other.IsDead && other.Fac == Faction.Enemy && other.AiProfile.AiGroupId == group)
+                if (other.IsOnBoard && other.Fac == Faction.Enemy && other.AiProfile.AiGroupId == group)
                     other.IsAiAggroActivated = true;
             }
         }
@@ -26,7 +26,7 @@ namespace FE.Core
         {
             foreach (BattleUnit unit in context.Units.AllUnits)
             {
-                if (unit.IsDead || unit.Fac != Faction.Enemy || unit.IsAiAggroActivated) continue;
+                if (!unit.IsOnBoard || unit.Fac != Faction.Enemy || unit.IsAiAggroActivated) continue;
                 EnemyAiProfile profile = unit.AiProfile;
                 bool alert = profile.MovePolicy switch
                 {
@@ -48,7 +48,7 @@ namespace FE.Core
             var attackPositions = new HashSet<GridCoord>();
             foreach (BattleUnit player in context.Units.AllUnits)
             {
-                if (player.IsDead || player.Fac != Faction.Player) continue;
+                if (!player.IsOnBoard || player.Fac != Faction.Player) continue;
                 // Weapon range is symmetric. Include alternate equippable weapons and min range.
                 attackPositions.UnionWith(AttackRangeQuery.TryCalculateAttackRangesByGrid(
                     guard, context.Map, player.CurGrid));

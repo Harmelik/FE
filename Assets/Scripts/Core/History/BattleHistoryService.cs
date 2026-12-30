@@ -14,7 +14,7 @@ namespace FE.Core
         public IReadOnlyList<BattleHistoryEntry> Entries => entriesView;
         public int Count => entries.Count;
         public int MaxEntries => maxEntries;
-        public bool CanRewind => entries.Count > 0;
+        public bool CanRewind => !context.VictorySettled && entries.Count > 0;
 
         public BattleHistoryService(BattleContext context)
         {
@@ -40,7 +40,7 @@ namespace FE.Core
 
         public bool TryRewindToBefore(int entryIndex)
         {
-            if (entryIndex < 0 || entryIndex >= entries.Count)
+            if (!CanRewind || entryIndex < 0 || entryIndex >= entries.Count)
             {
                 return false;
             }

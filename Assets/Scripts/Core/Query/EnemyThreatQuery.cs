@@ -40,7 +40,7 @@ namespace FE.Core
             foreach (BattleUnit enemy in context.Units.AllUnits)
             {
                 if (enemy == null ||
-                    enemy.IsDead ||
+                    !enemy.IsOnBoard ||
                     enemy.Fac != Faction.Enemy)
                 {
                     continue;

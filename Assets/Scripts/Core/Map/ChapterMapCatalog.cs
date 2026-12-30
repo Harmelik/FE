@@ -20,7 +20,73 @@ namespace FE.Core
                 return true;
             }
 
-            return false;
+            map = mapAssetKey.ToLowerInvariant() switch
+            {
+                "chapter03fortressmap" => CreateChapter03FortressMap(),
+                "chapter04bridgedefendmap" => CreateChapter04BridgeDefendMap(),
+                "chapter05escapemap" => CreateChapter05EscapeMap(),
+                _ => null
+            };
+            return map != null;
+        }
+
+        // Rows start at y=0. Walls form gates, river banks and cliff faces.
+        public static BattleMap CreateChapter03FortressMap() => FromRows(
+            "..ff..########",
+            "...f..#......#",
+            ".f....#..#...#",
+            ".........#....",
+            "....+.#.......",
+            "......#....+..",
+            "..f......##..#",
+            "...f..#......#",
+            "..ff..#......#",
+            "......########");
+
+        public static BattleMap CreateChapter04BridgeDefendMap() => FromRows(
+            "ff...##....ff",
+            "...f.##..f...",
+            ".f...##..f...",
+            "....f##.f....",
+            "...+.........",
+            "........+....",
+            ".....##.f....",
+            ".ff..##....f.",
+            ".....##..ff..",
+            "..ff.##......");
+
+        public static BattleMap CreateChapter05EscapeMap() => FromRows(
+            "##############",
+            "##..f..####..#",
+            "#..f...##..f.#",
+            ".....#...f...#",
+            ".....##.......",
+            "..f....+.#....",
+            "....#....##..#",
+            "#...##..f....#",
+            "##..###...ff##",
+            "##############");
+
+        private static BattleMap FromRows(params string[] rows)
+        {
+            var map = new BattleMap(rows[0].Length, rows.Length);
+            for (int y = 0; y < map.Height; y++)
+            {
+                if (rows[y].Length != map.Width) throw new System.FormatException("Inconsistent map width.");
+                for (int x = 0; x < map.Width; x++)
+                {
+                    var terrain = rows[y][x] switch
+                    {
+                        '#' => TerrainType.Wall,
+                        'f' => TerrainType.Forest,
+                        '+' => TerrainType.EmpowermentArray,
+                        '.' => TerrainType.Plain,
+                        _ => throw new System.FormatException("Unknown chapter terrain.")
+                    };
+                    map.SetTerrain(new GridCoord(x, y), terrain);
+                }
+            }
+            return map;
         }
 
         /// <summary>

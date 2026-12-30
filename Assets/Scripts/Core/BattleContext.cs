@@ -11,6 +11,10 @@ namespace FE.Core
     {
         private readonly List<BattleProgressionGainEvent> pendingProgressionEvents = new List<BattleProgressionGainEvent>();
 
+        public Config.StageConfig Stage { get; }
+        public int TurnLimit { get; }
+        public BattleMapEventState MapEvents { get; internal set; }
+        internal bool VictorySettled { get; set; }
         public BattleMap Map { get; }
         public BattleUnitController Units { get; }
         public IBattleRandom BattleRandom { get; }
@@ -57,14 +61,21 @@ namespace FE.Core
             BattleCardController cards = null,
             BattleRulePipeline rules = null,
             BattleCounterStore counters = null,
-            EnemyAiDifficultyRules enemyAiRules = null)
+            EnemyAiDifficultyRules enemyAiRules = null,
+            Config.StageConfig stage = null,
+            int turnLimit = 0)
         {
             Map = map ?? throw new ArgumentNullException(nameof(map));
             Units = units ?? throw new ArgumentNullException(nameof(units));
             BattleRandom = battleRandom ??
                 throw new ArgumentNullException(nameof(battleRandom));
             Turns = turns ?? throw new ArgumentNullException(nameof(turns));
-            Objective = objective ?? new RoutBattleObjective();
+            Stage = stage;
+            TurnLimit = stage?.TurnLimit ?? turnLimit;
+            Objective = objective ?? (stage == null ? new RoutBattleObjective() : LubanBattleFactory.CreateObjective(stage));
+            int nextId = 0;
+            foreach (BattleUnit u in units.AllUnits) nextId = Math.Max(nextId, u.Id.Value + 1);
+            MapEvents = new BattleMapEventState(stage, nextId);
             Energy = energy ?? new BattleEnergyState();
             Cards = cards ?? new BattleCardController();
             Rules = rules ?? new BattleRulePipeline();

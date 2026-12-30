@@ -435,7 +435,7 @@ namespace FE.Core
                 cfg.Code,
                 cfg.Name,
                 cfg.Desc,
-                ConsumableEffectKind.HealSelf,
+                cfg.UsableInBattle ? ConsumableEffectKind.HealSelf : ConsumableEffectKind.CarryOnly,
                 Math.Max(1, cfg.Power),
                 Math.Max(1, cfg.MaxUses),
                 configItemId: cfg.Id);
@@ -533,13 +533,9 @@ namespace FE.Core
                     }
 
                     WeaponProfile w = CreateWeaponProfile(wCfg);
-                    if (!classProfile.CanEquip(w.Category))
-                    {
-                        throw new InvalidOperationException(
-                            $"Character '{ch.Name}' in class '{clsCfg.Name}' cannot equip '{wCfg.Name}'.");
-                    }
-
-                    primaryWeapon ??= w;
+                    // Loot may be carried by a class unable to wield it.
+                    if (classProfile.CanEquip(w.Category) &&
+                        (!w.IsPersonal || wCfg.ExclusiveCharacterIds.Contains(ch.Id))) primaryWeapon ??= w;
                     inventory.Add(InventoryItemEntry.FromWeapon(w));
                 }
             }
@@ -560,9 +556,9 @@ namespace FE.Core
                         continue;
                     }
 
-                    if (FE.Core.Config.Config.Item.TryGet(entry.ItemId, out ItemConfig itemCfg) && itemCfg.UsableInBattle && itemCfg.Power > 0 && itemCfg.MaxUses > 0)
+                    if (FE.Core.Config.Config.Item.TryGet(entry.ItemId, out ItemConfig itemCfg))
                     {
-                        int clampedUses = Math.Min(entry.RemainingUses, itemCfg.MaxUses);
+                        int clampedUses = Math.Min(entry.RemainingUses, Math.Max(1, itemCfg.MaxUses));
                         inventory.Add(InventoryItemEntry.FromConsumable(CreateConsumableProfile(itemCfg), clampedUses));
                     }
                 }
@@ -633,6 +629,8 @@ namespace FE.Core
                     ch.HealAllyRange,
                     ch.HealAllyPower));
 
+            unit.CharacterConfigId = ch.Id;
+            unit.ClassConfigId = clsCfg.Id;
             if (faction == Faction.Player)
             {
                 StatBlock9Runtime initAcc = deployment.GrowthAccumulators.HasValue
@@ -747,6 +745,14 @@ namespace FE.Core
 
             switch (stage.ObjectiveType)
             {
+                case StageObjectiveTypeCfg.Seize:
+                    return new SeizeBattleObjective(stage.SeizeGrids.ConvertAll(g => new GridCoord(g.X, g.Y)));
+                case StageObjectiveTypeCfg.Defend:
+                    return new DefendBattleObjective(stage.ObjectiveParam,
+                        stage.DefendGrids.ConvertAll(g => new GridCoord(g.X, g.Y)));
+                case StageObjectiveTypeCfg.Escape:
+                    return new EscapeBattleObjective(stage.EscapeRuleMode,
+                        stage.EscapeGrids.ConvertAll(g => new GridCoord(g.X, g.Y)));
                 case StageObjectiveTypeCfg.DefeatBoss:
                     return new DefeatBossBattleObjective();
                 case StageObjectiveTypeCfg.Rout:
@@ -817,7 +823,8 @@ namespace FE.Core
             int? campaignXpCapOverride = null,
             IReadOnlyList<int> extraWeaknessCardIds = null,
             bool enableOpeningMulligan = false,
-            int difficultyOverrideId = 0)
+            int difficultyOverrideId = 0,
+            IReadOnlyCollection<int> unlockedCardIds = null)
         {
             if (stage == null)
             {
@@ -846,7 +853,8 @@ namespace FE.Core
                 deployedIds,
                 customCardIds,
                 xpCap,
-                extraWeaknessCardIds);
+                extraWeaknessCardIds,
+                unlockedCardIds: unlockedCardIds);
             if (!validation.IsValid)
             {
                 string summary = validation.Issues.Count > 0 ? validation.Issues[0].Message : "Deck validation failed.";
@@ -938,7 +946,8 @@ namespace FE.Core
                 energy,
                 cards,
                 rules,
-                enemyAiRules: CreateEnemyAiRules(difficultyOverrideId > 0 ? difficultyOverrideId : stage.DifficultyId));
+                enemyAiRules: CreateEnemyAiRules(difficultyOverrideId > 0 ? difficultyOverrideId : stage.DifficultyId),
+                stage: stage);
         }
     }
 }

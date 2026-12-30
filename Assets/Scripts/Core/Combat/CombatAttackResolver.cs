@@ -24,6 +24,9 @@ namespace FE.Core
                     "Combat context, participants, and random source are required.");
             }
 
+            if (!attacker.IsOnBoard || !defender.IsOnBoard)
+                throw new InvalidOperationException("Combat participants must be on the board.");
+
             if (forecast.AttackerId != attacker.Id ||
                 forecast.DefenderId != defender.Id)
             {

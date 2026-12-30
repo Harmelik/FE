@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 
 namespace FE.Core
@@ -36,7 +37,9 @@ namespace FE.Core
                     unit.CaptureProgressionSnapshot(),
                     unit.AiProfile,
                     unit.IsAiAggroActivated,
-                    unit.IsInRecoveryMode);
+                    unit.IsInRecoveryMode,
+                    unit.IsEscaped,
+                    unit.WasAbandonedOnEscape);
             }
 
             return new BattleSnapshot(
@@ -53,7 +56,8 @@ namespace FE.Core
                 context.Map.CaptureTemporaryTerrains(),
                 context.Map.CaptureOverlays(),
                 context.Counters.CaptureState(),
-                context.EnemyAiRules);
+                context.EnemyAiRules,
+                new BattleMapEventState(context.MapEvents));
         }
 
         public static void Restore(
@@ -70,7 +74,7 @@ namespace FE.Core
                 throw new ArgumentNullException(nameof(snapshot));
             }
 
-            Validate(context, snapshot);
+            var roster = Validate(context, snapshot);
 
             context.Map.RestoreTerrainTypes(
                 snapshot.CaptureTerrainTypes(),
@@ -79,8 +83,9 @@ namespace FE.Core
 
             foreach (BattleUnitState unitState in snapshot.UnitStates)
             {
-                BattleUnit unit =
-                    context.Units.GetUnitById(unitState.UnitId);
+                BattleUnit unit = roster[unitState.UnitId];
+                unit.IsEscaped = unitState.IsEscaped;
+                unit.WasAbandonedOnEscape = unitState.WasAbandonedOnEscape;
                 unit.RestoreState(
                     unitState.CurrentHP,
                     unitState.Grid,
@@ -99,7 +104,8 @@ namespace FE.Core
                     unitState.IsInRecoveryMode);
             }
 
-            context.Units.RebuildIndexes();
+            context.Units.RestoreRoster(snapshot.UnitStates.Select(s => roster[s.UnitId]));
+            context.MapEvents = new BattleMapEventState(snapshot.MapEvents);
             context.SetEnemyAiRules(snapshot.EnemyAiRules);
             context.Turns.RestoreState(
                 snapshot.TurnNumber,
@@ -115,7 +121,7 @@ namespace FE.Core
                 snapshot.CounterState);
         }
 
-        private static void Validate(
+        private static Dictionary<UnitId, BattleUnit> Validate(
             BattleContext context,
             BattleSnapshot snapshot)
         {
@@ -126,8 +132,19 @@ namespace FE.Core
                     "Snapshot map dimensions do not match the battle.");
             }
 
-            if (context.Units.AllUnits.Count !=
-                snapshot.UnitStates.Count)
+            // Static units retain identity. Dynamic IDs may represent different waves on
+            // another timeline, so rebuild them from the snapshot's own birth records.
+            var spawned = context.MapEvents.Reinforcements.Where(r => r.SpawnedUnitId.HasValue)
+                .ToDictionary(r => r.SpawnedUnitId.Value);
+            var roster = context.Units.AllUnits.Where(u => !spawned.ContainsKey(u.Id)).ToDictionary(u => u.Id);
+            foreach (var r in snapshot.MapEvents.Reinforcements)
+            {
+                if (!(r.SpawnedUnitId is UnitId id)) continue;
+                var existing = spawned.TryGetValue(id, out var live) && live.Config == r.Config
+                    ? context.Units.GetUnitById(id) : null;
+                roster.Add(id, existing ?? BattleReinforcementService.CreateUnit(id, r.Config.Spawn, r.SpawnGrid));
+            }
+            if (roster.Count != snapshot.UnitStates.Count)
             {
                 throw new InvalidOperationException(
                     "Snapshot unit count does not match the battle.");
@@ -145,9 +162,7 @@ namespace FE.Core
                         $"{unitState.UnitId}.");
                 }
 
-                BattleUnit unit =
-                    context.Units.GetUnitById(unitState.UnitId);
-                if (unit == null)
+                if (!roster.TryGetValue(unitState.UnitId, out BattleUnit unit))
                 {
                     throw new InvalidOperationException(
                         $"Snapshot unit {unitState.UnitId} is missing.");
@@ -199,7 +214,7 @@ namespace FE.Core
                         $"Snapshot grid for {unitState.UnitId} is outside the map.");
                 }
 
-                if (unitState.CurrentHP > 0 &&
+                if (unitState.CurrentHP > 0 && !unitState.IsEscaped &&
                     !occupiedGrids.Add(unitState.Grid))
                 {
                     throw new InvalidOperationException(
@@ -218,6 +233,7 @@ namespace FE.Core
                 throw new InvalidOperationException(
                     "Snapshot phase and battle outcome are inconsistent.");
             }
+            return roster;
         }
     }
 }

@@ -11,6 +11,8 @@ namespace FE.Core
     /// </summary>
     public sealed class CampaignProgressState
     {
+        public int Gold { get; set; }
+        public List<int> UnlockedCardIds => RosterState.UnlockedCardIds;
         public int CurrentStageId { get; set; }
         public int CampaignXpCap { get; set; }
         public int DifficultyId { get; set; }
@@ -136,6 +138,12 @@ namespace FE.Core
 
     public sealed class BattleSettlementReport
     {
+        public BonusObjectiveResult BonusObjective { get; }
+        public int EarnedGold { get; }
+        public int BonusXpCapFromLoot { get; }
+        public IReadOnlyList<int> ConvoyWeaponIds { get; }
+        public IReadOnlyList<int> ConvoyItemIds { get; }
+        public IReadOnlyList<int> NewlyUnlockedCardIds { get; }
         public int ClearedStageId { get; }
         public string ClearedStageName { get; }
         public int NextStageId { get; }
@@ -167,8 +175,17 @@ namespace FE.Core
             IList<BattleSettlementUnitReport> unitReports,
             IList<int> rewardWeaponIds,
             IList<int> rewardItemIds,
-            IList<int> benchRecoveredCharacterIds)
+            IList<int> benchRecoveredCharacterIds,
+            BonusObjectiveResult bonusObjective = default,
+            BattleLootLedger loot = null,
+            IList<int> newlyUnlockedCardIds = null)
         {
+            BonusObjective = bonusObjective;
+            EarnedGold = loot?.EarnedGold ?? 0;
+            BonusXpCapFromLoot = loot?.PendingBonusXpCap ?? 0;
+            ConvoyWeaponIds = loot?.Weapons.ToArray() ?? Array.Empty<int>();
+            ConvoyItemIds = loot?.Items.ToArray() ?? Array.Empty<int>();
+            NewlyUnlockedCardIds = new ReadOnlyCollection<int>(newlyUnlockedCardIds ?? Array.Empty<int>());
             ClearedStageId = clearedStageId;
             ClearedStageName = clearedStageName ?? string.Empty;
             NextStageId = nextStageId;
@@ -200,9 +217,29 @@ namespace FE.Core
             if (finishedContext == null) throw new ArgumentNullException(nameof(finishedContext));
 
             StageConfig stage = prepSession.Stage;
+            var outcome = finishedContext.Turns.CurrentOutcome.OutcomeType;
+            // Legacy battles without map loot can be finalized by the campaign loop.
+            // A reward-bearing map requires a confirmed victory before any roster writes.
+            if (finishedContext.VictorySettled || outcome == BattleOutcomeType.PlayerDefeat ||
+                (finishedContext.Stage != null && finishedContext.Stage.Id != stage.Id) ||
+                (outcome != BattleOutcomeType.PlayerVictory &&
+                    (stage.Interactables.Count != 0 || finishedContext.MapEvents.Interactables.Count != 0)))
+                throw new InvalidOperationException("Victory settlement is unavailable for this battle.");
+
+            var bonus = BonusObjectiveEvaluator.Evaluate(finishedContext, stage, rewindCount, BattleOutcomeType.PlayerVictory);
+            var loot = finishedContext.MapEvents.Loot;
+            var unlocked = new List<int>();
+            foreach (int id in loot.PendingUnlockedCardIds)
+            {
+                if (campaign.UnlockedCardIds.Contains(id)) continue;
+                campaign.UnlockedCardIds.Add(id);
+                unlocked.Add(id);
+            }
+            campaign.Gold += loot.EarnedGold;
+            foreach (int id in loot.PendingConvoyWeapons) campaign.RosterState.Convoy.AddWeapon(id, 1);
+            foreach (int id in loot.PendingConvoyItems) campaign.RosterState.Convoy.AddItem(id, 1);
             var deployedIds = new List<int>();
             var unitReports = new List<BattleSettlementUnitReport>();
-            bool anyRetreated = false;
             int defeatedEnemies = 0;
             int totalEnemies = 0;
 
@@ -233,11 +270,10 @@ namespace FE.Core
                 // Rule 1.3B: SyncFromBattleUnit persists exact remaining consumable charges.
                 prog.SyncFromBattleUnit(u);
 
-                bool retreated = u.IsDead;
+                bool retreated = u.IsDead || u.WasAbandonedOnEscape;
                 bool newlyTraumatized = false;
                 if (retreated)
                 {
-                    anyRetreated = true;
                     if (!prog.HasTrauma)
                     {
                         prog.SetTrauma(true);
@@ -262,10 +298,9 @@ namespace FE.Core
             // Bench recovery heals Trauma on characters who sat out this chapter.
             List<int> benchRecovered = campaign.RosterState.ResolvePostBattleBenchRecovery(deployedIds);
 
-            // Bonus objective: zero allied retreats.
-            bool bonusAchieved = !anyRetreated;
+            bool bonusAchieved = bonus.Status == BonusObjectiveStatus.Achieved;
             int oldXpCap = campaign.CampaignXpCap;
-            int xpGain = Math.Max(0, stage.ClearXpCapReward) + (bonusAchieved ? Math.Max(0, stage.BonusXpCapReward) : 0);
+            int xpGain = loot.PendingBonusXpCap + Math.Max(0, stage.ClearXpCapReward) + (bonusAchieved ? Math.Max(0, stage.BonusXpCapReward) : 0);
             campaign.CampaignXpCap = Math.Max(campaign.CampaignXpCap, oldXpCap + xpGain);
 
             // Grant stage rewards directly into shared Convoy.
@@ -319,6 +354,7 @@ namespace FE.Core
                 }
             }
 
+            finishedContext.VictorySettled = true;
             return new BattleSettlementReport(
                 stage.Id,
                 stage.Name,
@@ -328,13 +364,16 @@ namespace FE.Core
                 defeatedEnemies,
                 totalEnemies,
                 bonusAchieved,
-                stage.BonusObjectiveDesc,
+                bonus.Description,
                 oldXpCap,
                 campaign.CampaignXpCap,
                 unitReports,
                 rewardWeapons,
                 rewardItems,
-                benchRecovered);
+                benchRecovered,
+                bonus,
+                loot,
+                unlocked);
         }
     }
 }
