@@ -1266,7 +1266,7 @@ namespace FE.Presentation
             modalFooterExpText.rectTransform.anchoredPosition = new Vector2(26f, 10f);
             modalFooterExpText.rectTransform.sizeDelta = new Vector2(0f, 26f);
 
-            modalFooterPromptText = PrepUiTheme.CreateText("FooterPrompt", card.transform, "点击任意处 / 按 [空格] 或 [回车] 继续 ▸", 13.5f, PrepUiTheme.GoldBright, TextAlignmentOptions.MidlineRight, FontStyles.Bold);
+            modalFooterPromptText = PrepUiTheme.CreateText("FooterPrompt", card.transform, "点击任意处 / 按 [空格] 或 [回车] 继续 ▶", 13.5f, PrepUiTheme.GoldBright, TextAlignmentOptions.MidlineRight, FontStyles.Bold);
             modalFooterPromptText.rectTransform.anchorMin = new Vector2(0.5f, 0f);
             modalFooterPromptText.rectTransform.anchorMax = new Vector2(1f, 0f);
             modalFooterPromptText.rectTransform.pivot = new Vector2(1f, 0f);

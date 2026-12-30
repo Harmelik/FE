@@ -119,8 +119,8 @@ namespace FE.Core
             Hit = new(before == null ? 0 : panel.GetPanelHit(before), panel.GetPanelHit(after));
             Crit = new(before == null ? 0 : panel.GetPanelCrit(before), panel.GetPanelCrit(after));
             AttackSpeed = new(before == null ? 0 : panel.GetAttackSpeed(before), panel.GetAttackSpeed(after));
-            Avoid = new(before == null ? 0 : panel.GetPanelAvoid(DamageType.Physical, null, before),
-                panel.GetPanelAvoid(DamageType.Physical, null, after));
+            Avoid = new(before == null ? 0 : panel.GetPanelAvoid(before.DamageType, null, before),
+                panel.GetPanelAvoid(after.DamageType, null, after));
             Dodge = new(before == null ? 0 : panel.GetCritAvoid(), panel.GetCritAvoid());
             Weight = new(before?.Weight ?? 0, after.Weight);
             EffLabel = new(Effectiveness(current), Effectiveness(candidate));

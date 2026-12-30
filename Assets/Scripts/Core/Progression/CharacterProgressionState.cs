@@ -242,7 +242,9 @@ namespace FE.Core
             unlockedProficiencies.Clear();
             if (profs != null)
             {
-                foreach (WeaponCategoryCfg p in profs) unlockedProficiencies.Add(p);
+                foreach (WeaponCategoryCfg p in profs)
+                    if (Enum.IsDefined(typeof(WeaponCategoryCfg), p) && !IsForbiddenProficiency(p))
+                        unlockedProficiencies.Add(p);
             }
 
             classMasteryExp.Clear();
@@ -471,8 +473,12 @@ namespace FE.Core
             return true;
         }
 
-        public ReclassCheckResult EvaluateReclass(int targetClassId, ConvoyInventory convoy)
+        public ReclassCheckResult EvaluateReclass(int targetClassId, ConvoyInventory convoy) =>
+            EvaluateReclass(targetClassId, convoy, out _);
+
+        private ReclassCheckResult EvaluateReclass(int targetClassId, ConvoyInventory convoy, out int replacement)
         {
+            replacement = 0;
             if (!FE.Core.Config.Config.Class.TryGet(targetClassId, out ClassConfig targetCls))
             {
                 return new ReclassCheckResult(false, false, false, false, false, Array.Empty<WeaponCategoryCfg>(), 0, default, "目标职业不存在。");
@@ -502,7 +508,8 @@ namespace FE.Core
                 }
             }
 
-            bool meetsProfs = missingProfs.Count == 0;
+            bool meetsProfs = missingProfs.Count == 0 && targetCls.EquippableWeapons != null &&
+                targetCls.EquippableWeapons.Exists(p => HasProficiency(p) && !IsForbiddenProficiency(p));
             int sealId = targetCls.ReqSealItemId.HasValue ? targetCls.ReqSealItemId.Value : 0;
             bool hasSeal = sealId <= 0 || (convoy != null && convoy.GetItemCount(sealId) > 0);
 
@@ -510,9 +517,10 @@ namespace FE.Core
             if (!meetsLevel) reason = $"需要等级 ≥ {targetCls.ReqLevel}";
             else if (!meetsProfs) reason = "缺少所需武器资质";
             else if (!hasSeal) reason = "运输队缺少所需转职证";
+            else reason = CheckReclassInventory(targetCls, convoy, out replacement);
 
             return new ReclassCheckResult(
-                meetsLevel && meetsProfs && hasSeal,
+                reason.Length == 0,
                 false,
                 meetsLevel,
                 meetsProfs,
@@ -523,9 +531,48 @@ namespace FE.Core
                 reason);
         }
 
+        private string CheckReclassInventory(ClassConfig target, ConvoyInventory convoy, out int replacement)
+        {
+            replacement = 0;
+            var returns = new Dictionary<int, int>();
+            bool armed = false;
+            int retained = TotalInventoryCount;
+            foreach (int id in weaponIds)
+            {
+                if (!Config.Config.Weapon.TryGet(id, out var weapon)) continue;
+                if (CanEquipWeapon(weapon, target, out _))
+                {
+                    armed = true;
+                    continue;
+                }
+
+                returns.TryGetValue(id, out int count);
+                if (convoy == null || !convoy.CanAddWeapon(id, count + 1))
+                    return $"运输队无法收回《{weapon.Name}》。";
+                returns[id] = count + 1;
+                retained--;
+            }
+
+            if (armed) return string.Empty;
+            if (retained >= BattleUnit.MaxInventoryCapacity) return "背包已满，无法配发主手武器。";
+            if (convoy != null)
+            {
+                foreach (var pair in convoy.GetWeaponEntries())
+                {
+                    if (pair.Value > 0 && Config.Config.Weapon.TryGet(pair.Key, out var weapon) &&
+                        CanEquipWeapon(weapon, target, out _))
+                    {
+                        replacement = pair.Key;
+                        return string.Empty;
+                    }
+                }
+            }
+            return "背包和运输队均无转职后可装备的武器。";
+        }
+
         public bool TryReclassTo(int targetClassId, ConvoyInventory convoy, out string feedback)
         {
-            ReclassCheckResult check = EvaluateReclass(targetClassId, convoy);
+            ReclassCheckResult check = EvaluateReclass(targetClassId, convoy, out int replacement);
             if (!check.CanReclass)
             {
                 feedback = check.BlockingReason;
@@ -560,28 +607,16 @@ namespace FE.Core
             {
                 if (FE.Core.Config.Config.Weapon.TryGet(weaponIds[i], out WeaponConfig wCfg) && !CanEquipWeapon(wCfg, out _))
                 {
-                    convoy?.AddWeapon(wCfg.Id, 1);
+                    convoy.AddWeapon(wCfg.Id);
                     weaponIds.RemoveAt(i);
                     returnedCount++;
                 }
             }
 
-            // Ensure the character still holds at least 1 legal weapon if Convoy has one.
-            if (weaponIds.Count == 0 && convoy != null)
+            if (replacement > 0)
             {
-                List<KeyValuePair<int, int>> convoyWeapons = convoy.GetWeaponEntries();
-                for (int i = 0; i < convoyWeapons.Count; i++)
-                {
-                    int wId = convoyWeapons[i].Key;
-                    if (FE.Core.Config.Config.Weapon.TryGet(wId, out WeaponConfig wCfg) && CanEquipWeapon(wCfg, out _))
-                    {
-                        if (convoy.TryTakeWeapon(wId))
-                        {
-                            weaponIds.Add(wId);
-                            break;
-                        }
-                    }
-                }
+                convoy.TryTakeWeapon(replacement);
+                weaponIds.Add(replacement);
             }
 
             feedback = returnedCount > 0
@@ -591,6 +626,12 @@ namespace FE.Core
         }
 
         public bool CanEquipWeapon(WeaponConfig weapon, out string reason)
+        {
+            Config.Config.Class.TryGet(CurrentClassId, out var cls);
+            return CanEquipWeapon(weapon, cls, out reason);
+        }
+
+        public bool CanEquipWeapon(WeaponConfig weapon, ClassConfig cls, out string reason)
         {
             reason = string.Empty;
             if (weapon == null)
@@ -607,15 +648,14 @@ namespace FE.Core
                 return false;
             }
 
-            if (!FE.Core.Config.Config.Class.TryGet(CurrentClassId, out ClassConfig cls) ||
-                cls.EquippableWeapons == null ||
+            if (cls?.EquippableWeapons == null ||
                 !cls.EquippableWeapons.Contains(weapon.Category))
             {
                 reason = "职业不可用";
                 return false;
             }
 
-            if (!HasProficiency(weapon.Category))
+            if (!HasProficiency(weapon.Category) || IsForbiddenProficiency(weapon.Category))
             {
                 reason = "缺少武器资质";
                 return false;
@@ -688,19 +728,21 @@ namespace FE.Core
                 return false;
             }
 
-            bool canStillEquip = false;
-            for (int i = 0; i < weaponIds.Count; i++)
-                if (i != weaponSlotIndex && FE.Core.Config.Config.Weapon.TryGet(weaponIds[i], out var other) &&
-                    CanEquipWeapon(other, out _)) canStillEquip = true;
-            if (!canStillEquip)
+            // An already unarmed legacy bag must still be able to free a slot for a legal weapon.
+            if (weaponSlotIndex == EquippedWeaponIndex && weaponIds.FindIndex(weaponSlotIndex + 1, CanEquipWeaponId) < 0)
             {
                 feedback = "角色至少需保留 1 件可装备武器。";
                 return false;
             }
 
             int id = weaponIds[weaponSlotIndex];
+            if (!convoy.CanAddWeapon(id))
+            {
+                feedback = "运输队中该武器数量已达上限。";
+                return false;
+            }
+            convoy.AddWeapon(id);
             RemoveWeaponAt(weaponSlotIndex);
-            convoy.AddWeapon(id, 1);
             feedback = FE.Core.Config.Config.Weapon.TryGet(id, out WeaponConfig w)
                 ? $"已将《{w.Name}》存入运输队。"
                 : "已存入运输队。";
@@ -764,6 +806,11 @@ namespace FE.Core
             }
 
             int id = consumables[consumableIndex].ItemId;
+            if (!convoy.CanAddItem(id))
+            {
+                feedback = "运输队中该道具数量已达上限。";
+                return false;
+            }
             convoy.StoreItem(consumables[consumableIndex]);
             RemoveItemAt(consumableIndex);
             feedback = FE.Core.Config.Config.Item.TryGet(id, out ItemConfig it)

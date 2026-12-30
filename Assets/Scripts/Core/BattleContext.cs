@@ -28,6 +28,7 @@ namespace FE.Core
         internal int RewindCount { get; set; }
         public BattleMapEventState MapEvents { get; internal set; }
         internal bool VictorySettled { get; set; }
+        internal CampaignRosterState LaunchRoster { get; set; }
         public BattleMap Map { get; }
         public BattleUnitController Units { get; }
         public IBattleRandom BattleRandom { get; }

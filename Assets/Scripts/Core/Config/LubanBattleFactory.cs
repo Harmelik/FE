@@ -903,7 +903,8 @@ namespace FE.Core
                     dep.GrowthAccumulators,
                     dep.ClassMasteryExp,
                     dep.ClassMastered,
-                    dep.ConsumableEntries);
+                    dep.ConsumableEntries,
+                    dep.WeaponProficiencies);
 
                 BattleUnit unit = CreateBattleUnit(new UnitId(nextUnitId++), Faction.Player, normalizedDep);
                 if (controller.AddUnit(unit, map) == null)

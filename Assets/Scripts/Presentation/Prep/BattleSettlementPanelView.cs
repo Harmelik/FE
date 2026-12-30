@@ -27,6 +27,7 @@ namespace FE.Presentation
         private Transform victoryUnitsContent;
         private readonly List<GameObject> spawnedUnitRows = new List<GameObject>();
         private TMP_Text victoryRewardsText;
+        private ScrollRect rewardsScroll;
         private Button continueBtn;
         private Action onContinueCallback;
 
@@ -156,7 +157,9 @@ namespace FE.Presentation
             if (convoy.Count > 0) lines.Add("探索战利品 · 运输队：" + string.Join("、", convoy));
             if (rewardParts.Count > 0) lines.Add("通关固定奖励 · 运输队：" + string.Join("、", rewardParts));
             victoryRewardsText.text = string.Join("\n", lines) + benchStr;
-            victoryRewardsText.transform.parent.gameObject.SetActive(victoryRewardsText.text.Length > 0);
+            rewardsScroll.StopMovement();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(rewardsScroll.content);
+            rewardsScroll.verticalNormalizedPosition = 1f;
 
             string btnLbl = report.NextStageId > 0
                 ? "自动存档并进入下一章整备 ▶"
@@ -265,8 +268,11 @@ namespace FE.Presentation
             rewBox.rectTransform.anchoredPosition = new Vector2(0f, 92f);
             rewBox.rectTransform.sizeDelta = new Vector2(-60f, 132f);
 
-            victoryRewardsText = PrepUiTheme.CreateText("VRewards", rewBox.transform, string.Empty, 15f, PrepUiTheme.TextPrimary, TextAlignmentOptions.Left, FontStyles.Normal, enableWordWrap: true);
-            PrepUiTheme.Stretch(victoryRewardsText.rectTransform, 16f, 8f, 16f, 8f);
+            var rewards = PrepUnitPanelCommon.CreateScrollContent(rewBox.transform, "RewardsScroll", 14f, 14f, 4f, 6f, 0f);
+            rewardsScroll = rewards.GetComponentInParent<ScrollRect>(true);
+            victoryRewardsText = PrepUiTheme.CreateText("VRewards", rewards, string.Empty, 15f,
+                PrepUiTheme.TextPrimary, TextAlignmentOptions.TopLeft, FontStyles.Normal, enableWordWrap: true);
+            victoryRewardsText.overflowMode = TextOverflowModes.Overflow;
 
             continueBtn = PrepUiTheme.CreateButton("ContinueBtn", vCard.transform, "自动存档并进入下一章整备 ▶", 20f, new Color(0.46f, 0.34f, 0.10f, 0.98f), PrepUiTheme.GoldBright, PrepUiTheme.GoldBright);
             var cbRect = (RectTransform)continueBtn.transform;

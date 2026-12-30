@@ -25,6 +25,7 @@ namespace FE.Core
         public int MaxDeployLimit { get; }
         public int CommanderId { get; private set; }
         public CampaignRosterState RosterState { get; }
+        internal bool HasBoundRoster { get; }
         public IReadOnlyList<int> RosterCharacterIds => rosterView;
         public IReadOnlyList<GridCoord> SpawnGrids => spawnGridsView;
         public IReadOnlyDictionary<int, GridCoord> DeployedPositions => deployedPositionsView;
@@ -52,6 +53,7 @@ namespace FE.Core
         {
             Stage = stage ?? throw new ArgumentNullException(nameof(stage));
             PresetStore = presetStore ?? new CommanderDeckPresetStore();
+            HasBoundRoster = rosterState != null;
             RosterState = rosterState ?? new CampaignRosterState();
             CampaignXpCap = campaignXpCapOverride ?? stage.CampaignXpCap;
 
@@ -529,6 +531,15 @@ namespace FE.Core
                 return false;
             }
 
+            foreach (int id in deployedPositions.Keys)
+            {
+                if (RosterState.Characters.TryGetValue(id, out var unit) && unit.EquippedWeaponIndex >= 0)
+                    continue;
+                string name = Config.Config.Character.TryGet(id, out var ch) ? ch.Name : $"角色 #{id}";
+                blockingReason = $"「{name}」没有可装备的主手武器，请调整装备或职业。";
+                return false;
+            }
+
             if (!CurrentValidation.IsValid)
             {
                 blockingReason = CurrentValidation.Issues.Count > 0
@@ -587,6 +598,9 @@ namespace FE.Core
             List<LubanUnitDeployment> playerDeps = BuildLaunchDeployments();
             for (int i = 0; i < playerDeps.Count; i++)
             {
+                // Keep damaged saves editable without inventing a weapon or granting proficiency.
+                if (!RosterState.Characters.TryGetValue(playerDeps[i].CharacterId, out var state) ||
+                    state.EquippedWeaponIndex < 0) continue;
                 BattleUnit unit = LubanBattleFactory.CreateBattleUnit(
                     new UnitId(nextUnitId++),
                     Faction.Player,
@@ -639,9 +653,10 @@ namespace FE.Core
 
         public BattleContext BuildFinalBattleContext(BattleMap map, int randomSeed, bool enableOpeningMulligan = false)
         {
+            if (!CanStartBattle(out string reason)) throw new InvalidOperationException(reason);
             List<int> deployedIds = GetDeployedCharacterIdList();
             List<int> traumaWeaknesses = RosterState.BuildTraumaWeaknessCards(deployedIds, Stage.DifficultyId);
-            return LubanBattleFactory.CreateBattleContextFromStage(
+            var battle = LubanBattleFactory.CreateBattleContextFromStage(
                 Stage,
                 map,
                 randomSeed,
@@ -652,6 +667,8 @@ namespace FE.Core
                 traumaWeaknesses,
                 enableOpeningMulligan,
                 unlockedCardIds: RosterState.UnlockedCardIds);
+            battle.LaunchRoster = RosterState;
+            return battle;
         }
 
         private void LoadOrCreateDeckForCommander(int commanderId)

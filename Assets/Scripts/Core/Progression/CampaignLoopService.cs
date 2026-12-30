@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using FE.Core.Config;
 
 namespace FE.Core
@@ -247,12 +248,19 @@ namespace FE.Core
             foreach (int id in stage.RewardItemIds) Count(id, convoy.GetItemCount(id));
         }
 
-        private static bool HasPlayedTurn(BattleContext battle)
+        private static bool MatchesObjective(IBattleObjective actual, StageConfig stage)
         {
-            if (battle.Turns.TurnNumber > 1) return true;
-            foreach (var unit in battle.Units.AllUnits)
-                if (unit.Fac == Faction.Player && unit.HasActed) return true;
-            return false;
+            var expected = LubanBattleFactory.CreateObjective(stage);
+            if (actual.GetType() != expected.GetType()) return false;
+            return expected switch
+            {
+                DefendBattleObjective d => actual is DefendBattleObjective a &&
+                    d.RequiredTurns == a.RequiredTurns && d.DefendGrids.SequenceEqual(a.DefendGrids),
+                EscapeBattleObjective e => actual is EscapeBattleObjective a &&
+                    e.Mode == a.Mode && e.EscapeGrids.SequenceEqual(a.EscapeGrids),
+                SeizeBattleObjective s => actual is SeizeBattleObjective a && s.SeizeGrids.SequenceEqual(a.SeizeGrids),
+                _ => true
+            };
         }
 
         public static BattleSettlementReport ApplyVictorySettlement(
@@ -266,26 +274,29 @@ namespace FE.Core
             if (finishedContext == null) throw new ArgumentNullException(nameof(finishedContext));
 
             StageConfig stage = prepSession.Stage;
-            var outcome = finishedContext.Turns.CurrentOutcome.OutcomeType;
-            // Legacy campaign simulations use an unconfigured plain board without map rewards.
-            bool legacySimulation = outcome == BattleOutcomeType.None && finishedContext.Stage == stage &&
-                !finishedContext.Map.IsScenarioMap && finishedContext.Cards.IsInitialized &&
-                stage.Interactables.Count == 0 && finishedContext.MapEvents.Interactables.Count == 0 &&
-                stage.Reinforcements.Count == 0 && finishedContext.Objective is DefeatBossBattleObjective &&
-                HasPlayedTurn(finishedContext);
-            if (finishedContext.VictorySettled || outcome == BattleOutcomeType.PlayerDefeat ||
-                (finishedContext.Stage != null && finishedContext.Stage.Id != stage.Id) ||
-                (outcome != BattleOutcomeType.PlayerVictory && !legacySimulation))
+            if (finishedContext.VictorySettled || finishedContext.Stage != stage ||
+                campaign.CurrentStageId != stage.Id ||
+                finishedContext.Turns.CurrentOutcome.OutcomeType != BattleOutcomeType.PlayerVictory ||
+                !MatchesObjective(finishedContext.Objective, stage) ||
+                !Config.Config.Stage.TryGet(stage.Id, out var chapter))
                 throw new InvalidOperationException("Victory settlement is unavailable for this battle.");
+
+            // A standalone board can reuse a chapter template for its own map objectives.
+            // It has no campaign launch or chapter clear, and may omit a roster binding.
+            bool customMap = stage != chapter;
+            if (customMap)
+            {
+                if (finishedContext.Map.IsScenarioMap || finishedContext.LaunchRoster != null ||
+                    (prepSession.HasBoundRoster && prepSession.RosterState != campaign.RosterState))
+                    throw new InvalidOperationException("Invalid standalone map settlement.");
+            }
+            else if (prepSession.RosterState != campaign.RosterState || finishedContext.LaunchRoster != campaign.RosterState)
+                throw new InvalidOperationException("Battle and prep must belong to this campaign.");
 
             rewindCount = Math.Max(rewindCount, finishedContext.RewindCount);
             var bonus = BonusObjectiveEvaluator.Evaluate(finishedContext, stage, rewindCount, BattleOutcomeType.PlayerVictory);
             var loot = finishedContext.MapEvents.Loot;
-            // Plain-board simulations can reuse a chapter template with a different
-            // objective. They settle map loot without clearing the configured objective.
-            bool simulatedObjective = !finishedContext.Map.IsScenarioMap &&
-                Config.Config.Stage.TryGet(stage.Id, out var chapter) && chapter.ObjectiveType != stage.ObjectiveType;
-            int clearGold = simulatedObjective ? 0 : stage.ClearGoldReward;
+            int clearGold = customMap ? 0 : stage.ClearGoldReward;
             int finalGold = checked((int)((long)campaign.Gold + clearGold + loot.EarnedGold));
             CheckConvoyCapacity(campaign.RosterState.Convoy, stage, loot);
             bool bonusAchieved = bonus.Status == BonusObjectiveStatus.Achieved;
@@ -393,17 +404,17 @@ namespace FE.Core
                 }
             }
 
-            if (!campaign.CompletedStageIds.Contains(stage.Id))
+            if (!customMap && !campaign.CompletedStageIds.Contains(stage.Id))
             {
                 campaign.CompletedStageIds.Add(stage.Id);
             }
 
             int nextStageId = 0;
-            if (stage.NextStageId > 0 && FE.Core.Config.Config.Stage.TryGet(stage.NextStageId, out StageConfig nextStage))
+            if (!customMap && stage.NextStageId > 0 && FE.Core.Config.Config.Stage.TryGet(stage.NextStageId, out StageConfig nextStage))
             {
                 nextStageId = nextStage.Id;
                 campaign.CurrentStageId = nextStageId;
-                campaign.SelectedCommanderId = prepSession != null ? prepSession.CommanderId : campaign.SelectedCommanderId;
+                campaign.SelectedCommanderId = prepSession.CommanderId;
                 campaign.SavedDeploymentStageId = 0;
                 campaign.SavedDeployedPositions.Clear();
                 if (nextStage.RosterCharacterIds != null)

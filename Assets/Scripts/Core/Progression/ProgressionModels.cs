@@ -194,6 +194,12 @@ namespace FE.Core
             uses.Enqueue(item.RemainingUses);
         }
 
+        internal bool CanAddWeapon(int id, int quantity = 1) =>
+            id > 0 && quantity > 0 && (long)GetWeaponCount(id) + quantity <= int.MaxValue;
+
+        internal bool CanAddItem(int id, int quantity = 1) =>
+            id > 0 && quantity > 0 && (long)GetItemCount(id) + quantity <= int.MaxValue;
+
         public void AddWeapon(int weaponId, int qty = 1)
         {
             if (weaponId <= 0 || qty <= 0)
@@ -201,8 +207,8 @@ namespace FE.Core
                 return;
             }
 
-            weaponCounts.TryGetValue(weaponId, out int cur);
-            weaponCounts[weaponId] = cur + qty;
+            if (!CanAddWeapon(weaponId, qty)) throw new OverflowException("运输队武器数量超出上限。");
+            weaponCounts[weaponId] = GetWeaponCount(weaponId) + qty;
         }
 
         public bool TryTakeWeapon(int weaponId) => TryTakeWeapon(weaponId, 1);
@@ -238,8 +244,8 @@ namespace FE.Core
                 return;
             }
 
-            itemCounts.TryGetValue(itemId, out int cur);
-            itemCounts[itemId] = cur + qty;
+            if (!CanAddItem(itemId, qty)) throw new OverflowException("运输队道具数量超出上限。");
+            itemCounts[itemId] = GetItemCount(itemId) + qty;
         }
 
         public bool TryTakeItem(int itemId) => TryTakeItem(itemId, out _);

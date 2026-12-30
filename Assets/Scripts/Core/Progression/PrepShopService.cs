@@ -223,6 +223,8 @@ namespace FE.Core
             bool equip = destination == ShopBuyDestination.UnitBagAndEquip;
             if (destination == ShopBuyDestination.Convoy)
             {
+                if (targetCharacterId.HasValue && !campaign.RosterState.Characters.ContainsKey(targetCharacterId.Value))
+                    return Fail("未找到目标角色。", out message);
                 if ((long)entry.ConvoyOwnedCount + quantity > int.MaxValue)
                     return Fail("运输队中该商品数量已达上限。", out message);
             }

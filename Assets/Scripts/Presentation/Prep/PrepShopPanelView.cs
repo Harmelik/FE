@@ -34,6 +34,9 @@ namespace FE.Presentation
         private int target, filter, selected, quantity, maximum, inputFrame;
         private float toastUntil;
         private ShopBuyDestination primary;
+        private readonly List<ShopBuyDestination> destinations = new(3);
+        internal static bool CancelPressed => Input.GetKeyDown(KeyCode.Escape) ||
+            Input.GetKeyDown(KeyCode.JoystickButton1) || Input.GetMouseButtonDown(1);
         private readonly List<ShopEntry> goods = new();
         private readonly Dictionary<Button, TMP_Text> captions = new();
         private readonly List<Button> people = new();
@@ -126,10 +129,10 @@ namespace FE.Presentation
             guide = Label(header, "", .25f, .12f, .36f, .76f, 19, TextSecondary, TextAlignmentOptions.Left);
             toast = Label(header, "", .25f, .12f, .36f, .76f, 22, SuccessGreen);
             var capsule = Box(header, "Target", .62f, .18f, .235f, .64f, InkBgDark, GoldDim);
-            Click(capsule, "◀ Q", 0, 0, .22f, 1, () => Step(-1));
+            Click(capsule, "◀ Q/LB", 0, 0, .22f, 1, () => Step(-1));
             switcher = Label(capsule, "", .23f, 0, .54f, 1, 23);
-            Click(capsule, "E ▶", .78f, 0, .22f, 1, () => Step(1));
-            Click(header, "退出店铺 [Esc]", .87f, .18f, .11f, .64f, () => back());
+            Click(capsule, "E/RB ▶", .78f, 0, .22f, 1, () => Step(1));
+            Click(header, "退出店铺 [Esc/B]", .87f, .18f, .11f, .64f, () => back());
 
             var left = Box(root, "Roster", .015f, .11f, .233f, .78f, InkBgPanel, GoldBorder);
             var card = Box(left, "Profile", .03f, .02f, .94f, .14f, InkBgRowSelected, GoldDim);
@@ -173,7 +176,7 @@ namespace FE.Presentation
             confirm.image.color = Accent;
 
             var footer = Box(root, "Footer", 0, .91f, 1, .09f, InkBgPanel, GoldBorder);
-            Label(footer, "▲ ▼ 选择    Enter / Space 确认    Esc 返回", .02f, .15f, .32f, .7f, 19,
+            Label(footer, "▲ ▼ 选择    Enter / Space / A 确认    Esc / B 返回", .02f, .15f, .32f, .7f, 19,
                 TextPrimary, TextAlignmentOptions.Left);
             Label(footer, "灰显武器仍可直接购入运输队或随身代持", .35f, .15f, .39f, .7f, 19, TextSecondary);
             var purse = Box(footer, "Gold", .755f, .14f, .225f, .72f, InkBgDark, GoldBright);
@@ -196,7 +199,7 @@ namespace FE.Presentation
             pack = Click(card, "", .09f, .52f, .82f, .12f, () => Trade(ShopBuyDestination.UnitBag));
             send = Click(card, "直接送入运输队仓库", .09f, .67f, .82f, .12f, () => Trade(ShopBuyDestination.Convoy));
             sell = Click(card, "确认出售", .09f, .59f, .82f, .14f, () => Trade(primary));
-            Click(card, "取消 [Esc]", .34f, .845f, .32f, .105f, () => CancelConfirmation());
+            Click(card, "取消 [Esc/B]", .34f, .845f, .32f, .105f, () => CancelConfirmation());
             dialog.gameObject.SetActive(false);
         }
 
@@ -235,12 +238,30 @@ namespace FE.Presentation
 
         private int PeopleCount => prep.RosterCharacterIds.Count;
 
-        private void Step(int delta) => SelectTarget((target + delta + PeopleCount + 1) % (PeopleCount + 1));
+        private static string CharacterName(int id) =>
+            Config.Character.TryGet(id, out var cfg) ? cfg.Name : $"失效角色 #{id}";
+
+        private static string WeaponName(int id) =>
+            Config.Weapon.TryGet(id, out var cfg) ? cfg.Name : $"失效武器 #{id}";
+
+        private static string ItemName(int id) =>
+            Config.Item.TryGet(id, out var cfg) ? cfg.Name : $"失效道具 #{id}";
+
+        internal void Step(int delta)
+        {
+            if (dialog.gameObject.activeSelf || inputFrame == Time.frameCount || CancelPressed) return;
+            int index = target;
+            do
+            {
+                index = (index + delta + PeopleCount + 1) % (PeopleCount + 1);
+            } while (index != PeopleCount && !Config.Character.TryGet(prep.RosterCharacterIds[index], out _));
+            SelectTarget(index);
+        }
 
         private void SelectTarget(int index)
         {
-            target = index;
             unit = index == PeopleCount ? null : prep.RosterState.GetOrCreateCharacter(prep.RosterCharacterIds[index]);
+            target = unit == null ? PeopleCount : index;
             if (unit != null) remember(unit.CharacterId);
             RefreshPeople();
             RefreshBag();
@@ -261,16 +282,19 @@ namespace FE.Presentation
                     button.gameObject.AddComponent<LayoutElement>().preferredHeight = PersonHeight;
                     people.Add(button);
                 }
-                var person = prep.RosterState.GetOrCreateCharacter(prep.RosterCharacterIds[i]);
-                string mark = person.HasTrauma ? "<color=#FF6969>创伤</color>" : $"背包 {person.TotalInventoryCount}/{slots.Length}";
+                int id = prep.RosterCharacterIds[i];
+                var person = prep.RosterState.GetOrCreateCharacter(id);
+                string mark = person == null ? "" : person.HasTrauma ? "<color=#FF6969>创伤</color>" :
+                    $"背包 {person.TotalInventoryCount}/{slots.Length}";
                 var row = people[i];
                 row.gameObject.SetActive(true);
+                row.interactable = person != null;
                 row.image.color = i == target ? InkBgRowSelected : InkBgRow;
-                Caption(row).text = $"{(i == target ? "◆  " : "")}{Config.Character.Get(person.CharacterId).Name}      {mark}";
+                Caption(row).text = $"{(i == target ? "◆  " : "")}{CharacterName(id)}      {mark}";
             }
             for (int i = PeopleCount; i < people.Count; i++) people[i].gameObject.SetActive(false);
             warehouse.image.color = unit == null ? Accent : InkBgRow;
-            targetName = unit == null ? Warehouse : Config.Character.Get(unit.CharacterId).Name;
+            targetName = unit == null ? Warehouse : CharacterName(unit.CharacterId);
             switcher.text = targetName;
             skills.gameObject.SetActive(unit != null);
             if (unit == null)
@@ -279,7 +303,8 @@ namespace FE.Presentation
                 return;
             }
             Reveal(roster, target, PersonHeight);
-            profile.text = $"{targetName}    Lv.{unit.Level}\n<size=19>{Config.Class.Get(unit.CurrentClassId).Name}</size>";
+            string className = Config.Class.TryGet(unit.CurrentClassId, out var cls) ? cls.Name : $"失效职业 #{unit.CurrentClassId}";
+            profile.text = $"{targetName}    Lv.{unit.Level}\n<size=19>{className}</size>";
             string tags = "";
             for (int i = 1; i < Categories.Length; i++)
                 if (unit.HasProficiency(Categories[i])) tags += "   " + FilterNames[i];
@@ -296,12 +321,12 @@ namespace FE.Presentation
                 foreach (var pair in convoy.GetWeaponEntries())
                 {
                     total += pair.Value;
-                    if (n < slots.Length) slots[n++].text = $"{Config.Weapon.Get(pair.Key).Name}    ×{pair.Value}";
+                    if (n < slots.Length) slots[n++].text = $"{WeaponName(pair.Key)}    ×{pair.Value}";
                 }
                 foreach (var pair in convoy.GetItemEntries())
                 {
                     total += pair.Value;
-                    if (n < slots.Length) slots[n++].text = $"{Config.Item.Get(pair.Key).Name}    ×{pair.Value}";
+                    if (n < slots.Length) slots[n++].text = $"{ItemName(pair.Key)}    ×{pair.Value}";
                 }
                 bagTitle.text = $"▌ 仓库概览    共 {total} 件";
             }
@@ -309,12 +334,12 @@ namespace FE.Presentation
             {
                 bagTitle.text = $"▌ 随身背包    {unit.TotalInventoryCount}/{slots.Length}";
                 for (int i = 0; i < unit.WeaponIds.Count && n < slots.Length; i++)
-                    slots[n++].text = (i == unit.EquippedWeaponIndex ? Equipped : "") + Config.Weapon.Get(unit.WeaponIds[i]).Name;
+                    slots[n++].text = (i == unit.EquippedWeaponIndex ? Equipped : "") + WeaponName(unit.WeaponIds[i]);
                 foreach (var entry in unit.Consumables)
                 {
                     if (n == slots.Length) break;
-                    var item = Config.Item.Get(entry.ItemId);
-                    slots[n++].text = $"{item.Name}    {Uses(item, entry.RemainingUses)}";
+                    slots[n++].text = Config.Item.TryGet(entry.ItemId, out var item)
+                        ? $"{item.Name}    {Uses(item, entry.RemainingUses)}" : ItemName(entry.ItemId);
                 }
             }
             while (n < slots.Length) slots[n++].text = "<color=#85909D>—</color>";
@@ -401,10 +426,10 @@ namespace FE.Presentation
                     out var color, out bool reverse);
                 string rgb = ColorUtility.ToHtmlStringRGB(BattleHudIconCatalog.GetTriangleDisplayColor(color));
                 name = $"<color=#{rgb}>◆</color> {name}" + (reverse ? "  反克" : "");
-                if (Buying && unit != null && !unit.CanEquipWeapon(entry.Weapon, out _))
+                if (Buying && unit != null && !unit.CanEquipWeapon(entry.Weapon, out string reason))
                 {
                     dim = true;
-                    name += "  不可装";
+                    name += "  " + reason;
                 }
             }
             string count, stock = "";
@@ -440,7 +465,8 @@ namespace FE.Presentation
             }
             string reason = BlockReason();
             confirm.interactable = reason == null;
-            hint.text = reason ?? "再次点击选中行可确认";
+            hint.text = reason ?? (Buying && unit != null && unit.TotalInventoryCount >= slots.Length
+                ? "背包已满，可直接送入运输队" : "再次点击选中行可确认");
             hint.color = reason == null ? TextSecondary : ErrorRed;
             RefreshPreview();
         }
@@ -463,7 +489,7 @@ namespace FE.Presentation
             bool compare = entry != null && unit != null && Weapons && Buying;
             details.gameObject.SetActive(compare);
             status.gameObject.SetActive(!compare);
-            detailTitle.text = compare ? "✦ 装备后能力 ✦" : "✦ 商品详情 ✦";
+            detailTitle.text = compare ? "◆ 装备后能力 ◆" : "◆ 商品详情 ◆";
             status.color = TextPrimary;
             if (entry == null)
             {
@@ -486,7 +512,7 @@ namespace FE.Presentation
             if (string.IsNullOrWhiteSpace(description.text)) description.text = summary;
             if (!compare)
             {
-                string state = unit == null ? "运输队保管" : unit.CanEquipWeapon(weapon, out _) ? "可装备" : "不可装";
+                string state = unit == null ? "运输队保管" : unit.CanEquipWeapon(weapon, out var reason) ? "可装备" : reason;
                 if (entry is ShopSellableEntry sale && sale.IsLocked) state = sale.LockReason;
                 status.text = $"{entry.Name}    {state}\n射程 {weapon.MinRange}-{weapon.MaxRange}    暴击 {weapon.Crit}";
                 return;
@@ -516,14 +542,15 @@ namespace FE.Presentation
 
         private void Ask()
         {
-            if (inputFrame == Time.frameCount || dialog.gameObject.activeSelf || BlockReason() != null) return;
+            if (CancelPressed || inputFrame == Time.frameCount || dialog.gameObject.activeSelf || BlockReason() != null) return;
             inputFrame = Time.frameCount;
             var item = Current;
             bool room = unit != null && unit.TotalInventoryCount < slots.Length;
-            bool cannotEquip = Buying && Weapons && unit != null && !unit.CanEquipWeapon(item.Weapon, out _);
+            string reason = null;
+            bool cannotEquip = Buying && Weapons && unit != null && !unit.CanEquipWeapon(item.Weapon, out reason);
             bool canEquip = Buying && Weapons && room && !cannotEquip;
-            primary = canEquip ? ShopBuyDestination.UnitBagAndEquip :
-                room && !cannotEquip ? ShopBuyDestination.UnitBag : ShopBuyDestination.Convoy;
+            bool prepOnly = Buying && unit != null && item.Item != null && !item.Item.UsableInBattle;
+            bool preferConvoy = prepOnly || cannotEquip;
             maximum = 1;
             if (item is ShopSellableEntry sale) maximum = sale.Quantity;
             else if (unit == null)
@@ -538,8 +565,9 @@ namespace FE.Presentation
                 }
             }
             tradeName.text = $"{item.Name}      {(Buying ? "单价" : "回收价")}  {item.UnitPrice} G";
-            warning.text = cannotEquip ? $"提示：{targetName}暂无此资质，可送入运输队或放入随身代持" :
-                Buying && unit != null && !room ? "背包已满，可直接送入运输队" :
+            warning.text = Buying && unit != null && !room ? "背包已满，可直接送入运输队" :
+                cannotEquip ? $"{targetName}：{reason}，可送入运输队或放入背包代持" :
+                prepOnly ? "仅限整备使用，放入背包后需先存库" :
                 item is ShopSellableEntry equipped && equipped.IsEquipped ? $"提示：{targetName}正装备此武器" : "";
             bool showPack = Buying && room;
             bool compact = !showPack && maximum == 1;
@@ -547,22 +575,38 @@ namespace FE.Presentation
             Place(tradeCard, .28f, (1 - height) / 2, .44f, height);
             float buttonTop = compact ? .43f : canEquip ? .67f : .59f;
             float buttonHeight = compact ? .19f : canEquip ? .12f : .145f;
-            Place((RectTransform)send.transform, .09f, buttonTop, .82f, buttonHeight);
+            bool sendFirst = showPack && preferConvoy;
+            Place((RectTransform)send.transform, .09f, sendFirst ? .39f : buttonTop, .82f, buttonHeight);
             Place((RectTransform)sell.transform, .09f, buttonTop, .82f, buttonHeight);
-            Place((RectTransform)pack.transform, .09f, canEquip ? .52f : .39f, .82f, buttonHeight);
+            Place((RectTransform)pack.transform, .09f, sendFirst ? buttonTop : canEquip ? .52f : .39f, .82f, buttonHeight);
             stepper.gameObject.SetActive(maximum > 1);
             equip.gameObject.SetActive(canEquip);
             pack.gameObject.SetActive(showPack);
             send.gameObject.SetActive(Buying);
             sell.gameObject.SetActive(!Buying);
             if (canEquip) Caption(equip).text = $"购入并立即装备给 {targetName}";
-            if (Buying && room) Caption(pack).text = $"购入并放入 {targetName} 背包 ({unit.TotalInventoryCount}/{slots.Length})";
-            equip.image.color = sell.image.color = Accent;
-            pack.image.color = primary == ShopBuyDestination.UnitBag ? Accent : InkBgRow;
-            send.image.color = primary == ShopBuyDestination.Convoy ? Accent : InkBgRow;
+            Caption(send).text = prepOnly ? "直接送入运输队仓库（推荐·整备直接使用）" : "直接送入运输队仓库";
+            if (showPack) Caption(pack).text = $"放入 {targetName} 随身背包 ({unit.TotalInventoryCount}/{slots.Length})" +
+                (preferConvoy ? "（仅作代持）" : "");
+
+            destinations.Clear();
+            if (canEquip) destinations.Add(ShopBuyDestination.UnitBagAndEquip);
+            if (sendFirst) destinations.Add(ShopBuyDestination.Convoy);
+            if (showPack) destinations.Add(ShopBuyDestination.UnitBag);
+            if (!sendFirst) destinations.Add(ShopBuyDestination.Convoy);
+            HighlightDestination(0);
             quantity = 1;
             Adjust(0);
             dialog.gameObject.SetActive(true);
+        }
+
+        private void HighlightDestination(int index)
+        {
+            primary = destinations[(index + destinations.Count) % destinations.Count];
+            equip.image.color = primary == ShopBuyDestination.UnitBagAndEquip ? Accent : InkBgRow;
+            pack.image.color = primary == ShopBuyDestination.UnitBag ? Accent : InkBgRow;
+            send.image.color = primary == ShopBuyDestination.Convoy ? Accent : InkBgRow;
+            sell.image.color = Accent;
         }
 
         private void Adjust(int delta)
@@ -575,7 +619,7 @@ namespace FE.Presentation
 
         private void Trade(ShopBuyDestination destination)
         {
-            if (inputFrame == Time.frameCount || !dialog.gameObject.activeSelf) return;
+            if (CancelPressed || inputFrame == Time.frameCount || !dialog.gameObject.activeSelf) return;
             inputFrame = Time.frameCount;
             bool convoy = Buying && destination == ShopBuyDestination.Convoy;
             string message;
@@ -620,22 +664,29 @@ namespace FE.Presentation
         private void Update()
         {
             if (toastUntil > 0 && Time.unscaledTime >= toastUntil) ClearNotice();
-            // Escape and right click are routed once by PrepScreenController.
-            if (inputFrame == Time.frameCount || Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1)) return;
-            bool submit = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) ||
-                Input.GetKeyDown(KeyCode.Space);
+        }
+
+        internal void Submit()
+        {
+            if (CancelPressed || inputFrame == Time.frameCount) return;
+            if (dialog.gameObject.activeSelf) Trade(primary);
+            else Ask();
+        }
+
+        internal void Navigate(GridDirection direction)
+        {
+            if (CancelPressed || inputFrame == Time.frameCount) return;
+            bool vertical = direction == GridDirection.Up || direction == GridDirection.Down;
+            int delta = direction == GridDirection.Up || direction == GridDirection.Left ? -1 : 1;
             if (dialog.gameObject.activeSelf)
             {
-                if (submit) Trade(primary);
-                else if (maximum > 1 && Input.GetKeyDown(KeyCode.LeftArrow)) Adjust(-1);
-                else if (maximum > 1 && Input.GetKeyDown(KeyCode.RightArrow)) Adjust(1);
-                return;
+                if (vertical) HighlightDestination(destinations.IndexOf(primary) + delta);
+                else if (maximum > 1) Adjust(delta);
             }
-            if (Input.GetKeyDown(KeyCode.Q)) Step(-1);
-            else if (Input.GetKeyDown(KeyCode.E)) Step(1);
-            else if (submit) Ask();
-            else if (selected > 0 && Input.GetKeyDown(KeyCode.UpArrow)) SelectRow(selected - 1);
-            else if (selected + 1 < goods.Count && Input.GetKeyDown(KeyCode.DownArrow)) SelectRow(selected + 1);
+            else if (vertical && selected + delta >= 0 && selected + delta < goods.Count)
+                SelectRow(selected + delta);
+            else if (!vertical && Filtering)
+                Filter((filter + delta + filters.Length) % filters.Length);
         }
 
         private void OnDestroy()

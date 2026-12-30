@@ -667,21 +667,31 @@ namespace FE.Presentation
 
         private void OnCampaignVictory(BattleResultSummary summary)
         {
-            if (activeCampaign == null || prepSessionState == null || activeBattleContext == null)
+            BattleSettlementReport report;
+            try
             {
+                report = BattleSettlementService.ApplyVictorySettlement(
+                    activeCampaign, prepSessionState, activeBattleContext, summary.RewindCount);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogException(ex, this);
+                StartPrepScreen(activeLubanMapConfig);
+                string reason = ex is System.OverflowException ? "军费或运输队库存超出上限" : "战斗记录异常";
+                prepScreenController?.ShowMainToast($"胜利结算失败，{reason}。已返回整备。", isError: true);
                 return;
             }
 
-            BattleSettlementReport report = BattleSettlementService.ApplyVictorySettlement(
-                activeCampaign,
-                prepSessionState,
-                activeBattleContext,
-                summary.RewindCount);
-            CampaignSaveStore.SaveSlot(CampaignSaveStore.AutoSaveSlot, activeCampaign, $"自动存档 · 第{report.ClearedStageId}章通关");
+            bool saved = CampaignSaveStore.SaveSlot(CampaignSaveStore.AutoSaveSlot, activeCampaign,
+                $"自动存档 · 第{report.ClearedStageId}章通关");
 
             void ShowVictoryPanel()
             {
-                settlementPanelView.ShowVictory(report, () => StartPrepScreen(activeLubanMapConfig));
+                settlementPanelView.ShowVictory(report, () =>
+                {
+                    StartPrepScreen(activeLubanMapConfig);
+                    if (!saved) prepScreenController?.ShowMainToast("自动存档失败，请手动存档。", isError: true);
+                });
             }
 
             if (levelUpToastView != null)

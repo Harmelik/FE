@@ -187,6 +187,9 @@ namespace FE.Presentation
             combatPreviewText.rectTransform.anchorMax = Vector2.one;
             combatPreviewText.rectTransform.offsetMin = new Vector2(16f, 12f);
             combatPreviewText.rectTransform.offsetMax = new Vector2(-16f, -38f);
+            combatPreviewText.enableAutoSizing = true;
+            combatPreviewText.fontSizeMin = 12;
+            combatPreviewText.fontSizeMax = 16;
 
             // Right column: Categorized Convoy warehouse (x: 956..1902)
             Image convoyPanel = PrepUiTheme.CreatePanel("ConvoyPanel", root, PrepUiTheme.InkBgPanel, PrepUiTheme.GoldBorder);
@@ -427,11 +430,13 @@ namespace FE.Presentation
             PrepUnitPanelCommon.ClearList(spawnedBackpackSlots);
 
             int rendered = 0;
+            int primary = st.EquippedWeaponIndex;
             for (int i = 0; i < st.WeaponIds.Count && rendered < BattleUnit.MaxInventoryCapacity; i++)
             {
                 int slotIdx = i;
-                if (!Config.Weapon.TryGet(st.WeaponIds[i], out WeaponConfig w)) continue;
-                bool isPrimary = i == 0;
+                Config.Weapon.TryGet(st.WeaponIds[i], out WeaponConfig w);
+                bool isPrimary = i == primary;
+                bool legal = st.CanEquipWeapon(w, out string equipReason);
 
                 Image card = PrepUiTheme.CreatePanel(
                     $"BpWpn_{i}",
@@ -441,15 +446,21 @@ namespace FE.Presentation
                 card.gameObject.AddComponent<LayoutElement>().preferredHeight = 68f;
 
                 string pfx = isPrimary ? "<color=#F5D67A>[主手]</color> " : string.Empty;
-                string prf = w.ExclusiveCharacterIds != null && w.ExclusiveCharacterIds.Count > 0 ? " <color=#F5D67A>[专属]</color>" : string.Empty;
-                TMP_Text nameTxt = PrepUiTheme.CreateText("Name", card.transform, $"{pfx}{w.Name}{prf}", 17f, PrepUiTheme.TextPrimary, TextAlignmentOptions.Left, FontStyles.Bold);
+                string prf = w?.ExclusiveCharacterIds != null && w.ExclusiveCharacterIds.Count > 0 ? " <color=#F5D67A>[专属]</color>" : string.Empty;
+                string weaponName = w?.Name ?? $"失效武器 #{st.WeaponIds[i]}";
+                TMP_Text nameTxt = PrepUiTheme.CreateText("Name", card.transform, $"{pfx}{weaponName}{prf}", 17f, PrepUiTheme.TextPrimary, TextAlignmentOptions.Left, FontStyles.Bold);
                 nameTxt.rectTransform.anchorMin = new Vector2(0f, 0.5f);
                 nameTxt.rectTransform.anchorMax = new Vector2(1f, 0.5f);
                 nameTxt.rectTransform.offsetMin = new Vector2(14f, 4f);
                 nameTxt.rectTransform.offsetMax = new Vector2(-150f, 28f);
 
-                string meta = $"{PrepUnitPanelCommon.WeaponCatLabel(w.Category)}  ·  威 {w.Might}  ·  命 {w.Hit}  ·  重 {w.Weight}  ·  射程 {w.MinRange}-{w.MaxRange}";
-                TMP_Text metaTxt = PrepUiTheme.CreateText("Meta", card.transform, meta, 13f, PrepUiTheme.TextSecondary, TextAlignmentOptions.Left);
+                string meta = w == null ? "配置已失效" :
+                    $"{PrepUnitPanelCommon.WeaponCatLabel(w.Category)}  ·  威 {w.Might}  ·  命 {w.Hit}  ·  重 {w.Weight}  ·  射程 {w.MinRange}-{w.MaxRange}";
+                if (!legal) meta = $"代持 · {equipReason}  ·  {meta}";
+                TMP_Text metaTxt = PrepUiTheme.CreateText("Meta", card.transform, meta, 13f, legal ? PrepUiTheme.TextSecondary : PrepUiTheme.TextMuted, TextAlignmentOptions.Left);
+                metaTxt.enableAutoSizing = true;
+                metaTxt.fontSizeMin = 10;
+                metaTxt.fontSizeMax = 13;
                 metaTxt.rectTransform.anchorMin = new Vector2(0f, 0.5f);
                 metaTxt.rectTransform.anchorMax = new Vector2(1f, 0.5f);
                 metaTxt.rectTransform.offsetMin = new Vector2(14f, -24f);
@@ -457,12 +468,12 @@ namespace FE.Presentation
 
                 if (!isPrimary)
                 {
-                    Button eqBtn = PrepUiTheme.CreateButton("Equip", card.transform, "设主", 13f, PrepUiTheme.InkBgDark, PrepUiTheme.GoldBright, PrepUiTheme.GoldDim);
+                    Button eqBtn = PrepUiTheme.CreateButton("Equip", card.transform, "设主", 13f, PrepUiTheme.InkBgDark, legal ? PrepUiTheme.GoldBright : PrepUiTheme.TextMuted, PrepUiTheme.GoldDim);
+                    eqBtn.interactable = legal;
                     PrepUnitPanelCommon.PlaceRightSmallBtn(eqBtn, -76f, 62f, 32f);
                     eqBtn.onClick.AddListener(() =>
                     {
-                        st.TryPromoteWeaponToPrimary(slotIdx);
-                        NotifyChanged();
+                        if (st.TryPromoteWeaponToPrimary(slotIdx)) NotifyChanged();
                     });
                 }
 
@@ -483,18 +494,21 @@ namespace FE.Presentation
             {
                 int slotIdx = i;
                 ConsumableBackpackEntry entry = st.Consumables[i];
-                if (!Config.Item.TryGet(entry.ItemId, out ItemConfig it)) continue;
+                Config.Item.TryGet(entry.ItemId, out ItemConfig it);
 
                 Image card = PrepUiTheme.CreatePanel($"BpIt_{i}", backpackListRoot, PrepUiTheme.InkBgRow, PrepUiTheme.GoldDim);
                 card.gameObject.AddComponent<LayoutElement>().preferredHeight = 68f;
 
-                TMP_Text nameTxt = PrepUiTheme.CreateText("Name", card.transform, it.Name, 17f, PrepUiTheme.TextPrimary, TextAlignmentOptions.Left, FontStyles.Bold);
+                TMP_Text nameTxt = PrepUiTheme.CreateText("Name", card.transform, it?.Name ?? $"失效道具 #{entry.ItemId}", 17f, PrepUiTheme.TextPrimary, TextAlignmentOptions.Left, FontStyles.Bold);
                 nameTxt.rectTransform.anchorMin = new Vector2(0f, 0.5f);
                 nameTxt.rectTransform.anchorMax = new Vector2(1f, 0.5f);
                 nameTxt.rectTransform.offsetMin = new Vector2(14f, 4f);
                 nameTxt.rectTransform.offsetMax = new Vector2(-84f, 28f);
 
-                TMP_Text metaTxt = PrepUiTheme.CreateText("Meta", card.transform, $"战内消耗品  ·  剩余 {entry.RemainingUses}/{it.MaxUses} 次  ·  {it.Desc}", 13f, PrepUiTheme.SuccessGreen, TextAlignmentOptions.Left);
+                string itemType = it == null ? "配置已失效" : it.UsableInBattle ? "战内消耗品" : "整备代持，存库后使用";
+                string itemMeta = it == null ? itemType : $"{itemType}  ·  剩余 {entry.RemainingUses}/{it.MaxUses} 次  ·  {it.Desc}";
+                TMP_Text metaTxt = PrepUiTheme.CreateText("Meta", card.transform, itemMeta, 13f,
+                    it == null ? PrepUiTheme.TextMuted : PrepUiTheme.SuccessGreen, TextAlignmentOptions.Left);
                 metaTxt.rectTransform.anchorMin = new Vector2(0f, 0.5f);
                 metaTxt.rectTransform.anchorMax = new Vector2(1f, 0.5f);
                 metaTxt.rectTransform.offsetMin = new Vector2(14f, -24f);
@@ -524,23 +538,15 @@ namespace FE.Presentation
             }
 
             // Live combat stats preview for primary weapon
-            int traumaDelta = st.HasTrauma ? -2 : 0;
-            if (st.WeaponIds.Count > 0 && Config.Weapon.TryGet(st.WeaponIds[0], out WeaponConfig pw))
+            if (primary >= 0 && Config.Weapon.TryGet(st.WeaponIds[primary], out var pw))
             {
-                bool isMagic = pw.DamageType == DamageTypeCfg.Magical;
-                int baseAtk = (isMagic ? s.Matk : s.Patk) + traumaDelta;
-                int totalAtk = Math.Max(0, baseAtk + pw.Might);
-                int hitRate = Math.Max(0, pw.Hit + Math.Max(0, s.Dex + traumaDelta) * 2 + Math.Max(0, s.Lck + traumaDelta) / 2);
-                int wtPen = Math.Max(0, pw.Weight - s.Build);
-                int effAs = Math.Max(0, s.Spd - wtPen + traumaDelta);
-                string asColor = wtPen > 0 ? "#F25C5C" : "#5CD68A";
-                string penNote = wtPen > 0 ? $"（重-{wtPen}）" : "（无减速）";
-                string trNote = st.HasTrauma ? "  <color=#F25C5C>[含创伤-2]</color>" : string.Empty;
-
+                var panel = PrepShopService.ComputeWeaponEquipPreview(st, pw);
+                string attack = pw.DamageType == DamageTypeCfg.Magical ? "法攻" : "物攻";
+                string trauma = st.HasTrauma ? "  <color=#F25C5C>[含创伤-2]</color>" : string.Empty;
                 combatPreviewText.text =
-                    $"主手：<b>{pw.Name}</b>{trNote}\n" +
-                    $"{(isMagic ? "魔攻" : "物攻")} <color=#F5D67A>{totalAtk}</color>   ·   命中 <color=#F5D67A>{hitRate}</color>   ·   射程 {pw.MinRange}-{pw.MaxRange}\n" +
-                    $"体格 {s.Build} / 武器重 {pw.Weight}  →  实际攻速 <color={asColor}>{effAs}</color> <color={asColor}>{penNote}</color>";
+                    $"主手：<b>{pw.Name}</b>{trauma}    射程 {panel.RangeLabel.Current}    重量 {panel.Weight.Current}\n" +
+                    $"{attack} <color=#F5D67A>{panel.Atk.Current}</color>   ·   命中 {panel.Hit.Current}   ·   暴击 {panel.Crit.Current}\n" +
+                    $"实际攻速 <color=#F5D67A>{panel.AttackSpeed.Current}</color>   ·   回避 {panel.Avoid.Current}   ·   必避 {panel.Dodge.Current}";
             }
             else
             {

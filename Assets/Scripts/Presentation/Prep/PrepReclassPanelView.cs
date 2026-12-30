@@ -715,7 +715,7 @@ namespace FE.Presentation
             // Requirements & inline quick manual button
             var reqParts = new List<string>
             {
-                $"{(chk.MeetsLevel ? "<color=#5CD68A>✓</color>" : "<color=#F25C5C>✗</color>")} 等级 ≥ {targetCls.ReqLevel}"
+                $"{(chk.MeetsLevel ? "<color=#5CD68A>✓</color>" : "<color=#F25C5C>×</color>")} 等级 ≥ {targetCls.ReqLevel}"
             };
 
             quickManualItemId = 0;
@@ -728,7 +728,7 @@ namespace FE.Presentation
                     bool has = st.HasProficiency(p);
                     bool forb = st.IsForbiddenProficiency(p);
                     string suffix = forb ? "(禁修)" : string.Empty;
-                    reqParts.Add($"{(has ? "<color=#5CD68A>✓</color>" : "<color=#F25C5C>✗</color>")} 资质：{PrepUnitPanelCommon.WeaponCatLabel(p)}{suffix}");
+                    reqParts.Add($"{(has ? "<color=#5CD68A>✓</color>" : "<color=#F25C5C>×</color>")} 资质：{PrepUnitPanelCommon.WeaponCatLabel(p)}{suffix}");
 
                     if (!has && !forb && quickManualItemId == 0 && TryFindAvailableManual(p, out ItemConfig manualCfg))
                     {
@@ -789,8 +789,7 @@ namespace FE.Presentation
                 {
                     if (Config.Weapon.TryGet(st.WeaponIds[i], out WeaponConfig w))
                     {
-                        bool allowed = targetCls.EquippableWeapons != null && targetCls.EquippableWeapons.Contains(w.Category);
-                        if (!allowed)
+                        if (!st.CanEquipWeapon(w, targetCls, out _))
                         {
                             returned.Add($"《{w.Name}》");
                         }

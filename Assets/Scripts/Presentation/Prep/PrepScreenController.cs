@@ -60,6 +60,7 @@ namespace FE.Presentation
         private TMP_Text reclassSummaryText;
         private TMP_Text shopSummaryText;
         private RectTransform shopKinds, shopActions;
+        private Button firstMenuButton, shopButton, weapons, items, buy, sell;
         private PrepShopKind shopKind;
         private PrepShopAction shopAction;
         private PrepShopPanelView shopPanel;
@@ -212,6 +213,7 @@ namespace FE.Presentation
             var entries = PrepUiTheme.CreateRect("Entries", menuPanel.transform);
             PrepUiTheme.Stretch(entries, 20, 220, 20, 86);
             Button rosterBtn = CreateMenuEntryButton(entries, "RosterBtn", "◆ 出战编队 & 换位", 0, out rosterSummaryText, out _);
+            firstMenuButton = rosterBtn;
             rosterBtn.onClick.AddListener(() => SetMode(PrepMode.RosterAndSwap));
 
             Button deckBtn = CreateMenuEntryButton(entries, "DeckBtn", "◆ 牌组构筑 & XP", 1, out deckSummaryText, out deckAlertBadge);
@@ -226,19 +228,25 @@ namespace FE.Presentation
             Button reclassBtn = CreateMenuEntryButton(entries, "ReclassBtn", "◆ 转职 & 资质", 4, out reclassSummaryText, out _);
             reclassBtn.onClick.AddListener(() => SetMode(PrepMode.Reclass));
 
-            Button shopBtn = CreateMenuEntryButton(entries, "ShopBtn", "◆ 补给商店   ▶", 5, out shopSummaryText, out _);
-            shopKinds = Flyout(shopBtn.transform, "ShopKinds", 248);
-            var weapons = Choice(shopKinds, "武器屋", "剑枪斧弓弩魔导", 0);
-            var items = Choice(shopKinds, "道具屋", "药水·药膏·证·教材", 1);
+            shopButton = CreateMenuEntryButton(entries, "ShopBtn", "◆ 补给商店   ▶", 5, out shopSummaryText, out _);
+            shopKinds = Flyout(shopButton.transform, "ShopKinds", 248, 24f);
+            weapons = Choice(shopKinds, "武器屋", "剑枪斧弓弩魔导", 0);
+            items = Choice(shopKinds, "道具屋", "药水·药膏·证·教材", 1);
             shopActions = Flyout(shopKinds, "ShopActions", 156);
             weapons.onClick.AddListener(() => SelectShop(PrepShopKind.Armory, 1));
             items.onClick.AddListener(() => SelectShop(PrepShopKind.ItemShop, .5f));
-            Choice(shopActions, "购买", null, 0).onClick.AddListener(() => EnterShop(PrepShopAction.Buy));
-            Choice(shopActions, "出售", null, 1).onClick.AddListener(() => EnterShop(PrepShopAction.Sell));
-            shopBtn.onClick.AddListener(() =>
+            buy = Choice(shopActions, "购买", null, 0);
+            buy.onClick.AddListener(() => EnterShop(PrepShopAction.Buy));
+            sell = Choice(shopActions, "出售", null, 1);
+            sell.onClick.AddListener(() => EnterShop(PrepShopAction.Sell));
+            LinkChoices(weapons, items);
+            LinkChoices(buy, sell);
+            shopButton.onClick.AddListener(() =>
             {
+                if (PrepShopPanelView.CancelPressed) return;
                 shopActions.gameObject.SetActive(false);
                 shopKinds.gameObject.SetActive(!shopKinds.gameObject.activeSelf);
+                if (shopKinds.gameObject.activeSelf) weapons.Select();
             });
 
             shopPanel = PrepUiTheme.CreateRect("ShopPanel", root).gameObject.AddComponent<PrepShopPanelView>();
@@ -338,12 +346,12 @@ namespace FE.Presentation
             saveLoadModal.Close();
         }
 
-        private static RectTransform Flyout(Transform parent, string name, float width)
+        private static RectTransform Flyout(Transform parent, string name, float width, float gap = 4f)
         {
             var rect = PrepUiTheme.CreatePanel(name, parent, PrepUiTheme.InkBgDark, PrepUiTheme.GoldBorder).rectTransform;
             rect.anchorMin = rect.anchorMax = Vector2.one;
             rect.pivot = Vector2.up;
-            rect.anchoredPosition = Vector2.zero;
+            rect.anchoredPosition = new Vector2(gap, 0);
             rect.sizeDelta = new Vector2(width, 136);
             rect.gameObject.SetActive(false);
             return rect;
@@ -354,6 +362,7 @@ namespace FE.Presentation
             var button = PrepUiTheme.CreateButton(title, parent,
                 detail == null ? title : $"{title}  ▶\n<size=14><color=#BEC7D6>{detail}</color></size>",
                 19, PrepUiTheme.InkBgRow, PrepUiTheme.GoldBright, PrepUiTheme.GoldDim);
+            HighlightMenuFocus(button);
             var rect = (RectTransform)button.transform;
             rect.anchorMin = new Vector2(0, .5f - row * .5f);
             rect.anchorMax = new Vector2(1, 1 - row * .5f);
@@ -362,11 +371,29 @@ namespace FE.Presentation
             return button;
         }
 
+        private static void HighlightMenuFocus(Button button)
+        {
+            var colors = button.colors;
+            button.image.color = PrepUiTheme.InkBgRowSelected;
+            colors.normalColor = new Color(.63f, .62f, .62f, .93f);
+            colors.selectedColor = Color.white;
+            colors.highlightedColor = new Color(.86f, .86f, .86f);
+            button.colors = colors;
+        }
+
+        private static void LinkChoices(Button first, Button second)
+        {
+            first.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = second };
+            second.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = first };
+        }
+
         private void SelectShop(PrepShopKind kind, float top)
         {
+            if (PrepShopPanelView.CancelPressed) return;
             shopKind = kind;
             shopActions.anchorMin = shopActions.anchorMax = new Vector2(1, top);
             shopActions.gameObject.SetActive(true);
+            buy.Select();
         }
 
         private void CloseFlyouts()
@@ -377,6 +404,7 @@ namespace FE.Presentation
 
         private void EnterShop(PrepShopAction action)
         {
+            if (PrepShopPanelView.CancelPressed) return;
             shopAction = action;
             SetMode(PrepMode.Shop);
         }
@@ -404,6 +432,7 @@ namespace FE.Presentation
             out TMP_Text alertBadge)
         {
             Button btn = PrepUiTheme.CreateButton(name, parent, null, 20f, PrepUiTheme.InkBgRow, PrepUiTheme.TextPrimary, PrepUiTheme.GoldDim);
+            HighlightMenuFocus(btn);
             var rect = (RectTransform)btn.transform;
             rect.anchorMin = new Vector2(0, (6 - row) / 7f);
             rect.anchorMax = new Vector2(1, (7 - row) / 7f);
@@ -442,7 +471,8 @@ namespace FE.Presentation
         public void SetMode(PrepMode mode)
         {
             CloseFlyouts();
-            if (currentMode == PrepMode.Shop)
+            bool returningFromShop = currentMode == PrepMode.Shop;
+            if (returningFromShop)
             {
                 campaignGold = shopPanel.Gold;
                 shopPanel.gameObject.SetActive(false);
@@ -549,6 +579,7 @@ namespace FE.Presentation
 
             if (mode == PrepMode.MainMenu)
             {
+                (returningFromShop ? shopButton : firstMenuButton).Select();
                 HideHoverPanels();
                 RefreshSpawnHighlights(true);
             }
@@ -607,13 +638,14 @@ namespace FE.Presentation
             topStripMetaText.text = $"目标：{objText}   |   回溯次数：{rewindText}   |   战役XP上限：{session.CampaignXpCap}   |   金币：{campaignGold} G";
 
             Config.Character.TryGet(session.CommanderId, out CharacterConfig cmdCh);
-            rosterSummaryText.text = $"{session.DeployedCount}/{session.MaxDeployLimit} 人 · 主帅：{(cmdCh != null ? cmdCh.Name : "-")}";
+            rosterSummaryText.text = $"{session.DeployedCount}/{session.MaxDeployLimit} 人 · 主帅：{(cmdCh != null ? cmdCh.Name : "失效角色")}";
 
+            bool ready = session.CanStartBattle(out _);
             LubanDeckValidationResult val = session.CurrentValidation;
             deckSummaryText.text = $"自选 {val.CurrentCustomCount}/{val.RequiredCustomCount} · XP {val.UsedXp}/{val.CampaignXpCap}";
             deckSummaryText.color = val.IsValid ? PrepUiTheme.SuccessGreen : PrepUiTheme.ErrorRed;
             deckAlertBadge.gameObject.SetActive(!val.IsValid);
-            startBattleAlertText.gameObject.SetActive(!val.IsValid);
+            startBattleAlertText.gameObject.SetActive(!ready);
 
             int traumaCount = session.GetDeployedTraumaCount();
             inventorySummaryText.text = traumaCount > 0
@@ -627,6 +659,7 @@ namespace FE.Presentation
             for (int i = 0; i < session.RosterCharacterIds.Count; i++)
             {
                 CharacterProgressionState st = session.RosterState.GetOrCreateCharacter(session.RosterCharacterIds[i]);
+                if (st == null) continue;
                 totalUnlockedMastery += st.UnlockedMasteryPassiveIds.Count;
                 for (int c = 0; c < Config.Class.List.Count; c++)
                 {
@@ -648,7 +681,7 @@ namespace FE.Presentation
                 : $"转职对比 / 资质教材 · 大师证 ×{sealQty}";
             reclassSummaryText.color = reclassReadyCount > 0 ? PrepUiTheme.SuccessGreen : PrepUiTheme.TextSecondary;
 
-            if (val.IsValid)
+            if (ready)
             {
                 mainToastText.text = string.Empty;
             }
@@ -752,6 +785,9 @@ namespace FE.Presentation
 
             if (inputRouter != null)
             {
+                inputRouter.NavigationStepRequested += OnShopNavigation;
+                inputRouter.PreviousTargetRequested += OnPreviousShopTarget;
+                inputRouter.NextTargetRequested += OnNextShopTarget;
                 inputRouter.SubmitRequested += OnSubmitRequested;
                 inputRouter.CancelRequested += OnCancelOrEscapeRequested;
                 inputRouter.EscapeRequested += OnCancelOrEscapeRequested;
@@ -775,6 +811,9 @@ namespace FE.Presentation
 
             if (inputRouter != null)
             {
+                inputRouter.NavigationStepRequested -= OnShopNavigation;
+                inputRouter.PreviousTargetRequested -= OnPreviousShopTarget;
+                inputRouter.NextTargetRequested -= OnNextShopTarget;
                 inputRouter.SubmitRequested -= OnSubmitRequested;
                 inputRouter.CancelRequested -= OnCancelOrEscapeRequested;
                 inputRouter.EscapeRequested -= OnCancelOrEscapeRequested;
@@ -801,8 +840,30 @@ namespace FE.Presentation
             }
         }
 
+        private void OnShopNavigation(GridDirection direction)
+        {
+            if (currentMode == PrepMode.Shop) shopPanel.Navigate(direction);
+        }
+
+        private void OnPreviousShopTarget()
+        {
+            if (currentMode == PrepMode.Shop) shopPanel.Step(-1);
+        }
+
+        private void OnNextShopTarget()
+        {
+            if (currentMode == PrepMode.Shop) shopPanel.Step(1);
+        }
+
         private void OnSubmitRequested()
         {
+            // World clicks also emit submit. UI clicks use their own handlers.
+            if (currentMode == PrepMode.Shop && !Input.GetMouseButtonDown(0))
+            {
+                shopPanel.Submit();
+                return;
+            }
+
             if (currentMode != PrepMode.RosterAndSwap)
             {
                 return;
@@ -875,7 +936,9 @@ namespace FE.Presentation
             }
             if (currentMode == PrepMode.MainMenu && shopKinds.gameObject.activeSelf)
             {
-                (shopActions.gameObject.activeSelf ? shopActions : shopKinds).gameObject.SetActive(false);
+                bool choosingAction = shopActions.gameObject.activeSelf;
+                (choosingAction ? shopActions : shopKinds).gameObject.SetActive(false);
+                (choosingAction ? (shopKind == PrepShopKind.Armory ? weapons : items) : shopButton).Select();
                 return;
             }
             if (saveLoadModal != null && saveLoadModal.IsOpen)

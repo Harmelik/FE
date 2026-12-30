@@ -286,26 +286,27 @@ namespace FE.Presentation
             });
 
             // Weapon triangle diamond icon
-            if (ch.InitWeaponIds != null && ch.InitWeaponIds.Count > 0)
+            int primary = st?.EquippedWeaponIndex ?? -1;
+            string weaponSummary = "<color=#FF6969>无可用主手</color>";
+            if (primary >= 0 && Config.Weapon.TryGet(st.WeaponIds[primary], out var wCfg))
             {
-                if (Config.Weapon.TryGet(ch.InitWeaponIds[0], out WeaponConfig wCfg))
+                var panel = PrepShopService.ComputeWeaponEquipPreview(st, wCfg);
+                weaponSummary = $"{wCfg.Name} · 攻 {panel.Atk.Current} 命 {panel.Hit.Current} 速 {panel.AttackSpeed.Current} 避 {panel.Avoid.Current}";
+                WeaponProfile wp = LubanBattleFactory.CreateWeaponProfile(wCfg);
+                BattleHudIconCatalog.ResolveWeaponDisplayInfo(wp, out WeaponTriangleColor triColor, out bool isReaver);
+                Sprite wIcon = BattleHudIconCatalog.GetWeaponDiamondSprite(wp.Category, triColor, isReaver);
+                if (wIcon != null)
                 {
-                    WeaponProfile wp = LubanBattleFactory.CreateWeaponProfile(wCfg);
-                    BattleHudIconCatalog.ResolveWeaponDisplayInfo(wp, out WeaponTriangleColor triColor, out bool isReaver);
-                    Sprite wIcon = BattleHudIconCatalog.GetWeaponDiamondSprite(wp.Category, triColor, isReaver);
-                    if (wIcon != null)
-                    {
-                        RectTransform iconRect = PrepUiTheme.CreateRect("WpnIcon", row.transform);
-                        iconRect.anchorMin = new Vector2(0f, 0.5f);
-                        iconRect.anchorMax = new Vector2(0f, 0.5f);
-                        iconRect.pivot = new Vector2(0f, 0.5f);
-                        iconRect.anchoredPosition = new Vector2(52f, 0f);
-                        iconRect.sizeDelta = new Vector2(34f, 34f);
-                        Image img = iconRect.gameObject.AddComponent<Image>();
-                        img.sprite = wIcon;
-                        img.preserveAspect = true;
-                        img.raycastTarget = false;
-                    }
+                    RectTransform iconRect = PrepUiTheme.CreateRect("WpnIcon", row.transform);
+                    iconRect.anchorMin = new Vector2(0f, 0.5f);
+                    iconRect.anchorMax = new Vector2(0f, 0.5f);
+                    iconRect.pivot = new Vector2(0f, 0.5f);
+                    iconRect.anchoredPosition = new Vector2(52f, 0f);
+                    iconRect.sizeDelta = new Vector2(34f, 34f);
+                    Image img = iconRect.gameObject.AddComponent<Image>();
+                    img.sprite = wIcon;
+                    img.preserveAspect = true;
+                    img.raycastTarget = false;
                 }
             }
 
@@ -318,7 +319,10 @@ namespace FE.Presentation
                 }
             }
 
-            TMP_Text nameTxt = PrepUiTheme.CreateText("Name", row.transform, ch.Name, 17f, isDeployed ? PrepUiTheme.TextPrimary : PrepUiTheme.TextMuted, TextAlignmentOptions.Left, FontStyles.Bold);
+            TMP_Text nameTxt = PrepUiTheme.CreateText("Name", row.transform, $"{ch.Name}   <size=78%>{weaponSummary}</size>", 17f, isDeployed ? PrepUiTheme.TextPrimary : PrepUiTheme.TextMuted, TextAlignmentOptions.Left, FontStyles.Bold);
+            nameTxt.enableAutoSizing = true;
+            nameTxt.fontSizeMin = 11;
+            nameTxt.fontSizeMax = 17;
             nameTxt.rectTransform.anchorMin = new Vector2(0f, 0.5f);
             nameTxt.rectTransform.anchorMax = new Vector2(1f, 0.5f);
             nameTxt.rectTransform.offsetMin = new Vector2(96f, 2f);
