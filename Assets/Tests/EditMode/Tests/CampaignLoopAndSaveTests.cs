@@ -147,6 +147,12 @@ namespace FE.Tests
             var proc = new BattleCommandProcessor(ctx);
             Assert.IsTrue(proc.Execute(new MoveAndUseItemCommand(hero.Id, hero.CurGrid, vulnSlot)).IsSuccess);
 
+            BattleUnit boss = ctx.Units.AllUnits.First(u => u.Fac == Faction.Enemy && u.IsBoss);
+            boss.ApplyDamage(boss.CurHP);
+            BattleUnit finisher = ctx.Units.AllUnits.First(u => u.Fac == Faction.Player && !u.HasActed);
+            Assert.IsTrue(proc.Execute(new MoveAndWaitCommand(finisher.Id, finisher.CurGrid)).IsSuccess);
+            Assert.AreEqual(BattleOutcomeType.PlayerVictory, ctx.Turns.CurrentOutcome.Type);
+
             BattleSettlementReport report = BattleSettlementService.ApplyVictorySettlement(campaign, prep, ctx, 0);
             Assert.AreEqual(2, report.NextStageId);
             Assert.AreEqual(2, campaign.CurrentStageId);
