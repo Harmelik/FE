@@ -225,6 +225,10 @@ namespace FE.Core
                 context.RecordProgressionGain(gainEvt);
             }
 
+            // Recoil can kill the recipient, and chest EXP must not change the combat award.
+            if (defender.IsDead) MapInteractableQuery.RecoverStolenChest(context, defender, attacker);
+            if (attacker.IsDead) MapInteractableQuery.RecoverStolenChest(context, attacker, defender);
+
             return new CombatAttackResult(
                 attacker.Id,
                 defender.Id,
@@ -339,7 +343,7 @@ namespace FE.Core
                     target.ApplyDamageDetailed(
                         afterMitigationFinal,
                         out hpDamage,
-                        out shieldAbsorbed, striker);
+                        out shieldAbsorbed, deferLoot: true);
 
                     if (strikeCtx.LifestealPct > 0 && hpDamage > 0 && !striker.IsDead)
                     {

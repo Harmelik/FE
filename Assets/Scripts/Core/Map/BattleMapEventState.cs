@@ -16,8 +16,9 @@ namespace FE.Core
         public GridCoord Grid { get; }
         public int? InteractableId { get; }
         public UnitId? KillerUnitId { get; }
+        public int ConvoyItemCount { get; }
 
-        internal EnemyMapEvent(EnemyMapEventKind kind, int turn, BattleUnit enemy, int? pointId, UnitId? killer)
+        internal EnemyMapEvent(EnemyMapEventKind kind, int turn, BattleUnit enemy, int? pointId, UnitId? killer, int convoyItemCount)
         {
             Kind = kind;
             TurnNumber = turn;
@@ -25,6 +26,7 @@ namespace FE.Core
             Grid = enemy.CurGrid;
             InteractableId = pointId;
             KillerUnitId = killer;
+            ConvoyItemCount = convoyItemCount;
         }
     }
     public enum ReinforcementStatus { Pending, Triggered, Spawned, Cancelled }
@@ -122,8 +124,8 @@ namespace FE.Core
         }
 
         internal void RecordEnemyAction(EnemyMapEventKind kind, int turn, BattleUnit enemy,
-            int? pointId = null, UnitId? killer = null) =>
-            enemyActionLog.Add(new EnemyMapEvent(kind, turn, enemy, pointId, killer));
+            int? pointId = null, UnitId? killer = null, int convoyItemCount = 0) =>
+            enemyActionLog.Add(new EnemyMapEvent(kind, turn, enemy, pointId, killer, convoyItemCount));
 
         public MapInteractable GetInteractable(int id) => Interactables.FirstOrDefault(i => i.Id == id);
 

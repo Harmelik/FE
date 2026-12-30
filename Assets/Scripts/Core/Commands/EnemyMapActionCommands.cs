@@ -30,7 +30,7 @@ namespace FE.Core
         protected override Action Prepare(BattleContext context, BattleUnit unit)
         {
             if (!CanPerform(unit, EnemyAiActionPolicy.LootAndEscape) || unit.StolenChestIds.Count != 0) return null;
-            var chest = MapInteractableQuery.Intact(context, StageInteractableKindCfg.Chest)
+            var chest = MapInteractableQuery.StealableChests(context)
                 .FirstOrDefault(p => p.Grid == Destination);
             if (chest == null) return null;
 
@@ -77,7 +77,7 @@ namespace FE.Core
             if (!CanPerform(unit, EnemyAiActionPolicy.LootAndEscape) || !context.EnemyEscapeGrids.Contains(Destination))
                 return null;
             var chest = unit.StolenChestId is int id ? context.MapEvents.GetInteractable(id) : null;
-            if (chest == null && MapInteractableQuery.Intact(context, StageInteractableKindCfg.Chest).Any()) return null;
+            if (chest == null && MapInteractableQuery.StealableChests(context).Any()) return null;
             return () =>
             {
                 if (chest != null) chest.Status = MapInteractableStatus.Lost;

@@ -262,9 +262,12 @@ namespace FE.Presentation
                 gridMapView.RefreshOverlay(context.Map, trap.TrapGrid);
                 combatPresentation?.ShowCardFeedback(
                     enemyView.transform.position,
-                    $"中陷阱！禁足{trap.RootTurns}回合",
+                    enemy.IsDead ? "致命陷阱！" : $"中陷阱！禁足{trap.RootTurns}回合",
                     new Color(1f, 0.72f, 0.24f, 1f));
-                yield return enemyView.PlayHitReaction().WaitForCompletion();
+                if (enemy.IsDead)
+                    yield return enemyView.PlayDefeat(BattlePresentationSettings.ScaleDuration(0.32f)).WaitForCompletion();
+                else
+                    yield return enemyView.PlayHitReaction().WaitForCompletion();
             }
 
             cameraController?.ClearTrackedTarget();

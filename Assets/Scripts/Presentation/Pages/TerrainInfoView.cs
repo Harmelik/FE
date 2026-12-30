@@ -52,8 +52,12 @@ namespace FE.Presentation
             Hide();
         }
 
-        internal const string EnemyEscapeDescription =
-            "⮌ 敌方逃跑点\n携带赃物的敌方盗贼抵达此格后将撤离战场，其携带战利品永久丢失。";
+        internal static string MarkerTitle(string title, Color color) =>
+            $"<color=#{ColorUtility.ToHtmlStringRGB(color)}>{title}</color>";
+
+        internal static readonly string EnemyEscapeDescription =
+            MarkerTitle("← 敌方逃跑点", BattleMapMarkerView.EnemyExitColor) +
+            "\n携带赃物的敌方盗贼抵达此格后将撤离战场，其携带战利品永久丢失。";
         private UnityEngine.UI.Image markerPanel;
         private TMP_Text markerText;
 
@@ -79,6 +83,7 @@ namespace FE.Presentation
                 markerPanel.raycastTarget = false;
                 markerText = BattleDialogueOverlayView.Label(markerPanel.transform, "", 18, PrepUiTheme.GoldBright,
                     0, 0, PanelWidth - 34, 34);
+                markerText.richText = true;
             }
             markerPanel.gameObject.SetActive(!string.IsNullOrEmpty(marker));
             markerText.text = marker;

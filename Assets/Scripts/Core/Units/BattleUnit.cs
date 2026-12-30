@@ -630,9 +630,9 @@ namespace FE.Core
             int amount,
             out int hpDamage,
             out int shieldAbsorbed)
-            => ApplyDamageDetailed(amount, out hpDamage, out shieldAbsorbed, null);
+            => ApplyDamageDetailed(amount, out hpDamage, out shieldAbsorbed, deferLoot: false);
 
-        internal void ApplyDamageDetailed(int amount, out int hpDamage, out int shieldAbsorbed, BattleUnit source)
+        internal void ApplyDamageDetailed(int amount, out int hpDamage, out int shieldAbsorbed, bool deferLoot)
         {
             hpDamage = 0;
             shieldAbsorbed = 0;
@@ -692,8 +692,8 @@ namespace FE.Core
                 CurHP = Math.Max(0, CurHP - remaining);
                 UpdateRecoveryMode();
                 hpDamage = remaining;
-                if (IsDead && lootContext != null && lootContext.Units.GetUnitById(Id) == this)
-                    MapInteractableQuery.RecoverStolenChest(lootContext, this, source);
+                if (!deferLoot && IsDead && lootContext != null && lootContext.Units.GetUnitById(Id) == this)
+                    MapInteractableQuery.RecoverStolenChest(lootContext, this, null);
             }
         }
 
@@ -855,13 +855,14 @@ namespace FE.Core
                 return;
             }
 
-            for (int i = 0; i < statuses.Count && !IsDead; i++)
+            // Damage may remove an earlier shield. Preserve the original tick order.
+            foreach (var entry in statuses.ToArray())
             {
-                UnitStatusInstance entry = statuses[i];
+                if (IsDead) break;
                 int rawDamage = 0;
                 if (entry.Type == UnitStatusType.PercentMaxHpDot)
                 {
-                    rawDamage = Math.Max(1, BaseStats.MaxHP * Math.Max(0, entry.Value) / 100);
+                    rawDamage = PercentMaxHpDamage(entry.Value);
                 }
                 else if (entry.Type == UnitStatusType.Poisoned)
                 {
@@ -892,6 +893,9 @@ namespace FE.Core
                     IsDead));
             }
         }
+
+        internal int PercentMaxHpDamage(int percent) =>
+            (int)Math.Clamp((long)BaseStats.MaxHP * percent / 100, 1, int.MaxValue);
 
         internal void AddShield(int amount, int durationTurns = 1)
         {

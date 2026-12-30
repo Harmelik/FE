@@ -38,6 +38,7 @@ namespace FE.Core
             int energyGained = 0;
             bool dealtUnitSkillDamage = false;
             int totalSkillExpGain = 0;
+            List<BattleUnit> defeatedCarriers = null;
             int totalSkillMasteryGain = 0;
             int skillKills = 0;
             bool allowUnitSkillExp = profile.CastMode == CardCastMode.UnitSkill &&
@@ -122,12 +123,14 @@ namespace FE.Core
                             victim.ApplyDamageDetailed(
                                 rawDamage,
                                 out int hpDamage,
-                                out int absorbed, caster);
+                                out int absorbed, deferLoot: true);
                             EnemyAiAggro.OnHit(context, victim);
                             bool defeated = victim.IsDead;
 
                             if (defeated)
                             {
+                                if (victim.StolenChestId.HasValue)
+                                    (defeatedCarriers ??= new List<BattleUnit>()).Add(victim);
                                 context.Units.RemoveFromBoard(victim);
                                 energyGained += context.Energy.Gain(
                                     context.Energy.Rules.KillBonusGain);
@@ -280,6 +283,10 @@ namespace FE.Core
                 }
                 context.RecordProgressionGain(gainEvt);
             }
+
+            if (defeatedCarriers != null)
+                foreach (var carrier in defeatedCarriers)
+                    MapInteractableQuery.RecoverStolenChest(context, carrier, caster);
 
             if (profile.CastMode == CardCastMode.UnitSkill && caster != null)
             {

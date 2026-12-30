@@ -119,17 +119,23 @@ namespace FE.Core
                 int rootTurns = overlay.Power > 0 ? overlay.Power : 2;
                 int dotPercent = overlay.SecondaryPower > 0 ? overlay.SecondaryPower : 20;
                 // Player snares deal one immediate bleed tick before applying their timed effects.
+                int bleedTurns = rootTurns;
                 if (unit.Fac == Faction.Enemy && overlay.OwnerFaction == Faction.Player)
                 {
-                    unit.ApplyDamage((int)Math.Clamp((long)unit.BaseStats.MaxHP * dotPercent / 100, 1, int.MaxValue));
+                    unit.ApplyDamage(unit.PercentMaxHpDamage(dotPercent));
+                    bleedTurns--;
                     if (unit.IsDead) context.Units.RemoveFromBoard(unit);
                 }
-                unit.AddStatus(new UnitStatusInstance(UnitStatusType.Rooted, value: 1,
-                    remainingTurns: rootTurns, scope: StatusScope.MultiTurn,
-                    stackMode: StatusStackMode.RefreshDuration, sourceId: "trap_root"));
-                unit.AddStatus(new UnitStatusInstance(UnitStatusType.PercentMaxHpDot, value: dotPercent,
-                    remainingTurns: rootTurns, scope: StatusScope.MultiTurn,
-                    stackMode: StatusStackMode.RefreshDuration, sourceId: "trap_bleed"));
+                if (!unit.IsDead)
+                {
+                    unit.AddStatus(new UnitStatusInstance(UnitStatusType.Rooted, value: 1,
+                        remainingTurns: rootTurns, scope: StatusScope.MultiTurn,
+                        stackMode: StatusStackMode.RefreshDuration, sourceId: "trap_root"));
+                    if (bleedTurns > 0)
+                        unit.AddStatus(new UnitStatusInstance(UnitStatusType.PercentMaxHpDot, value: dotPercent,
+                            remainingTurns: bleedTurns, scope: StatusScope.MultiTurn,
+                            stackMode: StatusStackMode.RefreshDuration, sourceId: "trap_bleed"));
+                }
                 trapTrigger = new MovementTrapTriggerResult(unit.Id, step, rootTurns, dotPercent, interrupted: true);
             }
             return true;

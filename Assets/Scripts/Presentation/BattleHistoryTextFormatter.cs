@@ -4,6 +4,34 @@ namespace FE.Presentation
 {
     public static class BattleHistoryTextFormatter
     {
+        internal static bool TryDescribeMapAction(BattleHistoryEntry entry, out string action, out string location)
+        {
+            location = entry.Destination is GridCoord grid ? $"({grid.x}, {grid.y})" : string.Empty;
+            action = entry.PrimaryActionType switch
+            {
+                BattleHistoryActionType.StealChest => "盗取宝箱",
+                BattleHistoryActionType.RazeVillage => "摧毁村庄",
+                BattleHistoryActionType.EnemyEscape => "从敌方逃跑点撤离",
+                BattleHistoryActionType.Seize => "压制据点",
+                BattleHistoryActionType.Escape => "撤离战场",
+                BattleHistoryActionType.Interact => "探索据点",
+                _ => null
+            };
+            if (!entry.InterruptedByTrap) return action != null;
+            action ??= entry.PrimaryActionType switch
+            {
+                BattleHistoryActionType.PlayCard => "单位技",
+                BattleHistoryActionType.Attack => "攻击",
+                BattleHistoryActionType.HealAlly => "治疗",
+                BattleHistoryActionType.UseItem => "使用道具",
+                BattleHistoryActionType.Trade => "交换",
+                _ => "移动"
+            };
+            action += "中断";
+            location = "触发陷阱，停在" + location;
+            return true;
+        }
+
         public static string Format(
             BattleHistoryEntry entry,
             BattleContext context)
@@ -35,25 +63,14 @@ namespace FE.Presentation
                 context,
                 entry.ActorUnitId);
 
+            if (TryDescribeMapAction(entry, out string action, out string location))
+                return $"{actorName} · {action}  {location}";
+
             switch (entry.PrimaryActionType)
             {
                 case BattleHistoryActionType.Attack:
                     return FormatAttack(entry, context, actorName);
 
-                case BattleHistoryActionType.PlayCard:
-                    return $"{actorName}触发陷阱，单位技中断";
-                case BattleHistoryActionType.Seize:
-                    return $"{actorName}压制据点";
-                case BattleHistoryActionType.Escape:
-                    return $"{actorName}撤离战场";
-                case BattleHistoryActionType.StealChest:
-                    return $"{actorName}盗走宝箱";
-                case BattleHistoryActionType.RazeVillage:
-                    return $"{actorName}摧毁村庄";
-                case BattleHistoryActionType.EnemyEscape:
-                    return $"{actorName}从敌方逃跑点撤离";
-                case BattleHistoryActionType.Interact:
-                    return $"{actorName}探索据点";
                 case BattleHistoryActionType.Wait:
                     return FormatWait(entry, context, actorName);
 

@@ -529,6 +529,8 @@ namespace FE.Presentation
                 battleSelectionController,
                 battleCardInteractionController);
             RewindCoordinator.Markers = markers;
+            RewindCoordinator.Events = battleEvents;
+            RewindCoordinator.Objectives = objectiveHudView;
             enemyAiDebugView = GetComponent<EnemyAiDebugView>();
             if (enemyAiDebugView == null)
             {

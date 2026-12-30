@@ -27,7 +27,8 @@ namespace FE.Presentation
         internal Action HandRewardRecovered { get; set; }
         private int enemyCursor;
         private int cursor, page, openedFrame, lastAdvance = -1;
-        private bool showing, announcing;
+        private bool showing, previewing;
+        private float reportElapsed;
         private Action cancel, afterDialogue;
         private bool savedNavigation;
         private EventSystem events;
@@ -113,56 +114,63 @@ namespace FE.Presentation
 
         public void Report(string message)
         {
-            if (string.IsNullOrWhiteSpace(message)) return;
+            if (previewing || string.IsNullOrWhiteSpace(message)) return;
             messages.Enqueue(message);
-            if (!announcing) reportRoutine = StartCoroutine(ShowReports());
+        }
+
+        internal void SetPreviewing(bool active)
+        {
+            previewing = active;
+            if (active) toast.alpha = 0;
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private float debugRemaining;
+
         internal void ReportDebugImmediate(string message)
         {
-            if (string.IsNullOrWhiteSpace(message) || notice == null || toast == null) return;
-            messages.Clear();
-            if (announcing)
-            {
-                notice.text = message;
-                toast.alpha = 1f;
-                return;
-            }
-            Report(message);
+            if (previewing || string.IsNullOrWhiteSpace(message) || notice == null || toast == null) return;
+            debugRemaining = 3.1f;
+            notice.text = message;
+            toast.alpha = 1f;
         }
 #endif
 
-        private Coroutine reportRoutine;
-
         private void StopReports()
         {
-            if (reportRoutine != null) StopCoroutine(reportRoutine);
-            reportRoutine = null;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            debugRemaining = 0;
+#endif
             messages.Clear();
-            announcing = false;
+            reportElapsed = 0;
             toast.alpha = 0;
             notice.text = string.Empty;
         }
 
-        private IEnumerator ShowReports()
+        private void UpdateReports()
         {
-            announcing = true;
-            while (messages.Count > 0)
+            if (previewing) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (debugRemaining > 0)
             {
-                notice.text = messages.Dequeue();
-                for (float t = 0; t < 3.1f; t += Time.unscaledDeltaTime)
-                {
-                    toast.alpha = Mathf.Clamp01(Mathf.Min(t, 3.1f - t) / .15f);
-                    yield return null;
-                }
-                toast.alpha = 0;
+                debugRemaining -= Time.unscaledDeltaTime;
+                toast.alpha = debugRemaining > 0 ? 1f : 0f;
+                return;
             }
-            announcing = false;
+#endif
+            // Keep the current report in the queue until its visible time is exhausted.
+            if (messages.Count == 0) return;
+            notice.text = messages.Peek();
+            reportElapsed += Time.unscaledDeltaTime;
+            toast.alpha = Mathf.Clamp01(Mathf.Min(reportElapsed, 3.1f - reportElapsed) / .15f);
+            if (reportElapsed < 3.1f) return;
+            messages.Dequeue();
+            reportElapsed = 0;
         }
 
         public void Sync(BattleContext battle)
         {
+            if (previewing) return;
             var actions = battle.MapEvents.EnemyActionLog;
             if (enemyCursor > actions.Count)
             {
@@ -186,23 +194,22 @@ namespace FE.Presentation
                         bool hand = HasReward(point, StageRewardKindCfg.CardToHand);
                         refreshHand |= hand;
                         string destination = hand ? "卡牌已入手牌" : "";
-                        if (HasReward(point, StageRewardKindCfg.CardUnlockPool)) destination += "  已解锁构筑卡";
+                        destination += BattleInventoryOverflowModalView.UnlockNotice(point);
                         if (HasReward(point, StageRewardKindCfg.Weapon) || HasReward(point, StageRewardKindCfg.Item))
                         {
-                            var killer = action.KillerUnitId is UnitId uid ? battle.Units.GetUnitById(uid) : null;
-                            if (killer?.Fac != Faction.Player || !killer.IsOnBoard) destination += "  物品已入库";
-                            else if (killer.Inventory.Count < BattleUnit.MaxInventoryCapacity) destination += "  物品已入背包";
-                            else destination += "  背包已满，超额物品入库";
+                            destination += action.ConvoyItemCount == 0
+                                ? "  物品已入背包"
+                                : $"  {action.ConvoyItemCount} 件送入运输队";
                         }
                         Report($"★ 击破{name}，夺回《{reward}》！{destination}");
                         break;
                     case EnemyMapEventKind.Escaped:
                         Report(point == null ? $"• {name}已从敌方逃跑点撤离战场。"
-                            : $"✕ {name}携《{reward}》逃离战场，战利品已永久丢失！");
+                            : $"× {name}携《{reward}》逃离战场，战利品已永久丢失！");
                         break;
                     case EnemyMapEventKind.VillageDestroyed:
                         var title = string.IsNullOrWhiteSpace(point?.Title) ? "村庄" : point.Title;
-                        Report($"✕ {name}摧毁了{title}，村庄奖励已永久作废！");
+                        Report($"× {name}摧毁了{title}，村庄奖励已永久作废！");
                         break;
                 }
             }
@@ -368,6 +375,8 @@ namespace FE.Presentation
 
         private void LateUpdate()
         {
+            UpdateReports();
+            if (previewing) return;
             // Keep Unity's automatic Submit disabled until every Update has consumed the closing press.
             if (!Pending && cancel == null && !LevelUpBlocks)
             {
@@ -377,8 +386,12 @@ namespace FE.Presentation
             if (choices.Count == 0 || events == null || LevelUpBlocks) return;
             var selected = events.currentSelectedGameObject;
             if (selected == choices[focusIndex].gameObject) return;
-            int clicked = selected != null ? choices.IndexOf(selected.GetComponent<Button>()) : -1;
-            if (clicked >= 0 && choices[clicked].IsInteractable()) focusIndex = clicked;
+            for (int i = 0; i < choices.Count; i++)
+            {
+                if (choices[i].gameObject != selected) continue;
+                if (choices[i].IsInteractable()) focusIndex = i;
+                break;
+            }
             Focus(choices[focusIndex]);
         }
 

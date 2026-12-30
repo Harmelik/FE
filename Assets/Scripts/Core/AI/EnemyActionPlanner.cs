@@ -114,7 +114,7 @@ namespace FE.Core
             {
                 case EnemyAiActionPolicy.LootAndEscape:
                     goals = unit.StolenChestIds.Count == 0
-                        ? MapInteractableQuery.Intact(context, StageInteractableKindCfg.Chest).Select(p => p.Grid).ToArray()
+                        ? MapInteractableQuery.StealableChests(context).Select(p => p.Grid).ToArray()
                         : Array.Empty<GridCoord>();
                     arrival = EnemyActionType.StealChest;
                     if (goals.Count == 0)
@@ -139,15 +139,14 @@ namespace FE.Core
             if (goals.Count == 0) return false;
             HasSceneObjective = true;
             bool rushing = arrival == EnemyActionType.Move;
-            if (!rushing && TryRecover()) return true;
             if (unit.IsAiAggroActivated && TryReachGoal(goals, out GridCoord destination))
             {
                 CanBreach = rushing;
                 Plan = EnemyActionPlan.MapAction(arrival, unit.Id, destination);
                 return true;
             }
-            if (rushing && TryRecover()) return true;
-            return !stationary && TryAdvanceToGoal(goals, rushing);
+            if (!stationary && TryAdvanceToGoal(goals, rushing)) return true;
+            return TryRecover();
         }
 
         private bool TryReachGoal(IEnumerable<GridCoord> goals, out GridCoord destination)
@@ -182,12 +181,17 @@ namespace FE.Core
             }
 
             int best = origin;
+            long bestTotal = long.MaxValue;
             GridCoord stop = unit.CurGrid;
             foreach (GridCoord cell in movement.Destinations)
             {
                 if (!costs.TryGetValue(cell, out int remaining) || remaining >= origin) continue;
-                if (remaining < best || (remaining == best && Earlier(cell, stop)))
+                if (!movement.TryGetCost(cell, out int spent)) continue;
+                long total = (long)spent + remaining;
+                if (total < bestTotal || (total == bestTotal &&
+                    (remaining < best || (remaining == best && Earlier(cell, stop)))))
                 {
+                    bestTotal = total;
                     best = remaining;
                     stop = cell;
                 }
@@ -196,7 +200,8 @@ namespace FE.Core
             // before considering an unrelated, potentially higher-scoring victim.
             if (rushing || stop == unit.CurGrid)
             {
-                FindAttacks(cell => costs.TryGetValue(cell, out int remaining) && remaining == best);
+                FindAttacks(cell => costs.TryGetValue(cell, out int remaining) && remaining == best &&
+                    (stop == unit.CurGrid || (movement.TryGetCost(cell, out int spent) && (long)spent + remaining == bestTotal)));
                 if (blocked && BestAttack != null)
                 {
                     EnemyAttackOption blocker = null;

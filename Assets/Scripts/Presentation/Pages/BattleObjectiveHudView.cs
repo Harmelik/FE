@@ -60,7 +60,11 @@ namespace FE.Presentation
             Refresh(context);
         }
 
-        public void Refresh(BattleContext battleContext)
+        public void Refresh(BattleContext battleContext) => Render(battleContext, snapshot: false);
+
+        internal void RefreshSnapshot(BattleContext battleContext) => Render(battleContext, snapshot: true);
+
+        private void Render(BattleContext battleContext, bool snapshot)
         {
             if (objectiveText == null ||
                 battleContext == null)
@@ -124,14 +128,17 @@ namespace FE.Presentation
                     string status = bonus.Status switch
                     {
                         BonusObjectiveStatus.Achieved => $"<color=#5CD68A>{count}✓ 达成</color>",
-                        BonusObjectiveStatus.Failed => $"<color=#FF7575>{count}✗ 失败</color>",
+                        BonusObjectiveStatus.Failed => $"<color=#FF7575>{count}× 失败</color>",
                         _ => $"<color=#F5D67A>{progressText}</color>"
                     };
                     content += $"\n<color=#F5D67A>次要目标</color>  {bonus.Description}  {status}" +
                         $"\n<color=#9DD9D1>+{stage.BonusXpCapReward} 战役XP上限</color>";
-                    if (lastBonus.HasValue && lastBonus != bonus.Status && Events != null)
-                        Events.Report($"次要目标 · {bonus.Description}  {status}");
-                    lastBonus = bonus.Status;
+                    if (!snapshot)
+                    {
+                        if (lastBonus.HasValue && lastBonus != bonus.Status && Events != null)
+                            Events.Report($"次要目标 · {bonus.Description}  {status}");
+                        lastBonus = bonus.Status;
+                    }
                 }
             }
             objectiveText.richText = true;

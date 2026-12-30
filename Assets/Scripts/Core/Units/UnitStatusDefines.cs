@@ -18,7 +18,8 @@ namespace FE.Core
         MAtkDelta,
         PhyDefDelta,
         MagicDefDelta,
-        AllStatsDelta
+        AllStatsDelta,
+        Burning
     }
 
     public enum StatusScope

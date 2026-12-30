@@ -40,6 +40,7 @@ namespace FE.Presentation
         private CardInstance stagedCard;
         private UnitId? stagedCasterUnitId;
         private bool isExternalInputSuspended;
+        private bool pendingHandFlow;
         private bool isMulliganActive;
         private readonly HashSet<CardInstanceId> mulliganSelectedIds = new();
         private Action onMulliganCompleted;
@@ -192,13 +193,14 @@ namespace FE.Presentation
 
         internal void RefreshRecoveredCards()
         {
-            RefreshHud();
             // A card cast consumes its own discard/exhaust event and the follow-up draws together.
             var pending = context.Cards.PendingFlowEvents;
+            bool casting = false;
             for (int i = 0; i < pending.Count; i++)
                 if (pending[i].Kind == CardFlowEventKind.PlayedToDiscard ||
-                    pending[i].Kind == CardFlowEventKind.PlayedToExhaust) return;
-            FlushPendingCardFlowAnimations();
+                    pending[i].Kind == CardFlowEventKind.PlayedToExhaust) casting = true;
+            if (!casting) pendingHandFlow = true;
+            RefreshHud();
         }
 
         public void FlushPendingCardFlowAnimations(float initialDelay = 0f)
@@ -554,6 +556,13 @@ namespace FE.Presentation
                 activeCard?.InstanceId,
                 stagedCard?.InstanceId);
             cardHudView.SetDeckHudVisible(showDeckHud);
+            // PhaseChanged precedes CompletePhaseTransition. The latter restores the hand
+            // after enemy combat and trap animations and calls RefreshHud again.
+            if (pendingHandFlow && showDeckHud && cardHudView.IsHandVisible)
+            {
+                pendingHandFlow = false;
+                FlushPendingCardFlowAnimations();
+            }
         }
 
         public void SetExternalInputSuspended(bool isSuspended)
@@ -574,6 +583,7 @@ namespace FE.Presentation
 
         public void RefreshAfterRewind()
         {
+            pendingHandFlow = false;
             cardHudView?.CancelAllCardAnimations();
             context?.Cards?.DrainFlowEvents();
             CancelCardAiming(refreshHud: false);
@@ -1347,11 +1357,12 @@ namespace FE.Presentation
                 ValidateStagedCard(refreshHudOnChange: false);
             }
 
-            RefreshHud();
             if (transition.NewPhase == BattlePhase.PlayerPhase)
             {
-                FlushPendingCardFlowAnimations();
+                if (cardHudView == null) FlushPendingCardFlowAnimations();
+                else pendingHandFlow = true;
             }
+            RefreshHud();
         }
 
         private static string BuildAimPrompt(CardProfile profile)
@@ -1379,6 +1390,7 @@ namespace FE.Presentation
 
         public void Dispose()
         {
+            pendingHandFlow = false;
             if (cardHudView != null)
             {
                 cardHudView.CardDragStarted -= OnCardDragStarted;

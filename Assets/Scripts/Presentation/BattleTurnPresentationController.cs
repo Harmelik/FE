@@ -236,9 +236,12 @@ namespace FE.Presentation
                     TurnStartStatusEvent statusEvent = transition.TurnStartStatusEvents[i];
                     if (unitsViewController.TryGetUnitViewById(statusEvent.UnitId, out BattleUnitView unitView))
                     {
-                        string dotKindLabel = statusEvent.StatusType == UnitStatusType.Poisoned
-                            ? "中毒"
-                            : "流血";
+                        string dotKindLabel = statusEvent.StatusType switch
+                        {
+                            UnitStatusType.Poisoned => "中毒",
+                            UnitStatusType.Burning => "燃烧",
+                            _ => "流血"
+                        };
                         string label = statusEvent.DamageDealt > 0
                             ? $"-{statusEvent.DamageDealt} {dotKindLabel}"
                             : "护盾格挡";

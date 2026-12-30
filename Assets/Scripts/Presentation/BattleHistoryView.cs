@@ -759,7 +759,7 @@ namespace FE.Presentation
             {
                 for (int i = 0; i < entry.Steps.Count; i++)
                 {
-                    if (entry.Steps[i].ActionType == BattleHistoryActionType.Trade)
+                    if (entry.Steps[i].ActionType == BattleHistoryActionType.Trade && !entry.Steps[i].InterruptedByTrap)
                     {
                         hadTrade = true;
                         break;
@@ -803,14 +803,20 @@ namespace FE.Presentation
                 ? new Color(0.55f, 0.14f, 0.18f, 0.95f)
                 : new Color(0.12f, 0.38f, 0.60f, 0.95f);
 
+            if (BattleHistoryTextFormatter.TryDescribeMapAction(entry, out string action, out string location))
+            {
+                title = $"{actorName} · {action}";
+                sub = location + tradeSuffix;
+                if (entry.InterruptedByTrap)
+                {
+                    pill = "陷阱";
+                    pillColor = RoseAccent;
+                }
+                return;
+            }
+
             switch (entry.PrimaryActionType)
             {
-                case BattleHistoryActionType.PlayCard:
-                    title = $"{actorName} · 单位技";
-                    sub = $"触发陷阱{tradeSuffix}";
-                    pill = "中断";
-                    pillColor = RoseAccent;
-                    break;
                 case BattleHistoryActionType.Attack:
                 {
                     string targetName = GetUnitName(context, entry.TargetUnitId);
@@ -869,17 +875,6 @@ namespace FE.Presentation
                     {
                         sub = $"消耗品{tradeSuffix}";
                     }
-                    break;
-                }
-                case BattleHistoryActionType.Seize:
-                case BattleHistoryActionType.Escape:
-                case BattleHistoryActionType.Interact:
-                {
-                    string action = entry.PrimaryActionType == BattleHistoryActionType.Seize ? "压制" :
-                        entry.PrimaryActionType == BattleHistoryActionType.Escape ? "撤离" : "探索";
-                    title = $"{actorName} · {action}";
-                    sub = entry.Destination.HasValue
-                        ? $"({entry.Destination.Value.x}, {entry.Destination.Value.y}){tradeSuffix}" : tradeSuffix;
                     break;
                 }
                 case BattleHistoryActionType.Wait:

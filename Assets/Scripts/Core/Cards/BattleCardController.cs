@@ -560,6 +560,9 @@ namespace FE.Core
             hand.Clear();
         }
 
+        internal bool CanAddRewardCards(long count) =>
+            count == 0 || (nextInstanceId > 0 && nextInstanceId + count <= int.MaxValue);
+
         public CardInstance AddRewardToHand(CardProfile profile)
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));

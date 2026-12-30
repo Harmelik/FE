@@ -8,6 +8,9 @@ namespace FE.Presentation
 {
     public sealed class BattleMapMarkerView : MonoBehaviour
     {
+        internal static readonly Color EnemyExitColor = new(.96f, .36f, .79f);
+        private static readonly Color LostColor = new(.84f, .33f, .32f);
+        private static readonly Color DestroyedColor = new(.74f, .45f, .40f);
         private readonly Dictionary<int, (LineRenderer ring, TMPro.TMP_Text label)> points = new();
         private readonly List<(Transform root, Vector3 center, float offset)> captions = new();
         private Quaternion lastFacing;
@@ -28,11 +31,10 @@ namespace FE.Presentation
             view.cameraTransform = camera != null ? camera.transform : null;
             foreach (var grid in battle.EnemyEscapeGrids)
             {
-                var purple = new Color(.96f, .36f, .79f);
-                var exit = Draw(grid, "EnemyEscape", purple);
+                var exit = Draw(grid, "EnemyEscape", EnemyExitColor);
                 var label = Caption(exit, -.34f);
-                label.text = "⮌ 敌逃";
-                label.color = purple;
+                label.text = "← 敌逃";
+                label.color = EnemyExitColor;
             }
             foreach (var point in battle.MapEvents.Interactables)
             {
@@ -109,8 +111,8 @@ namespace FE.Presentation
                 var (title, color) = point.Status switch
                 {
                     MapInteractableStatus.Stolen => ("◇ 已被盗", new Color(.79f, .61f, .27f)),
-                    MapInteractableStatus.Lost => ("◇ 已失窃", new Color(.84f, .33f, .32f)),
-                    MapInteractableStatus.Destroyed => (chest ? "◇ 已毁" : "✕ 废墟", new Color(.74f, .45f, .40f)),
+                    MapInteractableStatus.Lost => ("◇ 已失窃", LostColor),
+                    MapInteractableStatus.Destroyed => (chest ? "◇ 已毁" : "× 废墟", DestroyedColor),
                     MapInteractableStatus.Claimed => (chest ? "◇ 已领" : "⌂ 已访", new Color(.58f, .66f, .65f, .8f)),
                     _ => chest ? ("◆ 宝箱", PrepUiTheme.GoldBright) : ("⌂ 村庄", new Color(.26f, .95f, .60f))
                 };
@@ -135,8 +137,10 @@ namespace FE.Presentation
                 string item = point.Status switch
                 {
                     MapInteractableStatus.Stolen => "◇ 宝箱已被盗\n击杀携赃盗贼可夺回奖励，逃离后永久丢失。",
-                    MapInteractableStatus.Lost => "◇ 宝箱已失窃\n盗贼已携赃逃离，宝箱奖励永久丢失。",
-                    MapInteractableStatus.Destroyed => chest ? "◇ 宝箱已毁" : "✕ 村庄废墟\n村庄已被摧毁，无法访问，奖励永久作废。",
+                    MapInteractableStatus.Lost => TerrainInfoView.MarkerTitle("◇ 宝箱已失窃", LostColor) +
+                        "\n盗贼已携赃逃离，宝箱奖励永久丢失。",
+                    MapInteractableStatus.Destroyed => chest ? TerrainInfoView.MarkerTitle("◇ 宝箱已毁", DestroyedColor)
+                        : TerrainInfoView.MarkerTitle("× 村庄废墟", DestroyedColor) + "\n村庄已被摧毁，无法访问，奖励永久作废。",
                     MapInteractableStatus.Claimed => chest ? "◇ 宝箱（奖励已领取）" : "⌂ 村庄（已访问）",
                     _ => chest ? "◆ 宝箱（未开启）" : "⌂ 村庄（未访问）"
                 };

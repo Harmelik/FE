@@ -9,6 +9,7 @@ namespace FE.Core
         public BattleHistoryActionType ActionType { get; }
         public UnitId? TargetUnitId { get; }
         public GridCoord? Destination { get; }
+        public bool InterruptedByTrap { get; }
         public CombatAttackResult? AttackResult { get; }
         public UseConsumableResult? ItemUseResult { get; }
         public HealAllyResult? HealAllyResult { get; }
@@ -19,11 +20,13 @@ namespace FE.Core
             GridCoord? destination,
             CombatAttackResult? attackResult,
             UseConsumableResult? itemUseResult = null,
-            HealAllyResult? healAllyResult = null)
+            HealAllyResult? healAllyResult = null,
+            bool interruptedByTrap = false)
         {
             ActionType = actionType;
             TargetUnitId = targetUnitId;
             Destination = destination;
+            InterruptedByTrap = interruptedByTrap;
             AttackResult = attackResult;
             ItemUseResult = itemUseResult;
             HealAllyResult = healAllyResult;
@@ -42,6 +45,7 @@ namespace FE.Core
         public BattlePhaseTransitionResult? PhaseTransition { get; }
         public CardPlayResult? CardPlayResult { get; }
         public ReadOnlyCollection<BattleHistoryStep> Steps { get; }
+        public bool InterruptedByTrap => steps.Length > 0 && steps[steps.Length - 1].InterruptedByTrap;
         public BattleHistoryActionType PrimaryActionType =>
             Kind == BattleHistoryKind.PhaseTransition
                 ? BattleHistoryActionType.PhaseTransition

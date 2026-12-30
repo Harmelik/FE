@@ -59,6 +59,7 @@ namespace FE.Presentation
         private TMP_Text revelationBodyText;
         private BattleCardAnimator cardAnimator;
         private bool isDeckHudVisible = true;
+        internal bool IsHandVisible => isDeckHudVisible && handContainer != null && handContainer.gameObject.activeInHierarchy;
         private bool hasVisibleStagedCard;
 
         public event Action<BattleCardItemView> CardHoverEntered;

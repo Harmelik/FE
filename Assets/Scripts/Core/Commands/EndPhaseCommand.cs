@@ -35,12 +35,22 @@ namespace FE.Core
                 context.Turns.TurnNumber >= context.LastPlayableTurn)
                 return BattleCommandResult.Success(context.Turns.AdvancePhase());
 
+            if (upcomingFaction == Faction.Enemy) context.Cards.OnPlayerPhaseEnded();
+
             var statusEvents = new List<TurnStartStatusEvent>();
             foreach (BattleUnit unit in context.Units.AllUnits)
             {
                 if (unit.Fac == upcomingFaction && unit.IsOnBoard)
                 {
                     unit.ApplyTurnStartStatusEffects(statusEvents);
+                    if (upcomingFaction == Faction.Enemy && unit.IsOnBoard &&
+                        context.Map.TryGetOverlay(unit.CurGrid, out var tile) &&
+                        tile.Type == TileOverlayType.Burning)
+                    {
+                        unit.ApplyDamageDetailed(unit.PercentMaxHpDamage(tile.Power), out int damage, out int absorbed);
+                        statusEvents.Add(new TurnStartStatusEvent(unit.Id, unit.CurGrid, UnitStatusType.Burning,
+                            damage, absorbed, unit.IsDead));
+                    }
                     if (!unit.IsOnBoard)
                     {
                         context.Units.RemoveFromBoard(unit);
@@ -53,7 +63,6 @@ namespace FE.Core
 
             if (transition.PreviousPhase == BattlePhase.PlayerPhase)
             {
-                context.Cards.OnPlayerPhaseEnded();
                 BattleReinforcementService.OnEnemyPhaseStart(context);
             }
 

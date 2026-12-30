@@ -308,17 +308,21 @@ namespace FE.Core
             return true;
         }
 
-        private static BattleHistoryStep CreateStep(
+        private BattleHistoryStep CreateStep(
             BattleCommandHistoryDescriptor descriptor,
             BattleCommandResult result)
         {
+            var destination = descriptor.Destination;
+            if (destination.HasValue && descriptor.ActorUnitId is UnitId actorId)
+                destination = context.Units.GetUnitById(actorId)?.CurGrid ?? destination;
             return new BattleHistoryStep(
                 descriptor.ActionType,
                 descriptor.TargetUnitId,
-                result.TrapTrigger?.TrapGrid ?? descriptor.Destination,
+                result.TrapTrigger?.TrapGrid ?? destination,
                 result.AttackResult,
                 result.ItemUseResult,
-                result.HealAllyResult);
+                result.HealAllyResult,
+                result.TrapTrigger?.Interrupted == true);
         }
 
         private sealed class UnitActionTransaction

@@ -241,6 +241,11 @@ namespace FE.Core
             var bonus = BonusObjectiveEvaluator.Evaluate(finishedContext, stage, rewindCount, BattleOutcomeType.PlayerVictory);
             var loot = finishedContext.MapEvents.Loot;
             int finalGold = checked(campaign.Gold + loot.EarnedGold);
+            bool bonusAchieved = bonus.Status == BonusObjectiveStatus.Achieved;
+            int oldXpCap = campaign.CampaignXpCap;
+            long xpGain = (long)loot.PendingBonusXpCap + Math.Max(0, stage.ClearXpCapReward) +
+                (bonusAchieved ? Math.Max(0, stage.BonusXpCapReward) : 0);
+            int finalXpCap = (int)Math.Min(int.MaxValue, oldXpCap + xpGain);
             var unlocked = new List<int>();
             foreach (int id in loot.PendingUnlockedCardIds)
             {
@@ -249,6 +254,7 @@ namespace FE.Core
                 unlocked.Add(id);
             }
             campaign.Gold = finalGold;
+            campaign.CampaignXpCap = finalXpCap;
             foreach (int id in loot.PendingConvoyWeapons) campaign.RosterState.Convoy.AddWeapon(id, 1);
             foreach (var item in loot.Items) campaign.RosterState.Convoy.StoreItem(item);
             var deployedIds = new List<int>();
@@ -310,11 +316,6 @@ namespace FE.Core
 
             // Bench recovery heals Trauma on characters who sat out this chapter.
             List<int> benchRecovered = campaign.RosterState.ResolvePostBattleBenchRecovery(deployedIds);
-
-            bool bonusAchieved = bonus.Status == BonusObjectiveStatus.Achieved;
-            int oldXpCap = campaign.CampaignXpCap;
-            int xpGain = loot.PendingBonusXpCap + Math.Max(0, stage.ClearXpCapReward) + (bonusAchieved ? Math.Max(0, stage.BonusXpCapReward) : 0);
-            campaign.CampaignXpCap = Math.Max(campaign.CampaignXpCap, oldXpCap + xpGain);
 
             // Grant stage rewards directly into shared Convoy.
             var rewardWeapons = new List<int>();

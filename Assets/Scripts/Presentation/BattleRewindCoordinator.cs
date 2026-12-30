@@ -60,6 +60,8 @@ namespace FE.Presentation
         }
 
         internal BattleMapMarkerView Markers { get; set; }
+        internal BattleDialogueOverlayView Events { get; set; }
+        internal BattleObjectiveHudView Objectives { get; set; }
 
         // Preview restores bypass the command processor. Do not consume dialogue or report rewards.
         private void RefreshSnapshotViews()
@@ -68,6 +70,7 @@ namespace FE.Presentation
             unitsViewController.SyncRoster(context);
             unitsViewController.RefreshAfterCommand(context);
             Markers?.Refresh(context);
+            Objectives?.RefreshSnapshot(context);
         }
 
         public void BeginPreview()
@@ -78,6 +81,7 @@ namespace FE.Presentation
             }
 
             previewBackup = BattleSnapshotService.Capture(context);
+            Events?.SetPreviewing(true);
         }
 
         public void PreviewBeforeHistoryIndex(int historyIndex)
@@ -125,6 +129,7 @@ namespace FE.Presentation
             previewBackup = null;
             BattleSnapshotService.Restore(context, backup);
             RefreshRestoredBattle();
+            Events?.SetPreviewing(false);
         }
 
         private void RefreshRestoredBattle()
@@ -141,9 +146,10 @@ namespace FE.Presentation
             if (previewBackup == null) return TryRewindToBefore(historyIndex);
             BattleSnapshotService.Restore(context, previewBackup);
             previewBackup = null;
-            if (TryRewindToBefore(historyIndex)) return true;
-            RefreshRestoredBattle();
-            return false;
+            bool rewound = TryRewindToBefore(historyIndex);
+            if (!rewound) RefreshRestoredBattle();
+            Events?.SetPreviewing(false);
+            return rewound;
         }
 
         public bool TryRewindToBefore(int historyIndex)

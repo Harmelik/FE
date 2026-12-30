@@ -12,7 +12,15 @@ namespace FE.Presentation
 {
     internal static class BattleInventoryOverflowModalView
     {
-        internal static string RewardText(StageInteractableConfig point) => "获得  " + RewardSummary(point);
+        internal static string RewardText(StageInteractableConfig point) => "获得  " + RewardSummary(point) + UnlockNotice(point);
+
+        internal static string UnlockNotice(StageInteractableConfig point)
+        {
+            bool Unlocks(StageRewardKindCfg kind) => kind == StageRewardKindCfg.CardUnlockPool ||
+                (kind == StageRewardKindCfg.CardToHand && point.AlsoUnlockCardInCampaign);
+            return point != null && (Unlocks(point.RewardKind) || Unlocks(point.SecondaryRewardKind))
+                ? "  胜利后永久解锁构筑卡" : string.Empty;
+        }
 
         internal static string RewardSummary(StageInteractableConfig point, bool compact = false)
         {
