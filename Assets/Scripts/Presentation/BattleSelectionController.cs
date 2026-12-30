@@ -75,6 +75,7 @@ namespace FE.Presentation
         private BattleStatus detailReturnStatus;
         private bool isExternalInputSuspended;
         private bool isMulliganInspectOnly;
+        private BattleCardHudView mulliganHud;
         private bool isGlobalDangerZoneVisible;
 
         public event Action<BattleOutcomeResult> BattleEnded;
@@ -2336,6 +2337,7 @@ namespace FE.Presentation
             switch (battleStatus)
             {
                 case BattleStatus.UnitDetail:
+                    inputRouter?.ConsumeCancel();
                     CloseUnitDetail();
                     break;
                 case BattleStatus.Idle:
@@ -2402,6 +2404,12 @@ namespace FE.Presentation
 
         private void OnSubmitRequested()
         {
+            if (inputRouter.MulliganSubmittedFrame == Time.frameCount) return;
+            if (isMulliganInspectOnly && !isExternalInputSuspended && !Input.GetMouseButtonDown(0))
+            {
+                mulliganHud?.SubmitMulligan();
+                return;
+            }
             if (isExternalInputSuspended || isMulliganInspectOnly)
             {
                 return;
@@ -2442,6 +2450,11 @@ namespace FE.Presentation
         private void OnNavigationStepRequested(
             GridDirection direction)
         {
+            if (isMulliganInspectOnly && !isExternalInputSuspended)
+            {
+                mulliganHud?.NavigateMulligan(direction);
+                return;
+            }
             if (battleStatus == BattleStatus.UnitDetail && !isExternalInputSuspended)
             {
                 if (direction == GridDirection.Left)
@@ -2505,6 +2518,7 @@ namespace FE.Presentation
 
             if (battleStatus == BattleStatus.UnitDetail)
             {
+                inputRouter?.ConsumeCancel();
                 CloseUnitDetail();
                 return;
             }
@@ -2517,6 +2531,7 @@ namespace FE.Presentation
                 battleStatus == BattleStatus.BattleForecast ||
                 battleStatus == BattleStatus.CardSkillTargeting)
             {
+                inputRouter?.ConsumeCancel();
                 OnEscapePressed();
             }
         }
@@ -3168,13 +3183,15 @@ namespace FE.Presentation
             terrainInfoView?.Hide();
         }
 
-        public void SetMulliganInspectMode(bool active)
+        public void SetMulliganInspectMode(bool active, BattleCardHudView hud = null)
         {
             if (isMulliganInspectOnly == active)
             {
                 return;
             }
 
+            if (!active && inputRouter != null) inputRouter.MulliganSubmittedFrame = Time.frameCount;
+            mulliganHud = active ? hud : null;
             isMulliganInspectOnly = active;
             if (active)
             {
@@ -3348,7 +3365,7 @@ namespace FE.Presentation
                 isPlayable && !isExternalInputSuspended;
             inputRouter.SetWorldInputEnabled(isEnabled);
             gridCursor.SetNavigationEnabled(
-                isEnabled &&
+                isEnabled && !isMulliganInspectOnly &&
                 (battleStatus == BattleStatus.Idle ||
                  battleStatus == BattleStatus.UnitSelected ||
                  battleStatus == BattleStatus.TradeTarget));

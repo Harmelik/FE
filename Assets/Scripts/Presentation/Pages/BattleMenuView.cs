@@ -25,6 +25,7 @@ namespace FE.Presentation
             returnTitle = onReturnTitle;
             EnsureRuntimeUI();
             titleButton.gameObject.SetActive(returnTitle != null);
+            CampaignUi.LinkButtons(returnTitle == null ? new[] { endPhaseButton } : new[] { endPhaseButton, titleButton });
             ((RectTransform)endPhaseButton.transform).anchoredPosition = new Vector2(0, returnTitle == null ? -45 : 24);
             Hide();
         }
@@ -122,7 +123,7 @@ namespace FE.Presentation
             TMP_Text hint = CreateText(
                 panelRect,
                 "Hint",
-                "Esc: Close",
+                "Esc / B / Start   Close",
                 20f,
                 new Vector2(0f, -126f),
                 new Vector2(420f, 40f));

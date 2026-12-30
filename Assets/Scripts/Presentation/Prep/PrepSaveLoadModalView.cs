@@ -23,6 +23,10 @@ namespace FE.Presentation
         private Action onClosed;
         private Action<int> saved;
         internal readonly List<Button> Choices = new List<Button>();
+        internal int DefaultChoice { get; private set; }
+        internal Action ChoicesChanged;
+        private Button cancelOverwrite, confirmOverwrite;
+        private int pendingSlot = -1;
         private Transform slotsRoot;
         private readonly List<GameObject> spawnedSlots = new List<GameObject>();
 
@@ -88,6 +92,11 @@ namespace FE.Presentation
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
             slotsRoot = listRect;
+            cancelOverwrite = CampaignUi.Choice(card.transform, "取消", -150, 0, 250, 60, CancelOverwrite);
+            confirmOverwrite = CampaignUi.Choice(card.transform, "确认覆盖", 150, 0, 250, 60, () =>
+            {
+                if (pendingSlot > 0) Save(pendingSlot);
+            });
 
             newGameBtn = PrepUiTheme.CreateButton("NewCampaignBtn", card.transform, "重开第 1 章新档（不清除已存槽位）", 15f, PrepUiTheme.InkBgDark, PrepUiTheme.TextSecondary, PrepUiTheme.GoldDim);
             var nr = (RectTransform)newGameBtn.transform;
@@ -98,7 +107,6 @@ namespace FE.Presentation
             nr.sizeDelta = new Vector2(380f, 44f);
             newGameBtn.onClick.AddListener(() =>
             {
-                Close();
                 onNewCampaignCallback?.Invoke();
             });
         }
@@ -106,12 +114,12 @@ namespace FE.Presentation
         public void Open(
             Func<CampaignProgressState> getCampaign,
             Action<CampaignProgressState, string> onLoaded,
-            Action onNewCampaign)
+            Action onNewCampaign, Action closed = null)
         {
             EnsureBuilt();
             loadOnly = null;
             saved = null;
-            onClosed = null;
+            onClosed = closed;
             getCampaignFunc = getCampaign;
             onLoadedCallback = onLoaded;
             onNewCampaignCallback = onNewCampaign;
@@ -158,12 +166,20 @@ namespace FE.Presentation
 
         private void RefreshSlots()
         {
+            pendingSlot = -1;
+            cancelOverwrite.gameObject.SetActive(false);
+            confirmOverwrite.gameObject.SetActive(false);
+            slotsRoot.gameObject.SetActive(true);
+            newGameBtn.gameObject.SetActive(loadOnly == null && saved == null);
             Choices.Clear();
+            int firstSave = -1, firstEmpty = -1;
+            foreach (var row in spawnedSlots) row.SetActive(false);
             PrepUnitPanelCommon.ClearList(spawnedSlots);
             for (int slot = 0; slot < CampaignSaveStore.TotalSlotCount; slot++)
             {
                 int slotIdx = slot;
                 bool isAuto = slot == CampaignSaveStore.AutoSaveSlot;
+                bool occupied = CampaignSaveStore.HasSave(slotIdx);
                 bool exists = CampaignSaveStore.TryLoadSlot(slotIdx, out _, out SaveSlotSummary sum);
 
                 Image row = PrepUiTheme.CreatePanel(
@@ -174,11 +190,11 @@ namespace FE.Presentation
                 row.gameObject.AddComponent<LayoutElement>().preferredHeight = 76f;
 
                 string slotTitle = isAuto ? "自动存档" : $"手动槽位 {slotIdx}";
-                if (exists && DateTimeOffset.TryParse(sum.SavedAtUtc, out var stamp))
+                if (exists && SaveSlotSelector.TryParseTimestamp(sum.SavedAtUtc, out var stamp))
                     slotTitle += $"    {stamp.LocalDateTime:yyyy-MM-dd HH:mm}";
                 string detail = exists
                     ? $"第{sum.StageId}章  ·  {sum.DifficultyName}  ·  {sum.Gold} G  ·  总回合 {sum.TotalTurns}"
-                    : "空槽位";
+                    : occupied ? "[损坏存档]" : "空槽位";
 
                 TMP_Text t = PrepUiTheme.CreateText("Title", row.transform, slotTitle, 17f, isAuto ? PrepUiTheme.GoldBright : PrepUiTheme.TextPrimary, TextAlignmentOptions.Left, FontStyles.Bold);
                 t.rectTransform.anchorMin = new Vector2(0f, 0.5f);
@@ -210,30 +226,10 @@ namespace FE.Presentation
                 {
                     Button saveBtn = PrepUiTheme.CreateButton("Save", row.transform, "保存", 13f, new Color(0.42f, 0.31f, 0.10f, 0.96f), PrepUiTheme.GoldBright, PrepUiTheme.GoldBright);
                     PrepUnitPanelCommon.PlaceRightSmallBtn(saveBtn, saved == null ? -184f : -16f, saved == null ? 78f : 108f, 36f);
-                    if (saved != null)
-                    {
-                        Choices.Add(saveBtn);
-                    }
-                    saveBtn.onClick.AddListener(() =>
-                    {
-                        CampaignProgressState cur = getCampaignFunc?.Invoke();
-                        if (cur != null && CampaignSaveStore.SaveSlot(slotIdx, cur))
-                        {
-                            if (saved != null)
-                            {
-                                var notify = saved;
-                                Close();
-                                notify(slotIdx);
-                                return;
-                            }
-                            PrepUnitPanelCommon.ShowToast(toastText, $"已保存至手动槽位 {slotIdx}。");
-                            RefreshSlots();
-                        }
-                        else
-                        {
-                            PrepUnitPanelCommon.ShowToast(toastText, "保存失败。", isError: true);
-                        }
-                    });
+                    if (firstSave < 0) firstSave = Choices.Count;
+                    if (!occupied && firstEmpty < 0) firstEmpty = Choices.Count;
+                    Choices.Add(saveBtn);
+                    saveBtn.onClick.AddListener(() => RequestSave(slotIdx));
                 }
 
                 if (saved != null) continue;
@@ -245,7 +241,6 @@ namespace FE.Presentation
                 {
                     if (CampaignSaveStore.TryLoadSlot(slotIdx, out CampaignProgressState loaded, out SaveSlotSummary loadedSum))
                     {
-                        Close();
                         if (loadOnly != null) loadOnly(loaded, loadedSum);
                         else onLoadedCallback?.Invoke(loaded, $"已读取「{loadedSum.StageName}」。");
                     }
@@ -258,7 +253,8 @@ namespace FE.Presentation
                 if (loadOnly != null) continue;
                 Button delBtn = PrepUiTheme.CreateButton("Del", row.transform, "清空", 13f, PrepUiTheme.InkBgDark, exists ? PrepUiTheme.ErrorRed : PrepUiTheme.TextMuted, exists ? PrepUiTheme.ErrorRed : PrepUiTheme.GoldDim);
                 PrepUnitPanelCommon.PlaceRightSmallBtn(delBtn, -12f, 74f, 34f);
-                delBtn.interactable = exists;
+                delBtn.interactable = occupied;
+                if (occupied) Choices.Add(delBtn);
                 delBtn.onClick.AddListener(() =>
                 {
                     CampaignSaveStore.DeleteSlot(slotIdx);
@@ -266,7 +262,64 @@ namespace FE.Presentation
                     RefreshSlots();
                 });
             }
+            if (newGameBtn.gameObject.activeSelf) Choices.Add(newGameBtn);
             Choices.Add(closeBtn);
+            FocusChoices(firstEmpty >= 0 ? firstEmpty : Mathf.Max(0, firstSave));
+        }
+
+        internal void ShowError(string message) => PrepUnitPanelCommon.ShowToast(toastText, message, isError: true);
+
+        private void FocusChoices(int index)
+        {
+            DefaultChoice = index;
+            CampaignUi.LinkButtons(Choices);
+            Choices[index].Select();
+            ChoicesChanged?.Invoke();
+        }
+
+        private void RequestSave(int slot)
+        {
+            if (!CampaignSaveStore.HasSave(slot))
+            {
+                Save(slot);
+                return;
+            }
+            pendingSlot = slot;
+            slotsRoot.gameObject.SetActive(false);
+            newGameBtn.gameObject.SetActive(false);
+            cancelOverwrite.gameObject.SetActive(true);
+            confirmOverwrite.gameObject.SetActive(true);
+            toastText.color = PrepUiTheme.GoldBright;
+            toastText.text = $"覆盖手动槽位 {slot} 的存档？原存档将丢失。";
+            Choices.Clear();
+            Choices.Add(cancelOverwrite);
+            Choices.Add(confirmOverwrite);
+            Choices.Add(closeBtn);
+            FocusChoices(0);
+        }
+
+        private void CancelOverwrite()
+        {
+            toastText.text = string.Empty;
+            RefreshSlots();
+        }
+
+        private void Save(int slot)
+        {
+            if (!CampaignSaveStore.SaveSlot(slot, getCampaignFunc?.Invoke()))
+            {
+                ShowError("保存失败。");
+                return;
+            }
+            if (saved != null)
+            {
+                var notify = saved;
+                Close();
+                notify(slot);
+                return;
+            }
+            PrepUnitPanelCommon.ShowToast(toastText, $"已保存至手动槽位 {slot}。");
+            RefreshSlots();
         }
     }
 }

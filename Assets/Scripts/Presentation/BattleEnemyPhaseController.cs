@@ -30,6 +30,22 @@ namespace FE.Presentation
         public BattleOutcomeResult? BattleOutcome =>
             context != null && context.Turns.CurrentOutcome.IsBattleEnded ? context.Turns.CurrentOutcome : null;
 
+        internal void EndSession()
+        {
+            StopAllCoroutines();
+            Events = null;
+            context = null;
+            commandProcessor = null;
+            gridMapView = null;
+            gridGeometry = null;
+            unitsViewController = null;
+            combatPresentation = null;
+            debugView?.ClearPlan();
+            debugView = null;
+            coordinator = null;
+            cameraController = null;
+        }
+
         public void BindCameraController(BattleCameraController controller)
         {
             cameraController = controller;

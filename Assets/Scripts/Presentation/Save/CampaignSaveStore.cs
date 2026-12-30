@@ -35,6 +35,8 @@ namespace FE.Presentation
                 return false;
             }
 
+            string path = GetSlotPath(slotIndex);
+            string temporary = path + ".tmp";
             try
             {
                 Directory.CreateDirectory(SaveDirectory);
@@ -42,13 +44,21 @@ namespace FE.Presentation
                     ? (slotIndex == AutoSaveSlot ? "自动存档" : $"手动存档 {slotIndex}")
                     : label;
                 string json = CampaignSaveSerializer.Serialize(state, resolvedLabel);
-                File.WriteAllText(GetSlotPath(slotIndex), json, Encoding.UTF8);
+                if (!CampaignSaveSerializer.TryReadSummary(json, out _)) return false;
+                File.WriteAllText(temporary, json, Encoding.UTF8);
+                if (File.Exists(path)) File.Replace(temporary, path, null);
+                else File.Move(temporary, path);
                 return true;
             }
             catch (Exception ex)
             {
                 Debug.LogError($"CampaignSaveStore: failed to save slot {slotIndex}: {ex.Message}");
                 return false;
+            }
+            finally
+            {
+                try { File.Delete(temporary); }
+                catch (Exception ex) { Debug.LogWarning($"Failed to remove temporary save: {ex.Message}"); }
             }
         }
 
@@ -107,16 +117,11 @@ namespace FE.Presentation
         {
             var slots = new SaveSlotSummary[TotalSlotCount];
             for (int i = 0; i < slots.Length; i++)
-                if (TryReadSummary(i, out var item)) slots[i] = item;
+                if (TryLoadSlot(i, out _, out var item)) slots[i] = item;
 
-            // Skip a readable header if the body cannot be restored.
-            while ((slotIndex = SaveSlotSelector.FindLatestSlotIndex(slots)) >= 0)
-            {
-                if (TryLoadSlot(slotIndex, out _, out summary)) return true;
-                slots[slotIndex] = default;
-            }
-            summary = default;
-            return false;
+            slotIndex = SaveSlotSelector.FindLatestSlotIndex(slots);
+            summary = slotIndex >= 0 ? slots[slotIndex] : default;
+            return slotIndex >= 0;
         }
 
         public static bool DeleteSlot(int slotIndex)

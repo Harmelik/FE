@@ -120,25 +120,29 @@ namespace FE.Core
             FinalXpCap = campaign.CampaignXpCap;
             FinalGold = campaign.Gold;
             UnlockedCardCount = campaign.UnlockedCardIds.Count;
-            ChapterRecords = campaign.ChapterRecords.OrderBy(c => c.StageId).ToList().AsReadOnly();
+            ChapterRecords = campaign.UniqueChapters().OrderBy(c => c.StageId).ToList().AsReadOnly();
             // Legacy saves know which chapters were cleared, but lack performance data for them.
-            ClearedChapterCount = campaign.CompletedStageIds.Where(id => id > 0)
+            ClearedChapterCount = campaign.CompletedStageIds.Where(id => Config.Config.Stage.TryGet(id, out _))
                 .Union(ChapterRecords.Select(c => c.StageId)).Count();
             TotalChapterCount = Math.Max(Config.Config.Stage.Count, ClearedChapterCount);
             TotalTurns = (int)Math.Min(int.MaxValue, ChapterRecords.Sum(c => (long)c.Turns));
             TotalRewinds = (int)Math.Min(int.MaxValue, ChapterRecords.Sum(c => (long)c.Rewinds));
             TotalDefeatedEnemies = (int)Math.Min(int.MaxValue, ChapterRecords.Sum(c => (long)c.DefeatedEnemies));
-            TotalRetreats = (int)Math.Min(int.MaxValue, campaign.UnitRecords.Values.Sum(u => (long)u.TotalRetreats));
+            var units = campaign.UnitTotals(ChapterRecords)
+                .Where(p => p.Key == p.Value.CharacterId && campaign.RosterState.IsAlly(p.Key))
+                .ToDictionary(p => p.Key, p => p.Value);
+            TotalRetreats = (int)Math.Min(int.MaxValue, units.Values.Sum(u => (long)u.TotalRetreats));
             BonusObjectivesAchieved = ChapterRecords.Count(c => c.BonusObjectiveAchieved);
 
-            MvpCharacterId = campaign.UnitRecords.Values.Where(u => u.BattlesDeployed > 0)
+            MvpCharacterId = units.Values.Where(u => u.BattlesDeployed > 0)
                 .OrderByDescending(u => u.TotalKills).ThenByDescending(u => u.BattlesDeployed)
                 .ThenBy(u => u.TotalRetreats).ThenBy(u => u.CharacterId)
                 .Select(u => u.CharacterId).FirstOrDefault();
             var entries = new List<CampaignUnitEndingEntry>();
-            foreach (var character in campaign.RosterState.Characters.Values.OrderBy(c => c.CharacterId))
+            foreach (var character in campaign.RosterState.Characters.Values
+                .Where(c => campaign.RosterState.IsAlly(c.CharacterId)).OrderBy(c => c.CharacterId))
             {
-                campaign.UnitRecords.TryGetValue(character.CharacterId, out var record);
+                units.TryGetValue(character.CharacterId, out var record);
                 entries.Add(new CampaignUnitEndingEntry(character, record, character.CharacterId == MvpCharacterId));
             }
             UnitEndings = entries.AsReadOnly();

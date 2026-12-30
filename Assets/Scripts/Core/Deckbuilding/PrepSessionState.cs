@@ -255,7 +255,8 @@ namespace FE.Core
                     nextDeployed,
                     currentCustomCardIds,
                     CampaignXpCap,
-                    unlockedCardIds: RosterState.UnlockedCardIds);
+                    unlockedCardIds: RosterState.UnlockedCardIds,
+                    extraWeaknessCardIds: RosterState.BuildTraumaWeaknessCards(nextDeployed, DifficultyId));
                 CurrentValidation = LastTransitionDiff.Validation;
                 feedback = "已移出出战阵容，请检查牌组槽位与专属卡。";
                 return true;
@@ -282,7 +283,8 @@ namespace FE.Core
                 afterAdd,
                 currentCustomCardIds,
                 CampaignXpCap,
-                unlockedCardIds: RosterState.UnlockedCardIds);
+                unlockedCardIds: RosterState.UnlockedCardIds,
+                extraWeaknessCardIds: RosterState.BuildTraumaWeaknessCards(afterAdd, DifficultyId));
             CurrentValidation = LastTransitionDiff.Validation;
             feedback = "已加入出战阵容。";
             return true;
@@ -343,7 +345,8 @@ namespace FE.Core
                 nextDeployed,
                 currentCustomCardIds,
                 CampaignXpCap,
-                unlockedCardIds: RosterState.UnlockedCardIds);
+                unlockedCardIds: RosterState.UnlockedCardIds,
+                extraWeaknessCardIds: RosterState.BuildTraumaWeaknessCards(nextDeployed, DifficultyId));
             CurrentValidation = LastTransitionDiff.Validation;
 
             feedback = FE.Core.Config.Config.Character.TryGet(characterId, out CharacterConfig ch)

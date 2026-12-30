@@ -59,6 +59,7 @@ namespace FE.Presentation
             activeCombatantB = null;
             clashHudView?.HideImmediate();
             critCutInView?.HideImmediate();
+            popTextController?.ClearActive();
             pixelVfxPlayer?.ClearAllActive();
             audioPlayer?.StopAll();
             cameraController?.ForceExitCombatFocus();

@@ -46,6 +46,10 @@ namespace FE.Presentation
 
         public void Hide()
         {
+            onContinueCallback = null;
+            onDefeatRewindCb = null;
+            onDefeatRetryCb = null;
+            onDefeatReturnPrepCb = null;
             if (backdropRoot != null)
             {
                 backdropRoot.SetActive(false);
@@ -74,6 +78,7 @@ namespace FE.Presentation
                 ? $"<color=#F5D67A>{report.OldXpCap} → {report.NewXpCap} (+{report.NewXpCap - report.OldXpCap})</color>"
                 : $"{report.NewXpCap}";
 
+            victoryMetaText.color = PrepUiTheme.TextPrimary;
             victoryMetaText.text =
                 $"回合数：{report.TurnCount}     击败敌军：{report.DefeatedEnemies}/{report.TotalEnemies}     使用回溯：{report.RewindCount}\n" +
                 $"次要目标：{bonusTag}     战役 XP 上限：{xpDelta}";
@@ -199,6 +204,7 @@ namespace FE.Presentation
             string reason = BattleOutcomeView.GetReason(summary.Outcome.Reason);
             if (string.IsNullOrEmpty(reason)) reason = "战斗失败";
             string rwInfo = maxRewinds >= 0 ? $"{remainingRewinds} / {maxRewinds}" : "不限";
+            defeatMetaText.color = PrepUiTheme.TextPrimary;
             defeatMetaText.text =
                 $"败因：{reason}   ·   当前回合：{summary.TurnNumber}\n" +
                 $"已击败敌军：{summary.DefeatedEnemies}/{summary.TotalEnemies}   ·   剩余回溯次数：{rwInfo}";
@@ -207,12 +213,24 @@ namespace FE.Presentation
             {
                 defeatRewindBtn.gameObject.SetActive(true);
                 defeatRewindBtn.GetComponentInChildren<TMP_Text>().text =
-                    maxRewinds >= 0 ? $"①  [R] 使用回溯（剩余 {remainingRewinds} 次）" : "①  [R] 使用回溯（选择回溯节点）";
+                    maxRewinds >= 0 ? $"[R] 使用回溯（剩余 {remainingRewinds} 次）" : "[R] 使用回溯（选择回溯节点）";
             }
             else
             {
                 defeatRewindBtn.gameObject.SetActive(false);
             }
+            var choices = canRewind
+                ? new[] { defeatRewindBtn, defeatReturnPrepBtn, defeatRetryBtn }
+                : new[] { defeatReturnPrepBtn, defeatRetryBtn };
+            CampaignUi.LinkButtons(choices);
+            choices[0].Select();
+        }
+
+        internal void ShowError(string message)
+        {
+            var label = victoryRoot.activeSelf ? victoryMetaText : defeatMetaText;
+            label.text = message;
+            label.color = PrepUiTheme.ErrorRed;
         }
 
         private void EnsureBuilt()
@@ -284,9 +302,7 @@ namespace FE.Presentation
             cbRect.sizeDelta = new Vector2(460f, 52f);
             continueBtn.onClick.AddListener(() =>
             {
-                Action cb = onContinueCallback;
-                Hide();
-                cb?.Invoke();
+                onContinueCallback?.Invoke();
             });
 
             // Defeat 3-Choice Card
@@ -324,20 +340,18 @@ namespace FE.Presentation
             dvlg.childForceExpandWidth = true;
             dvlg.childForceExpandHeight = false;
 
-            defeatRewindBtn = PrepUiTheme.CreateButton("DefeatRewind", btnStack, "①  [R] 使用回溯", 18f, new Color(0.46f, 0.34f, 0.10f, 0.98f), PrepUiTheme.GoldBright, PrepUiTheme.GoldBright);
+            defeatRewindBtn = PrepUiTheme.CreateButton("DefeatRewind", btnStack, "[R] 使用回溯", 18f, new Color(0.46f, 0.34f, 0.10f, 0.98f), PrepUiTheme.GoldBright, PrepUiTheme.GoldBright);
             defeatRewindBtn.gameObject.AddComponent<LayoutElement>().preferredHeight = 56f;
             defeatRewindBtn.onClick.AddListener(RequestDefeatRewind);
 
-            defeatReturnPrepBtn = PrepUiTheme.CreateButton("DefeatPrep", btnStack, "②  返回战前整备（放弃本场经验与物品）", 16f, PrepUiTheme.InkBgRow, PrepUiTheme.TextPrimary, PrepUiTheme.GoldDim);
+            defeatReturnPrepBtn = PrepUiTheme.CreateButton("DefeatPrep", btnStack, "返回战前整备（放弃本场经验与物品）", 16f, PrepUiTheme.InkBgRow, PrepUiTheme.TextPrimary, PrepUiTheme.GoldDim);
             defeatReturnPrepBtn.gameObject.AddComponent<LayoutElement>().preferredHeight = 56f;
             defeatReturnPrepBtn.onClick.AddListener(() =>
             {
-                Action cb = onDefeatReturnPrepCb;
-                Hide();
-                cb?.Invoke();
+                onDefeatReturnPrepCb?.Invoke();
             });
 
-            defeatRetryBtn = PrepUiTheme.CreateButton("DefeatRetry", btnStack, "③  直接重战", 18f, PrepUiTheme.InkBgRow, PrepUiTheme.GoldBright, PrepUiTheme.GoldDim);
+            defeatRetryBtn = PrepUiTheme.CreateButton("DefeatRetry", btnStack, "直接重战", 18f, PrepUiTheme.InkBgRow, PrepUiTheme.GoldBright, PrepUiTheme.GoldDim);
             defeatRetryBtn.gameObject.AddComponent<LayoutElement>().preferredHeight = 56f;
             defeatRetryBtn.onClick.AddListener(() =>
             {

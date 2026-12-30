@@ -16,17 +16,30 @@ namespace FE.Core
         public int TotalEnemies { get; }
         public bool BonusObjectiveAchieved { get; }
 
+        public IReadOnlyList<CampaignUnitRecord> UnitContributions { get; }
+
         public CampaignChapterRecord(int stageId, string stageName, int turns, int rewinds,
-            int defeatedEnemies, int totalEnemies, bool bonusObjectiveAchieved)
+            int defeatedEnemies, int totalEnemies, bool bonusObjectiveAchieved,
+            IEnumerable<CampaignUnitRecord> contributions = null)
         {
+            UnitContributions = contributions?.ToList().AsReadOnly();
             StageId = stageId;
             StageName = stageName ?? string.Empty;
             Turns = Math.Max(0, turns);
             Rewinds = Math.Max(0, rewinds);
-            DefeatedEnemies = Math.Max(0, defeatedEnemies);
             TotalEnemies = Math.Max(0, totalEnemies);
+            DefeatedEnemies = Math.Min(TotalEnemies, Math.Max(0, defeatedEnemies));
             BonusObjectiveAchieved = bonusObjectiveAchieved;
         }
+
+        // Equality compares the public chapter results, independent of optional replay details.
+        public override bool Equals(object obj) => obj is CampaignChapterRecord other &&
+            (StageId, StageName, Turns, Rewinds, DefeatedEnemies, TotalEnemies, BonusObjectiveAchieved)
+            .Equals((other.StageId, other.StageName, other.Turns, other.Rewinds, other.DefeatedEnemies,
+                other.TotalEnemies, other.BonusObjectiveAchieved));
+
+        public override int GetHashCode() =>
+            (StageId, StageName, Turns, Rewinds, DefeatedEnemies, TotalEnemies, BonusObjectiveAchieved).GetHashCode();
     }
 
     public readonly struct CampaignUnitRecord
@@ -41,7 +54,7 @@ namespace FE.Core
             CharacterId = characterId;
             BattlesDeployed = Math.Max(0, battlesDeployed);
             TotalKills = Math.Max(0, totalKills);
-            TotalRetreats = Math.Max(0, totalRetreats);
+            TotalRetreats = Math.Min(BattlesDeployed, Math.Max(0, totalRetreats));
         }
     }
 
@@ -93,6 +106,8 @@ namespace FE.Core
             CurrentStageId = Math.Max(1, currentStageId);
             CampaignXpCap = Math.Max(0, campaignXpCap);
             RosterState = rosterState ?? new CampaignRosterState();
+            if (RosterState.CampaignDifficultyId.HasValue)
+                throw new ArgumentException("Roster already belongs to a campaign.", nameof(rosterState));
             DifficultyId = Math.Max(1, difficultyId);
             PresetStore = presetStore ?? new CommanderDeckPresetStore();
 
@@ -108,20 +123,62 @@ namespace FE.Core
             }
         }
 
+        // Preserve historical totals that predate chapter-level accounting.
+        internal Dictionary<int, CampaignUnitRecord> LegacyUnits { get; private set; }
+
+        internal IEnumerable<CampaignChapterRecord> UniqueChapters() => ChapterRecords
+            .Where(c => Config.Config.Stage.TryGet(c.StageId, out _))
+            .GroupBy(c => c.StageId).Select(g => g.Last());
+
+        // Read from the same distinct chapter set as the ending, including for imported in-memory rows.
+        internal Dictionary<int, CampaignUnitRecord> UnitTotals(IEnumerable<CampaignChapterRecord> chapters)
+        {
+            if (LegacyUnits == null) return UnitRecords;
+            var totals = new Dictionary<int, CampaignUnitRecord>(LegacyUnits);
+            foreach (var chapter in chapters)
+            {
+                if (chapter.UnitContributions == null) continue;
+                foreach (var unit in chapter.UnitContributions)
+                    Credit(totals, unit.CharacterId, unit.TotalKills, unit.TotalRetreats > 0);
+            }
+            return totals;
+        }
+
+        internal void RebuildUnitRecords(Dictionary<int, CampaignUnitRecord> legacy)
+        {
+            LegacyUnits = legacy;
+            var totals = UnitTotals(UniqueChapters());
+            UnitRecords.Clear();
+            foreach (var pair in totals) UnitRecords.Add(pair.Key, pair.Value);
+        }
+
         public void UpsertChapterRecord(CampaignChapterRecord record)
         {
             if (record.StageId <= 0) throw new ArgumentOutOfRangeException(nameof(record));
             int index = ChapterRecords.FindIndex(r => r.StageId == record.StageId);
             if (index < 0) ChapterRecords.Add(record);
-            else ChapterRecords[index] = record;
+            else
+            {
+                ChapterRecords[index] = record;
+                for (int i = ChapterRecords.Count - 1; i > index; i--)
+                    if (ChapterRecords[i].StageId == record.StageId) ChapterRecords.RemoveAt(i);
+            }
+            if (record.UnitContributions != null || LegacyUnits != null)
+                RebuildUnitRecords(LegacyUnits ?? new Dictionary<int, CampaignUnitRecord>(UnitRecords));
         }
 
         public void AccumulateUnitRecord(int characterId, int kills, bool retreated)
         {
             if (characterId <= 0) throw new ArgumentOutOfRangeException(nameof(characterId));
-            UnitRecords.TryGetValue(characterId, out var prior);
+            if (LegacyUnits != null) Credit(LegacyUnits, characterId, kills, retreated);
+            Credit(UnitRecords, characterId, kills, retreated);
+        }
+
+        private static void Credit(Dictionary<int, CampaignUnitRecord> records, int characterId, int kills, bool retreated)
+        {
+            records.TryGetValue(characterId, out var prior);
             static int Add(int value, int delta) => (int)Math.Min(int.MaxValue, (long)value + Math.Max(0, delta));
-            UnitRecords[characterId] = new CampaignUnitRecord(characterId, Add(prior.BattlesDeployed, 1),
+            records[characterId] = new CampaignUnitRecord(characterId, Add(prior.BattlesDeployed, 1),
                 Add(prior.TotalKills, kills), Add(prior.TotalRetreats, retreated ? 1 : 0));
         }
 
@@ -364,6 +421,11 @@ namespace FE.Core
             else if (prepSession.RosterState != campaign.RosterState || finishedContext.LaunchRoster != campaign.RosterState)
                 throw new InvalidOperationException("Battle and prep must belong to this campaign.");
 
+            StageConfig nextStage = null;
+            if (!customMap && stage.NextStageId != 0 &&
+                (stage.NextStageId < 0 || !Config.Config.Stage.TryGet(stage.NextStageId, out nextStage)))
+                throw new InvalidOperationException($"Missing successor for chapter {stage.Id}.");
+
             rewindCount = Math.Max(rewindCount, finishedContext.RewindCount);
             var bonus = BonusObjectiveEvaluator.Evaluate(finishedContext, stage, rewindCount, BattleOutcomeType.PlayerVictory);
             var loot = finishedContext.MapEvents.Loot;
@@ -476,7 +538,7 @@ namespace FE.Core
             }
 
             int nextStageId = 0;
-            if (!customMap && stage.NextStageId > 0 && FE.Core.Config.Config.Stage.TryGet(stage.NextStageId, out StageConfig nextStage))
+            if (nextStage != null)
             {
                 nextStageId = nextStage.Id;
                 campaign.CurrentStageId = nextStageId;
@@ -493,7 +555,7 @@ namespace FE.Core
             }
 
             // Standalone maps also return nextStageId == 0, but never clear a campaign chapter.
-            bool cleared = !customMap && nextStageId == 0;
+            bool cleared = !customMap && stage.NextStageId == 0;
             var report = new BattleSettlementReport(
                 cleared,
                 stage.Id,
@@ -521,9 +583,8 @@ namespace FE.Core
             {
                 if (!campaign.CompletedStageIds.Contains(stage.Id)) campaign.CompletedStageIds.Add(stage.Id);
                 campaign.UpsertChapterRecord(new CampaignChapterRecord(stage.Id, stage.Name, report.TurnCount,
-                    rewindCount, defeatedEnemies, totalEnemies, bonusAchieved));
-                foreach (var unit in unitReports)
-                    campaign.AccumulateUnitRecord(unit.CharacterId, unit.Kills, unit.WasRetreated);
+                    rewindCount, defeatedEnemies, totalEnemies, bonusAchieved,
+                    unitReports.Select(u => new CampaignUnitRecord(u.CharacterId, 1, u.Kills, u.WasRetreated ? 1 : 0))));
                 if (cleared) campaign.IsCampaignCleared = true;
             }
             finishedContext.VictorySettled = true;

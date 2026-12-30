@@ -100,7 +100,9 @@ namespace FE.Presentation
                 .Play();
         }
 
-        private void OnDestroy()
+        private void OnDestroy() => Stop();
+
+        internal void Stop()
         {
             popupTween?.Kill();
             popupTween = null;

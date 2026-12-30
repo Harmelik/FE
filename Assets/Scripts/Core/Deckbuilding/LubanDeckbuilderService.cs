@@ -518,7 +518,7 @@ namespace FE.Core
                 usedXp,
                 campaignXpCap,
                 mandatoryIds,
-                isValid ? finalDeckIds : new List<int>(),
+                finalDeckIds, // Keep the preview visible during edits. IsValid still gates launch.
                 issues,
                 issuesByCardId);
         }
@@ -530,7 +530,8 @@ namespace FE.Core
             IReadOnlyList<int> currentCustomCardIds,
             int campaignXpCap,
             bool allowUnimplementedConstructs = false,
-            IReadOnlyCollection<int> unlockedCardIds = null)
+            IReadOnlyCollection<int> unlockedCardIds = null,
+            IReadOnlyList<int> extraWeaknessCardIds = null)
         {
             int prevRequired = GetRequiredCustomCount(previousDeployedCharacterIds?.Count ?? 0);
             int nextRequired = GetRequiredCustomCount(nextDeployedCharacterIds?.Count ?? 0);
@@ -541,6 +542,7 @@ namespace FE.Core
                 nextDeployedCharacterIds,
                 currentCustomCardIds,
                 campaignXpCap,
+                extraWeaknessCardIds,
                 allowUnimplementedConstructs: allowUnimplementedConstructs,
                 unlockedCardIds: unlockedCardIds);
 

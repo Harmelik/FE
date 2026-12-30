@@ -63,6 +63,16 @@ namespace FE.Core
             "yyyy-MM-dd HH:mm:ss" // Original v1 saves stored UTC without a zone.
         };
 
+        public static bool TryParseTimestamp(string text, out DateTimeOffset utc)
+        {
+            utc = default;
+            if (text == null || !System.Text.RegularExpressions.Regex.IsMatch(text,
+                @"\A[0-9]{4}-[0-9]{2}-[0-9]{2}(?: [0-9]{2}:[0-9]{2}:[0-9]{2}|T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,7})?(?:Z|[+-][0-9]{2}:?[0-9]{2}))\z"))
+                return false;
+            return DateTimeOffset.TryParseExact(text, TimestampFormats, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out utc);
+        }
+
         /// <summary>Pass default for empty slots. Equal instants favor the lower index. No valid slot returns -1.</summary>
         public static int FindLatestSlotIndex(IReadOnlyList<SaveSlotSummary> slots)
         {
@@ -72,9 +82,8 @@ namespace FE.Core
             for (int i = 0; i < slots.Count; i++)
             {
                 var slot = slots[i];
-                if (slot.SaveVersion <= 0 || slot.StageId <= 0 ||
-                    !DateTimeOffset.TryParseExact(slot.SavedAtUtc, TimestampFormats, CultureInfo.InvariantCulture,
-                        DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var savedAt))
+                if (slot.SaveVersion != CampaignSaveSerializer.CurrentSaveVersion || slot.StageId <= 0 ||
+                    !TryParseTimestamp(slot.SavedAtUtc, out var savedAt))
                     continue;
                 if (best < 0 || savedAt > latest)
                 {
@@ -132,12 +141,14 @@ namespace FE.Core
             }
             root["savedDeployedPositions"] = savedPosArr;
 
-            root["completedStageIds"] = WriteIntList(state.CompletedStageIds);
+            root["completedStageIds"] = WriteIntList(state.CompletedStageIds
+                .Where(id => Config.Config.Stage.TryGet(id, out _)).Distinct().ToList());
             root["isCampaignCleared"] = state.IsCampaignCleared;
             var chapters = new JSONArray();
-            foreach (var chapter in state.ChapterRecords)
+            var records = state.UniqueChapters().ToList();
+            foreach (var chapter in records)
             {
-                chapters.Add(new JSONObject
+                var row = new JSONObject
                 {
                     ["stageId"] = chapter.StageId,
                     ["stageName"] = chapter.StageName,
@@ -146,21 +157,14 @@ namespace FE.Core
                     ["defeatedEnemies"] = chapter.DefeatedEnemies,
                     ["totalEnemies"] = chapter.TotalEnemies,
                     ["bonusObjectiveAchieved"] = chapter.BonusObjectiveAchieved
-                });
+                };
+                if (chapter.UnitContributions != null)
+                    row["unitContributions"] = WriteUnits(chapter.UnitContributions);
+                chapters.Add(row);
             }
             root["chapterRecords"] = chapters;
-            var units = new JSONArray();
-            foreach (var unit in state.UnitRecords.Values.OrderBy(u => u.CharacterId))
-            {
-                units.Add(new JSONObject
-                {
-                    ["characterId"] = unit.CharacterId,
-                    ["battlesDeployed"] = unit.BattlesDeployed,
-                    ["totalKills"] = unit.TotalKills,
-                    ["totalRetreats"] = unit.TotalRetreats
-                });
-            }
-            root["unitRecords"] = units;
+            root["unitRecords"] = WriteUnits(state.UnitTotals(records).Values);
+            if (state.LegacyUnits != null) root["legacyUnitRecords"] = WriteUnits(state.LegacyUnits.Values);
 
             // Convoy
             var convoyObj = new JSONObject();
@@ -271,234 +275,266 @@ namespace FE.Core
             return root.ToString(2);
         }
 
-        public static bool TryReadSummary(string json, out SaveSlotSummary summary)
-            => TryReadSummary(json, out summary, out _, out _);
-
-        private static bool TryReadSummary(string json, out SaveSlotSummary summary, out JSONNode root,
-            out Dictionary<int, CampaignChapterRecord> chapters)
+        // SimpleJSON accepts incomplete documents. Build its nodes only from complete tokens,
+        // bounding nesting and checking integer lexemes before any conversion to double.
+        private sealed class SaveReader
         {
-            summary = default;
-            root = null;
-            chapters = new Dictionary<int, CampaignChapterRecord>();
-            if (string.IsNullOrWhiteSpace(json))
+            private readonly string text;
+            private int index;
+            public SaveReader(string text) => this.text = text;
+
+            public JSONObject Read()
             {
-                return false;
+                var root = Value(0) as JSONObject;
+                WhiteSpace();
+                if (root == null || index != text.Length) throw new FormatException();
+                return root;
             }
 
-            try
+            private char Peek => index < text.Length ? text[index] : '\0';
+            private void WhiteSpace()
             {
-                root = JSON.Parse(json);
-                if (root == null || !root.IsObject)
-                {
-                    return false;
-                }
+                while (Peek == ' ' || Peek == '\t' || Peek == '\r' || Peek == '\n') index++;
+            }
 
-                var records = root["chapterRecords"];
-                if (records.IsArray)
+            private bool Take(char c)
+            {
+                if (Peek != c) return false;
+                index++;
+                return true;
+            }
+
+            private JSONNode Value(int depth)
+            {
+                if (depth > 64) throw new FormatException();
+                WhiteSpace();
+                if (Take('{'))
                 {
-                    for (int i = 0; i < records.Count; i++)
+                    var obj = new JSONObject();
+                    WhiteSpace();
+                    if (Take('}')) return obj;
+                    do
                     {
-                        var row = records[i];
-                        int id = row["stageId"].AsInt;
-                        if (id <= 0) continue;
-                        chapters[id] = new CampaignChapterRecord(id, row["stageName"].Value, row["turns"].AsInt,
-                            row["rewinds"].AsInt, row["defeatedEnemies"].AsInt, row["totalEnemies"].AsInt,
-                            row["bonusObjectiveAchieved"].AsBool);
-                    }
+                        WhiteSpace();
+                        string key = ReadString();
+                        WhiteSpace();
+                        if (!Take(':') || obj.HasKey(key)) throw new FormatException();
+                        obj[key] = Value(depth + 1);
+                        WhiteSpace();
+                    } while (Take(','));
+                    if (!Take('}')) throw new FormatException();
+                    return obj;
                 }
-                int difficultyId = Math.Max(1, root["difficultyId"].AsInt);
-                int completedCount = ReadIntList(root["completedStageIds"]).Where(id => id > 0).Union(chapters.Keys).Count();
-                summary = new SaveSlotSummary(
-                    root["saveVersion"].AsInt,
-                    root["currentStageId"].AsInt,
-                    root["stageName"].Value,
-                    root["campaignXpCap"].AsInt,
-                    completedCount,
-                    root["savedAtUtc"].Value,
-                    root["label"].Value,
-                    difficultyId,
-                    CampaignEndingService.GetDifficultyName(difficultyId),
-                    root["gold"].AsInt,
-                    root["isCampaignCleared"].AsBool,
-                    (int)Math.Min(int.MaxValue, chapters.Values.Sum(c => (long)c.Turns)));
-                return summary.SaveVersion > 0 && summary.StageId > 0;
+                if (Take('['))
+                {
+                    var array = new JSONArray();
+                    WhiteSpace();
+                    if (Take(']')) return array;
+                    do
+                    {
+                        array.Add(Value(depth + 1));
+                        WhiteSpace();
+                    } while (Take(','));
+                    if (!Take(']')) throw new FormatException();
+                    return array;
+                }
+                if (Peek == '"') return ReadString();
+                if (Peek == 't') { Literal("true"); return true; }
+                if (Peek == 'f') { Literal("false"); return false; }
+                if (Peek == 'n') { Literal("null"); return JSONNull.CreateOrGet(); }
+
+                // The save schema contains only signed Int32 numbers.
+                int start = index;
+                Take('-');
+                if (!Take('0'))
+                {
+                    if (Peek < '1' || Peek > '9') throw new FormatException();
+                    while (Peek >= '0' && Peek <= '9') index++;
+                }
+                return int.Parse(text.Substring(start, index - start), NumberStyles.AllowLeadingSign,
+                    CultureInfo.InvariantCulture);
             }
-            catch
+
+            private void Literal(string token)
             {
-                return false;
+                foreach (char c in token)
+                    if (!Take(c)) throw new FormatException();
+            }
+
+            private string ReadString()
+            {
+                if (!Take('"')) throw new FormatException();
+                var value = new System.Text.StringBuilder();
+                while (!Take('"'))
+                {
+                    if (Peek < ' ') throw new FormatException();
+                    char c = text[index++];
+                    if (c == '\\')
+                    {
+                        if (Take('u'))
+                        {
+                            c = (char)ushort.Parse(text.Substring(index, 4), NumberStyles.AllowHexSpecifier,
+                                CultureInfo.InvariantCulture);
+                            index += 4;
+                        }
+                        else
+                        {
+                            int escape = "\"\\/bfnrt".IndexOf(Peek);
+                            if (escape < 0) throw new FormatException();
+                            c = "\"\\/\b\f\n\r\t"[escape];
+                            index++;
+                        }
+                    }
+                    value.Append(c);
+                }
+                return value.ToString();
             }
         }
+
+        private static int Integer(JSONNode node) =>
+            node.IsNumber ? node.AsInt : throw new FormatException();
+
+        private static int Number(JSONNode row, string key, int fallback = 0) =>
+            row.HasKey(key) ? Integer(row[key]) : fallback;
+
+        private static bool Flag(JSONNode row, string key)
+        {
+            if (!row.HasKey(key)) return false;
+            return row[key].IsBoolean ? row[key].AsBool : throw new FormatException();
+        }
+
+        private static JSONArray ArrayField(JSONNode row, string key)
+        {
+            if (!row.HasKey(key)) return new JSONArray();
+            return row[key] as JSONArray ?? throw new FormatException();
+        }
+
+        private static JSONArray WriteUnits(IEnumerable<CampaignUnitRecord> records)
+        {
+            var units = new JSONArray();
+            foreach (var unit in records.OrderBy(u => u.CharacterId))
+            {
+                units.Add(new JSONObject
+                {
+                    ["characterId"] = unit.CharacterId,
+                    ["battlesDeployed"] = unit.BattlesDeployed,
+                    ["totalKills"] = unit.TotalKills,
+                    ["totalRetreats"] = unit.TotalRetreats
+                });
+            }
+            return units;
+        }
+
+        private static Dictionary<int, CampaignUnitRecord> ReadUnits(JSONArray rows, CampaignRosterState roster,
+            bool perChapter = false)
+        {
+            var result = new Dictionary<int, CampaignUnitRecord>();
+            foreach (var row in rows.Children)
+            {
+                int id = Integer(row["characterId"]);
+                int deployed = Number(row, "battlesDeployed");
+                int kills = Number(row, "totalKills");
+                int retreats = Number(row, "totalRetreats");
+                if (deployed < 0 || kills < 0 || retreats < 0 || retreats > deployed ||
+                    (perChapter && (deployed != 1 || result.ContainsKey(id)))) throw new FormatException();
+                if (roster.IsAlly(id)) result[id] = new CampaignUnitRecord(id, deployed, kills, retreats);
+            }
+            return result;
+        }
+
+        public static bool TryReadSummary(string json, out SaveSlotSummary summary)
+            => Deserialize(json, out _, out summary);
 
         public static bool Deserialize(string json, out CampaignProgressState state, out SaveSlotSummary summary)
         {
             state = null;
             summary = default;
-            if (!TryReadSummary(json, out summary, out var root, out var chapters))
-            {
-                return false;
-            }
-
+            if (string.IsNullOrWhiteSpace(json)) return false;
             try
             {
-                var convoy = new ConvoyInventory();
-                JSONNode convoyObj = root["convoy"];
-                if (convoyObj != null && convoyObj.IsObject)
-                {
-                    JSONNode wArr = convoyObj["weapons"];
-                    if (wArr != null && wArr.IsArray)
-                    {
-                        for (int i = 0; i < wArr.Count; i++)
-                        {
-                            convoy.AddWeapon(wArr[i]["id"].AsInt, wArr[i]["qty"].AsInt);
-                        }
-                    }
+                var root = new SaveReader(json).Read();
+                int stageId = Integer(root["currentStageId"]);
+                int difficulty = Number(root, "difficultyId", 1);
+                int gold = Number(root, "gold");
+                int xpCap = Number(root, "campaignXpCap");
+                if (Integer(root["saveVersion"]) != CurrentSaveVersion || gold < 0 || xpCap < 0 ||
+                    stageId <= 0 || (Config.Config.IsLoaded && !Config.Config.Stage.TryGet(stageId, out _)) ||
+                    difficulty <= 0 || (Config.Config.IsLoaded ? !Config.Config.Difficulty.TryGet(difficulty, out _) : difficulty > 3) ||
+                    !root["characters"].IsArray) return false;
 
-                    JSONNode iArr = convoyObj["items"];
-                    if (iArr != null && iArr.IsArray)
-                    {
-                        for (int i = 0; i < iArr.Count; i++)
-                        {
-                            int id = iArr[i]["id"].AsInt;
-                            int qty = iArr[i]["qty"].AsInt;
-                            JSONNode uses = iArr[i]["uses"];
-                            if (uses != null && uses.IsArray)
-                            {
-                                for (int j = 0; j < uses.Count && qty > 0; j++, qty--)
-                                    convoy.StoreItem(new ConsumableBackpackEntry(id, uses[j].AsInt));
-                            }
-                            convoy.AddItem(id, qty);
-                        }
-                    }
-                }
+                // Early v1 exports could contain only the stage and characters.
+                bool fullSave = root.HasKey("savedAtUtc") || root.HasKey("isCampaignCleared");
+                if (fullSave && (!root.HasKey("campaignXpCap") || !root["completedStageIds"].IsArray ||
+                    !root.HasKey("convoy") || (Config.Config.IsLoaded && root["characters"].Count == 0))) return false;
+                if (root.HasKey("convoy") && (!root["convoy"].IsObject ||
+                    !root["convoy"]["weapons"].IsArray || !root["convoy"]["items"].IsArray)) return false;
+                if (root.HasKey("savedAtUtc") && !SaveSlotSelector.TryParseTimestamp(root["savedAtUtc"].Value, out _))
+                    return false;
+                var completed = ReadIntList(root, "completedStageIds")
+                    .Where(id => Config.Config.Stage.TryGet(id, out _)).Distinct().ToList();
+                bool cleared = root.HasKey("isCampaignCleared") ? Flag(root, "isCampaignCleared") :
+                    completed.Any(id => Config.Config.Stage.Get(id).NextStageId == 0);
 
-                var roster = new CampaignRosterState(convoy);
-                JSONNode charsArr = root["characters"];
-                if (charsArr != null && charsArr.IsArray)
-                {
-                    for (int i = 0; i < charsArr.Count; i++)
-                    {
-                        JSONNode co = charsArr[i];
-                        int charId = co["characterId"].AsInt;
-                        CharacterProgressionState chState = roster.GetOrCreateCharacter(charId);
-                        if (chState == null)
-                        {
-                            continue;
-                        }
-
-                        var profs = new List<WeaponCategoryCfg>();
-                        JSONNode pArr = co["profs"];
-                        if (pArr != null && pArr.IsArray)
-                        {
-                            for (int p = 0; p < pArr.Count; p++)
-                            {
-                                profs.Add((WeaponCategoryCfg)pArr[p].AsInt);
-                            }
-                        }
-                        else profs.AddRange(chState.UnlockedProficiencies);
-
-                        var mExpMap = new Dictionary<int, int>();
-                        JSONNode mArr = co["masteryExp"];
-                        if (mArr != null && mArr.IsArray)
-                        {
-                            for (int m = 0; m < mArr.Count; m++)
-                            {
-                                mExpMap[mArr[m]["classId"].AsInt] = mArr[m]["exp"].AsInt;
-                            }
-                        }
-
-                        var consList = new List<ConsumableBackpackEntry>();
-                        JSONNode cArr = co["consumables"];
-                        if (cArr != null && cArr.IsArray)
-                        {
-                            for (int k = 0; k < cArr.Count; k++)
-                            {
-                                int id = cArr[k]["id"].AsInt;
-                                JSONNode uses = cArr[k]["uses"];
-                                int remaining = uses != null ? uses.AsInt :
-                                    FE.Core.Config.Config.Item.TryGet(id, out var item) ? Math.Max(1, item.MaxUses) : 0;
-                                consList.Add(new ConsumableBackpackEntry(id, remaining));
-                            }
-                        }
-
-                        chState.RestoreFromSaveData(
-                            co["level"].AsInt,
-                            co["currentExp"].AsInt,
-                            co["currentClassId"].AsInt,
-                            ReadStatBlock(co["stats"]),
-                            ReadStatBlock(co["growthAcc"]),
-                            co["hasTrauma"].AsBool,
-                            profs,
-                            mExpMap,
-                            ReadIntList(co["masteredClasses"]),
-                            ReadIntList(co["unlockedPassives"]),
-                            ReadIntList(co["equippedPassives"]),
-                            ReadIntList(co["weapons"]),
-                            consList);
-                    }
-                }
-
+                var roster = ReadRoster(root["characters"], ReadConvoy(root["convoy"]));
                 var presetStore = new CommanderDeckPresetStore();
-                JSONNode presetsArr = root["deckPresets"];
-                if (presetsArr != null && presetsArr.IsArray)
+                foreach (var preset in ArrayField(root, "deckPresets").Children)
+                    presetStore.SavePreset(Integer(preset["commanderId"]), ReadIntList(preset, "cardIds"));
+
+                state = new CampaignProgressState(stageId, xpCap, difficulty, roster, presetStore, completed)
                 {
-                    for (int i = 0; i < presetsArr.Count; i++)
-                    {
-                        int cmdId = presetsArr[i]["commanderId"].AsInt;
-                        presetStore.SavePreset(cmdId, ReadIntList(presetsArr[i]["cardIds"]));
-                    }
+                    Gold = gold, IsCampaignCleared = cleared
+                };
+                var chapters = new Dictionary<int, CampaignChapterRecord>();
+                foreach (var row in ArrayField(root, "chapterRecords").Children)
+                {
+                    int id = Integer(row["stageId"]);
+                    if (!Config.Config.Stage.TryGet(id, out _)) continue;
+                    int defeated = Number(row, "defeatedEnemies");
+                    int total = Number(row, "totalEnemies");
+                    if (defeated < 0 || defeated > total) throw new FormatException();
+                    var contributions = row.HasKey("unitContributions")
+                        ? ReadUnits(ArrayField(row, "unitContributions"), roster, true) : null;
+                    if (contributions != null && contributions.Values.Sum(u => (long)u.TotalKills) > defeated)
+                        throw new FormatException();
+                    chapters[id] = new CampaignChapterRecord(id, row["stageName"].Value, Number(row, "turns"),
+                        Number(row, "rewinds"), defeated, total, Flag(row, "bonusObjectiveAchieved"), contributions?.Values);
+                }
+                state.ChapterRecords.AddRange(chapters.Values);
+                var units = ReadUnits(ArrayField(root, "unitRecords"), roster);
+                if (chapters.Values.Any(c => c.UnitContributions != null))
+                {
+                    state.RebuildUnitRecords(ReadUnits(ArrayField(root, "legacyUnitRecords"), roster));
+                }
+                else
+                {
+                    foreach (var pair in units) state.UnitRecords.Add(pair.Key, pair.Value);
                 }
 
-                state = new CampaignProgressState(
-                    summary.StageId,
-                    summary.CampaignXpCap,
-                    summary.DifficultyId,
-                    roster,
-                    presetStore,
-                    ReadIntList(root["completedStageIds"]));
-                state.Gold = summary.Gold;
-                state.IsCampaignCleared = summary.IsCampaignCleared;
-                state.ChapterRecords.AddRange(chapters.Values);
-                var units = root["unitRecords"];
-                if (units.IsArray)
+
+                int stockStageId = Number(root, "shopStockStageId");
+                if (root.HasKey("shopPurchasedCounts"))
                 {
-                    for (int i = 0; i < units.Count; i++)
+                    if (!root["shopPurchasedCounts"].IsObject) throw new FormatException();
+                    foreach (var pair in root["shopPurchasedCounts"])
                     {
-                        var row = units[i];
-                        int id = row["characterId"].AsInt;
-                        if (id > 0)
-                            state.UnitRecords[id] = new CampaignUnitRecord(id, row["battlesDeployed"].AsInt,
-                                row["totalKills"].AsInt, row["totalRetreats"].AsInt);
+                        int count = Integer(pair.Value);
+                        if (stockStageId == stageId && count > 0) state.ShopPurchasedCounts[pair.Key] = count;
                     }
                 }
-                JSONNode purchases = root["shopPurchasedCounts"];
-                if (purchases != null && purchases.IsObject && root["shopStockStageId"].AsInt == state.CurrentStageId)
-                {
-                    foreach (var pair in purchases)
-                        if (pair.Value.AsInt > 0) state.ShopPurchasedCounts[pair.Key] = pair.Value.AsInt;
-                }
-                foreach (var id in ReadIntList(root["unlockedCardIds"]))
+                foreach (var id in ReadIntList(root, "unlockedCardIds"))
                     if (id > 0 && !state.UnlockedCardIds.Contains(id)) state.UnlockedCardIds.Add(id);
-                if (root["selectedCommanderId"] != null)
+                state.SelectedCommanderId = Number(root, "selectedCommanderId");
+                state.SavedDeploymentStageId = Number(root, "savedDeploymentStageId");
+                foreach (var position in ArrayField(root, "savedDeployedPositions").Children)
                 {
-                    state.SelectedCommanderId = root["selectedCommanderId"].AsInt;
+                    int id = Integer(position["charId"]);
+                    var grid = new GridCoord(Integer(position["x"]), Integer(position["y"]));
+                    if (id > 0) state.SavedDeployedPositions[id] = grid;
                 }
-                if (root["savedDeploymentStageId"] != null)
-                {
-                    state.SavedDeploymentStageId = root["savedDeploymentStageId"].AsInt;
-                }
-                JSONNode posArr = root["savedDeployedPositions"];
-                if (posArr != null && posArr.IsArray)
-                {
-                    for (int i = 0; i < posArr.Count; i++)
-                    {
-                        JSONNode po = posArr[i];
-                        int charId = po["charId"].AsInt;
-                        if (charId > 0)
-                        {
-                            state.SavedDeployedPositions[charId] = new GridCoord(po["x"].AsInt, po["y"].AsInt);
-                        }
-                    }
-                }
+                summary = new SaveSlotSummary(CurrentSaveVersion, stageId, root["stageName"].Value, xpCap,
+                    completed.Union(chapters.Keys).Count(), root["savedAtUtc"].Value, root["label"].Value,
+                    difficulty, CampaignEndingService.GetDifficultyName(difficulty), gold, cleared,
+                    (int)Math.Min(int.MaxValue, chapters.Values.Sum(c => (long)c.Turns)));
                 return true;
             }
             catch
@@ -506,6 +542,70 @@ namespace FE.Core
                 state = null;
                 return false;
             }
+        }
+
+        private static ConvoyInventory ReadConvoy(JSONNode data)
+        {
+            var convoy = new ConvoyInventory();
+            if (data == null) return convoy;
+            foreach (var row in data["weapons"].Children)
+            {
+                int id = Integer(row["id"]), qty = Integer(row["qty"]);
+                if (id <= 0 || qty < 0) throw new FormatException();
+                convoy.AddWeapon(id, qty);
+            }
+            foreach (var row in data["items"].Children)
+            {
+                int id = Integer(row["id"]), qty = Integer(row["qty"]);
+                var uses = ReadIntList(row, "uses");
+                if (id <= 0 || qty < uses.Count) throw new FormatException();
+                foreach (int remaining in uses)
+                {
+                    if (remaining <= 0) throw new FormatException();
+                    convoy.StoreItem(new ConsumableBackpackEntry(id, remaining));
+                }
+                convoy.AddItem(id, qty - uses.Count);
+            }
+            return convoy;
+        }
+
+        private static CampaignRosterState ReadRoster(JSONNode characters, ConvoyInventory convoy)
+        {
+            var roster = new CampaignRosterState(convoy);
+            foreach (var row in characters.Children)
+            {
+                int charId = Integer(row["characterId"]);
+                var weapons = ReadIntList(row, "weapons");
+                var items = ArrayField(row, "consumables");
+                if (roster.Characters.ContainsKey(charId) || weapons.Count + items.Count > BattleUnit.MaxInventoryCapacity ||
+                    weapons.Any(id => !Config.Config.Weapon.TryGet(id, out _)))
+                    throw new FormatException();
+                var character = roster.GetOrCreateCharacter(charId);
+                if (character == null || !roster.IsAlly(charId)) throw new FormatException();
+
+                var profs = row.HasKey("profs")
+                    ? ReadIntList(row, "profs").Select(id => (WeaponCategoryCfg)id).ToList()
+                    : character.UnlockedProficiencies.ToList();
+                var mastery = new Dictionary<int, int>();
+                foreach (var entry in ArrayField(row, "masteryExp").Children)
+                    mastery[Integer(entry["classId"])] = Integer(entry["exp"]);
+
+                var consumables = new List<ConsumableBackpackEntry>();
+                foreach (var entry in items.Children)
+                {
+                    int id = Integer(entry["id"]);
+                    if (!Config.Config.Item.TryGet(id, out var item)) throw new FormatException();
+                    int remaining = Number(entry, "uses", Math.Max(1, item.MaxUses));
+                    if (remaining <= 0) throw new FormatException();
+                    consumables.Add(new ConsumableBackpackEntry(id, remaining));
+                }
+                character.RestoreFromSaveData(
+                    Number(row, "level"), Number(row, "currentExp"), Number(row, "currentClassId"),
+                    ReadStatBlock(row, "stats"), ReadStatBlock(row, "growthAcc"), Flag(row, "hasTrauma"),
+                    profs, mastery, ReadIntList(row, "masteredClasses"), ReadIntList(row, "unlockedPassives"),
+                    ReadIntList(row, "equippedPassives"), weapons, consumables);
+            }
+            return roster;
         }
 
         private static JSONObject WriteStatBlock(StatBlock9Runtime s)
@@ -523,20 +623,22 @@ namespace FE.Core
             return o;
         }
 
-        private static StatBlock9Runtime ReadStatBlock(JSONNode o)
+        private static StatBlock9Runtime ReadStatBlock(JSONNode row, string key)
         {
-            if (o == null || !o.IsObject) return default;
+            if (!row.HasKey(key)) return default;
+            var o = row[key];
+            if (!o.IsObject) throw new FormatException();
             return new StatBlock9Runtime
             {
-                Hp = o["hp"].AsInt,
-                Patk = o["patk"].AsInt,
-                Matk = o["matk"].AsInt,
-                Pdef = o["pdef"].AsInt,
-                Mdef = o["mdef"].AsInt,
-                Spd = o["spd"].AsInt,
-                Dex = o["dex"].AsInt,
-                Lck = o["lck"].AsInt,
-                Build = o["build"].AsInt
+                Hp = Number(o, "hp"),
+                Patk = Number(o, "patk"),
+                Matk = Number(o, "matk"),
+                Pdef = Number(o, "pdef"),
+                Mdef = Number(o, "mdef"),
+                Spd = Number(o, "spd"),
+                Dex = Number(o, "dex"),
+                Lck = Number(o, "lck"),
+                Build = Number(o, "build")
             };
         }
 
@@ -553,17 +655,7 @@ namespace FE.Core
             return arr;
         }
 
-        private static List<int> ReadIntList(JSONNode node)
-        {
-            var list = new List<int>();
-            if (node != null && node.IsArray)
-            {
-                for (int i = 0; i < node.Count; i++)
-                {
-                    list.Add(node[i].AsInt);
-                }
-            }
-            return list;
-        }
+        private static List<int> ReadIntList(JSONNode row, string key) =>
+            ArrayField(row, key).Children.Select(Integer).ToList();
     }
 }

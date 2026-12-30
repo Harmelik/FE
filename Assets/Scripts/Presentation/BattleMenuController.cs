@@ -41,6 +41,7 @@ namespace FE.Presentation
         public void ForceHideForPrep()
         {
             isBattleEnded = true;
+            if (inputRouter != null) inputRouter.MenuOpen = false;
             Unsubscribe();
             returnTitle = null;
             selectionController = null;
@@ -54,7 +55,7 @@ namespace FE.Presentation
 
         private void OnEscapeRequested()
         {
-            if (menuView == null || isBattleEnded)
+            if (menuView == null || isBattleEnded || inputRouter.CancelConsumedFrame == Time.frameCount)
             {
                 return;
             }
@@ -81,6 +82,8 @@ namespace FE.Presentation
 
         private void OpenMenu()
         {
+            inputRouter.MenuOpen = true;
+            turnController.SetExternalInputSuspended(true);
             selectionController?.SetExternalInputSuspended(true);
             menuView.Show();
         }
@@ -88,18 +91,17 @@ namespace FE.Presentation
         private void CloseMenu()
         {
             menuView.Hide();
+            inputRouter.MenuOpen = false;
+            inputRouter.ConsumeCancel();
+            turnController?.SetExternalInputSuspended(false);
             selectionController?.SetExternalInputSuspended(false);
         }
 
         private void OnEndPhaseRequested()
         {
-            if (turnController == null ||
-                !turnController.TryEndPlayerPhase())
-            {
-                return;
-            }
-
+            if (turnController == null || !menuView.IsVisible || isBattleEnded) return;
             CloseMenu();
+            turnController.TryEndPlayerPhase();
         }
 
         private void OnBattleEnded(BattleOutcomeResult outcome)

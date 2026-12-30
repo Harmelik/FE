@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 namespace FE.Presentation
 {
@@ -20,6 +21,22 @@ namespace FE.Presentation
         private Color missColor =
             new Color(0.9f, 0.9f, 0.9f, 1f);
         [SerializeField, Min(0f)] private float horizontalJitter = 14f;
+
+        private readonly HashSet<BattlePopTextView> active = new();
+
+        internal void ClearActive()
+        {
+            foreach (var popup in active)
+            {
+                if (popup == null) continue;
+                popup.Stop();
+                popup.gameObject.SetActive(false);
+                Destroy(popup.gameObject);
+            }
+            active.Clear();
+        }
+
+        private void OnDisable() => ClearActive();
 
         public void ShowDamage(
             Vector3 worldPosition,
@@ -118,8 +135,10 @@ namespace FE.Presentation
             popup.RectTransform.anchoredPosition =
                 localPoint + new Vector2(jitter, 0f);
 
+            active.Add(popup);
             popup.Play(value, color, () =>
             {
+                active.Remove(popup);
                 if (popup != null)
                 {
                     Destroy(popup.gameObject);

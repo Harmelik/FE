@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace FE.Presentation
 {
-    public sealed class ThreatArrowPresenter
+    public sealed class ThreatArrowPresenter : IDisposable
     {
         private const float LateralSpacing = 0.32f;
         private const float MaxLateralSpan = 1.6f;
@@ -38,6 +38,19 @@ namespace FE.Presentation
                     nameof(unitsViewController));
             this.camera = camera;
             parent = gridMapView.transform;
+        }
+
+        public void Dispose()
+        {
+            foreach (var arrow in arrows)
+            {
+                if (arrow == null) continue;
+                arrow.Hide();
+                UnityEngine.Object.Destroy(arrow.gameObject);
+            }
+            arrows.Clear();
+            activeSourceIds.Clear();
+            activeTargetGrid = null;
         }
 
         public void ShowForGrid(

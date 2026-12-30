@@ -15,6 +15,7 @@ namespace FE.Presentation
         private TMP_Text status;
         private Button[] actions;
         private ScrollRect chapters, heroes;
+        private bool scrollHeroes;
 
         public void Show(CampaignProgressState state, Action title, Action prep, string notice)
         {
@@ -82,7 +83,7 @@ namespace FE.Presentation
                 Choice(page, "继续自由整备", 470, -452, 402, 68, prep)
             };
             status = Caption(page, notice, 17, GoldBright, 0, -386, 1550, 36);
-            Caption(page, "滚轮 / 拖动  翻阅    ·    Q / E  各章    ·    PgUp / PgDn  列传    ·    Esc / B  返回标题",
+            Caption(page, "Q / E 或 LB / RB 切换栏    ·    ▲ ▼ 或右摇杆滚动    ·    ◀ ▶ 选择操作    ·    Esc / B 返回标题",
                 15, TextSecondary, 0, -500, 1580, 28);
             BuildModal();
             Navigate(actions, 0);
@@ -121,20 +122,38 @@ namespace FE.Presentation
             return row;
         }
 
-        private void Update()
+        internal void ShowError(string message) => status.text = message;
+
+        protected override Vector2 NavigationDirection(Vector2 direction)
         {
-            if (modal == null || modal.IsOpen) return;
-            if (Input.GetKeyDown(KeyCode.Q)) chapters.verticalNormalizedPosition += .25f;
-            if (Input.GetKeyDown(KeyCode.E)) chapters.verticalNormalizedPosition -= .25f;
+            if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.JoystickButton4)) scrollHeroes = false;
+            if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.JoystickButton5)) scrollHeroes = true;
+            chapters.GetComponent<Image>().color = scrollHeroes ? InkBgPanel : InkBgRowSelected;
+            heroes.GetComponent<Image>().color = scrollHeroes ? InkBgRowSelected : InkBgPanel;
+            var target = scrollHeroes ? heroes : chapters;
+            float axis = Input.GetAxisRaw("CameraVertical");
+            if (Mathf.Abs(axis) < .2f) axis = direction.y;
+            float range = target.content.rect.height - target.viewport.rect.height;
+            if (range > 0 && Mathf.Abs(axis) > .2f)
+            {
+                target.StopMovement();
+                target.verticalNormalizedPosition = Mathf.Clamp01(target.verticalNormalizedPosition +
+                    axis * 460f * Time.unscaledDeltaTime / range);
+            }
             if (Input.GetKeyDown(KeyCode.PageUp)) heroes.verticalNormalizedPosition += .2f;
             if (Input.GetKeyDown(KeyCode.PageDown)) heroes.verticalNormalizedPosition -= .2f;
+            return new Vector2(direction.x, 0);
         }
 
         private void Save()
         {
             modal.OpenSaveOnly(() => campaign, slot => status.text = $"通关档案已保存至手动槽位 {slot}",
-                () => Navigate(actions, 0));
-            Navigate(modal.Choices, 0);
+                () =>
+                {
+                    foreach (var action in actions) action.interactable = true;
+                    Navigate(actions, 0);
+                });
+            foreach (var action in actions) action.interactable = false;
         }
 
         protected override void Cancel() => returnTitle();

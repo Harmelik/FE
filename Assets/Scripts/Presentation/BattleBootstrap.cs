@@ -18,8 +18,8 @@ namespace FE.Presentation
         [SerializeField] private bool useLubanStage = false;
         [SerializeField] private int lubanStageId = 1;
         [SerializeField] private BattleMapConfig lubanMapConfigOverride;
-        [SerializeField] private bool openTitleScreenOnStart = false;
-        [SerializeField] private bool openPrepScreenOnStart = false;
+        [SerializeField] private bool openTitleScreenOnStart = true;
+        [SerializeField] private bool openPrepScreenOnStart = true;
         [SerializeField] private bool loadAutoSaveOnStart = false;
         [SerializeField] private GridMapView gridMap;
         [SerializeField, Min(0.1f)] private float cellSize = 1f;
@@ -141,6 +141,9 @@ namespace FE.Presentation
 
         public void Start()
         {
+#if !UNITY_EDITOR
+            if (openTitleScreenOnStart) useLubanStage = true;
+#endif
             BattleSetUpFactory factory = new BattleSetUpFactory();
             if (useLubanStage && (openTitleScreenOnStart || openPrepScreenOnStart))
             {
@@ -164,7 +167,11 @@ namespace FE.Presentation
                     activeCampaign = CampaignProgressState.CreateNewCampaign(lubanStageId);
                 }
 
-                StartPrepScreen(activeLubanMapConfig);
+                if (!StartPrepScreen(activeLubanMapConfig, activeCampaign))
+                {
+                    OpenTitleScreen();
+                    titleScreen.ShowError("整备预览失败，请选择其他存档。");
+                }
                 return;
             }
 
@@ -245,11 +252,13 @@ namespace FE.Presentation
             battleCardInteractionController = null;
             battleSelectionController?.Dispose();
             battleSelectionController = null;
-            battleEnemyPhaseController?.StopAllCoroutines();
+            battleSceneFlowController?.EndSession();
+            battleEnemyPhaseController?.EndSession();
             battleTurnPresentationController?.EndSession();
             terrainOcclusionController?.Init(null, null, null, null);
             enemyAiDebugView?.ClearPlan();
-            threatArrowPresenter?.Hide();
+            threatArrowPresenter?.Dispose();
+            threatArrowPresenter = null;
             activeBattleContext = null;
             activeCommandProcessor = null;
             RewindCoordinator = null;
@@ -272,7 +281,7 @@ namespace FE.Presentation
 
         private void LeaveBattleOrPrep()
         {
-            prepScreenController?.ExitPrep();
+            prepScreenController?.EndSession();
             TeardownPreviousLiveBattle(enteringPrep: true);
             settlementPanelView?.Hide();
             levelUpToastView?.HideImmediate();
@@ -319,16 +328,14 @@ namespace FE.Presentation
         private void StartNewCampaignFromTitle(int difficultyId)
         {
             var campaign = CampaignProgressState.CreateNewCampaign(1, difficultyId);
+            if (!StartPrepScreen(activeLubanMapConfig, campaign)) return;
             bool saved = CampaignSaveStore.SaveSlot(CampaignSaveStore.AutoSaveSlot, campaign);
-            ContinueOrLoadCampaignFromTitle(campaign, saved ? "已开启第 1 章新战役。" : "自动存档失败，请手动存档。");
+            prepScreenController.ShowMainToast(saved ? "已开启第 1 章新战役。" : "自动存档失败，请手动存档。");
         }
 
         private void ContinueOrLoadCampaignFromTitle(CampaignProgressState loaded, string toast)
         {
-            titleScreen.gameObject.SetActive(false);
-            activeCampaign = loaded;
-            StartPrepScreen(activeLubanMapConfig);
-            prepScreenController.ShowMainToast(toast);
+            if (StartPrepScreen(activeLubanMapConfig, loaded)) prepScreenController.ShowMainToast(toast);
         }
 
         private void ShowCampaignEnding()
@@ -356,37 +363,53 @@ namespace FE.Presentation
 
         private void ResumeFreePrep()
         {
-            HideEnding();
             StartPrepScreen(activeLubanMapConfig);
         }
 
-        private void StartPrepScreen(BattleMapConfig mapConfig)
+        private bool StartPrepScreen(BattleMapConfig mapConfig, CampaignProgressState replacement = null)
         {
+            // Validate the entire candidate before dismissing the page that initiated the load.
+            CampaignProgressState candidate = replacement ?? activeCampaign;
+            PrepSessionState session;
+            BattleContext previewContext;
+            try
+            {
+                BattleConfigLoader.EnsureLoaded();
+                candidate ??= CampaignProgressState.CreateNewCampaign(lubanStageId);
+                if (!FE.Core.Config.Config.Stage.TryGet(candidate.CurrentStageId, out var chapter))
+                    throw new System.InvalidOperationException($"Missing chapter {candidate.CurrentStageId}.");
+                session = new PrepSessionState(chapter, candidate.PresetStore, candidate.CampaignXpCap,
+                    candidate.RosterState, preferredCommanderId: candidate.SelectedCommanderId,
+                    savedDeployedPositions: candidate.SavedDeploymentStageId == chapter.Id
+                        ? candidate.SavedDeployedPositions : null);
+                previewContext = session.BuildPreviewBattleContext(
+                    BattleSetUpFactory.CreateMapForStage(chapter, mapConfig), battleRandomSeed);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogException(ex, this);
+                const string message = "整备预览失败，请检查存档或章节配置。";
+                if (titleScreen != null && titleScreen.isActiveAndEnabled) titleScreen.ShowError(message);
+                else if (endingScreen != null) endingScreen.ShowError(message);
+                else if (settlementPanelView != null && settlementPanelView.IsVisible) settlementPanelView.ShowError(message);
+                else prepScreenController?.ShowMainToast(message, true);
+                return false;
+            }
+
+            if (replacement != null)
+            {
+                prepScreenController?.EndSession();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                BattleAiDebugOptions.DifficultyOverrideId = 0;
+#endif
+            }
             TeardownPreviousLiveBattle(enteringPrep: true);
-            BattleConfigLoader.EnsureLoaded();
-            if (activeCampaign == null)
-            {
-                activeCampaign = CampaignProgressState.CreateNewCampaign(lubanStageId);
-            }
-
-            int stageIdToOpen = activeCampaign.CurrentStageId;
-            if (!FE.Core.Config.Config.Stage.TryGet(stageIdToOpen, out FE.Core.Config.StageConfig stage))
-            {
-                Debug.LogError($"BattleBootstrap: Missing Luban StageConfig ID={stageIdToOpen}.");
-                return;
-            }
-
+            activeCampaign = candidate;
+            prepSessionState = session;
+            var stage = session.Stage;
             lubanStageId = stage.Id;
-            prepSessionState = new PrepSessionState(
-                stage,
-                activeCampaign.PresetStore,
-                activeCampaign.CampaignXpCap,
-                activeCampaign.RosterState,
-                preferredCommanderId: activeCampaign.SelectedCommanderId,
-                savedDeployedPositions: activeCampaign.SavedDeploymentStageId == stage.Id ? activeCampaign.SavedDeployedPositions : null);
-            BattleContext previewContext = prepSessionState.BuildPreviewBattleContext(
-                BattleSetUpFactory.CreateMapForStage(stage, mapConfig),
-                battleRandomSeed);
+            if (titleScreen != null) titleScreen.gameObject.SetActive(false);
+            HideEnding();
 
             EnsureCoreSceneControllers(previewContext, out GridGeometry gg);
             battleInputRouter.enabled = true;
@@ -448,30 +471,17 @@ namespace FE.Presentation
                     return nextPreview;
                 },
                 OnPrepStartBattleConfirmed);
+            return true;
         }
 
         private void OnCampaignLoadedFromPrep(CampaignProgressState loaded, string message)
         {
-            if (loaded == null)
-            {
-                return;
-            }
-
-            activeCampaign = loaded;
-            lubanStageId = loaded.CurrentStageId;
-            prepScreenController?.ExitPrep();
-            StartPrepScreen(activeLubanMapConfig);
-            prepScreenController?.ShowMainToast(message, isError: false);
+            if (loaded != null && StartPrepScreen(activeLubanMapConfig, loaded))
+                prepScreenController.ShowMainToast(message);
         }
 
-        private void OnNewCampaignFromPrep()
-        {
-            activeCampaign = CampaignProgressState.CreateNewCampaign(1);
-            lubanStageId = 1;
-            prepScreenController?.ExitPrep();
-            StartPrepScreen(activeLubanMapConfig);
-            prepScreenController?.ShowMainToast("已开启第 1 章新战役。", isError: false);
-        }
+        private void OnNewCampaignFromPrep() =>
+            OnCampaignLoadedFromPrep(CampaignProgressState.CreateNewCampaign(1), "已开启第 1 章新战役。");
 
         private void OnPrepStartBattleConfirmed() => StartPreparedBattle(fromPrep: true);
 
@@ -776,7 +786,7 @@ namespace FE.Presentation
             RefreshMapEvents(context);
             if (context.Cards != null && context.Cards.IsMulliganPending)
             {
-                battleSelectionController.SetMulliganInspectMode(true);
+                battleSelectionController.SetMulliganInspectMode(true, battleCardHudView);
                 battleTurnPresentationController.SetExternalInputSuspended(true);
                 battleCardInteractionController.BeginInlineMulligan(() =>
                 {
@@ -784,6 +794,7 @@ namespace FE.Presentation
                     battleTurnPresentationController?.SetExternalInputSuspended(false);
                     battleCardInteractionController?.RefreshHud();
                 });
+                battleEvents.WhenFinished(() => battleCardHudView?.FocusMulligan());
             }
         }
 
@@ -816,7 +827,7 @@ namespace FE.Presentation
                         ShowCampaignEnding(saved ? "通关进度已自动保存" : "自动存档失败，请手动保存通关档案。");
                         return;
                     }
-                    StartPrepScreen(activeLubanMapConfig);
+                    if (!StartPrepScreen(activeLubanMapConfig)) return;
                     if (!saved) prepScreenController?.ShowMainToast("自动存档失败，请手动存档。", isError: true);
                 });
             }
@@ -1044,7 +1055,7 @@ namespace FE.Presentation
                 battleTurnPresentationController,
                 battleSelectionController,
                 battleInputRouter,
-                useLubanStage ? (System.Action)OpenTitleScreen : null);
+                (useLubanStage || activeCampaign != null) ? (System.Action)OpenTitleScreen : null);
         }
 
         private void InitializeGridCursor(
@@ -1395,7 +1406,8 @@ namespace FE.Presentation
 #endif
             battleCardInteractionController?.Dispose();
             battleSelectionController?.Dispose();
-            threatArrowPresenter?.Hide();
+            threatArrowPresenter?.Dispose();
+            threatArrowPresenter = null;
         }
     }
 }

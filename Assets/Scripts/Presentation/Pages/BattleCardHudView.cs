@@ -54,6 +54,11 @@ namespace FE.Presentation
         private UnityEngine.UI.Outline mulliganConfirmOutline;
         private TMP_Text mulliganConfirmText;
         private Action onMulliganConfirmClicked;
+        private int mulliganFocus = -1;
+        private int mulliganBlockedFrame = -1;
+        private bool mulliganReady;
+        private ICollection<CardInstanceId> mulliganMarks;
+
         private CanvasGroup revelationBannerGroup;
         private TMP_Text revelationTitleText;
         private TMP_Text revelationBodyText;
@@ -84,6 +89,7 @@ namespace FE.Presentation
                 return;
             }
 
+            mulliganMarks = mulliganSelectedIds;
             UpdateEnergyAndPiles(context);
             RebuildHandCards(
                 context,
@@ -246,6 +252,50 @@ namespace FE.Presentation
                 .SetUpdate(true);
         }
 
+        internal void FocusMulligan()
+        {
+            if (onMulliganConfirmClicked == null || mulliganConfirmButton == null) return;
+            mulliganBlockedFrame = Time.frameCount;
+            mulliganReady = true;
+            mulliganFocus = -1;
+            mulliganConfirmButton.Select();
+        }
+
+        internal void NavigateMulligan(GridDirection direction)
+        {
+            if (!mulliganReady || Time.frameCount == mulliganBlockedFrame || visibleCardCount == 0) return;
+            if (mulliganFocus >= 0)
+            {
+                var previous = handViews[mulliganFocus];
+                previous.SetSelectedVisual(mulliganMarks?.Contains(previous.BoundCard.InstanceId) == true);
+            }
+            // Confirmation occupies the slot before card zero in the left/right cycle.
+            if (direction == GridDirection.Left)
+                mulliganFocus = mulliganFocus < 0 ? visibleCardCount - 1 : mulliganFocus - 1;
+            else if (direction == GridDirection.Right)
+                mulliganFocus = mulliganFocus == visibleCardCount - 1 ? -1 : mulliganFocus + 1;
+            else mulliganFocus = -1;
+            if (mulliganFocus < 0) mulliganConfirmButton.Select();
+            else
+            {
+                handViews[mulliganFocus].SetSelectedVisual(true);
+                EventSystem.current?.SetSelectedGameObject(handViews[mulliganFocus].gameObject);
+            }
+        }
+
+        internal void SubmitMulligan()
+        {
+            // Both StandaloneInputModule and the battle router may submit in the same frame.
+            if (!mulliganReady || Time.frameCount == mulliganBlockedFrame) return;
+            mulliganBlockedFrame = Time.frameCount;
+            if (mulliganFocus >= 0)
+            {
+                CardClicked?.Invoke(handViews[mulliganFocus]);
+                handViews[mulliganFocus].SetSelectedVisual(true);
+                return;
+            }
+            onMulliganConfirmClicked?.Invoke();
+        }
         public void SetMulliganBarState(
             bool visible,
             int selectedCount,
@@ -256,6 +306,9 @@ namespace FE.Presentation
             onMulliganConfirmClicked = visible ? onConfirm : null;
             if (!visible)
             {
+                mulliganReady = false;
+                mulliganMarks = null;
+                mulliganFocus = -1;
                 if (mulliganBarRoot != null)
                 {
                     mulliganBarRoot.SetActive(false);
@@ -270,7 +323,7 @@ namespace FE.Presentation
 
             if (mulliganDescText != null)
             {
-                mulliganDescText.text = $"<color=#F6C963><b>开局调度</b></color> · 点击手牌选择要重抽的牌（已选 {selectedCount} / {handCount}）";
+                mulliganDescText.text = $"<color=#F6C963><b>开局调度</b></color> · ◀ ▶ 选牌  A / Enter 标记  ▼ 确认（ {selectedCount} / {handCount}）";
             }
 
             if (mulliganWeakPillRoot != null)
@@ -330,8 +383,11 @@ namespace FE.Presentation
                 new Color(0.88f, 0.92f, 0.96f, 1f),
                 TextAlignmentOptions.MidlineLeft);
             mulliganDescText.richText = true;
+            mulliganDescText.enableAutoSizing = true;
+            mulliganDescText.fontSizeMin = 11;
+            mulliganDescText.fontSizeMax = 14;
             mulliganDescText.rectTransform.anchorMin = new Vector2(0f, 0f);
-            mulliganDescText.rectTransform.anchorMax = new Vector2(0.62f, 1f);
+            mulliganDescText.rectTransform.anchorMax = new Vector2(0.58f, 1f);
             mulliganDescText.rectTransform.offsetMin = new Vector2(18f, 0f);
             mulliganDescText.rectTransform.offsetMax = Vector2.zero;
 
@@ -375,7 +431,12 @@ namespace FE.Presentation
             btnRect.pivot = new Vector2(1f, 0.5f);
             btnRect.anchoredPosition = new Vector2(-12f, 0f);
             btnRect.sizeDelta = new Vector2(146f, 32f);
-            mulliganConfirmButton.onClick.AddListener(() => onMulliganConfirmClicked?.Invoke());
+            mulliganConfirmButton.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
+            mulliganConfirmButton.onClick.AddListener(() =>
+            {
+                if (Input.GetMouseButtonUp(0)) mulliganFocus = -1;
+                SubmitMulligan();
+            });
 
             mulliganBarRoot = bar.gameObject;
             mulliganBarRoot.SetActive(false);

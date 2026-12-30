@@ -82,6 +82,8 @@ namespace FE.Presentation
         private Action onNewCampaignCallback;
         private Action onReturnTitleCallback, onEndingCallback;
         private Button titleButton, endingButton;
+        private Button[] menuButtons;
+        private CanvasGroup menuGroup;
         private RectTransform saveButtonRect;
 
         private PrepMode currentMode = PrepMode.Hidden;
@@ -108,6 +110,11 @@ namespace FE.Presentation
 
         public void ShowMainToast(string msg, bool isError = false)
         {
+            if (isError && saveLoadModal != null && saveLoadModal.IsOpen)
+            {
+                saveLoadModal.ShowError(msg);
+                return;
+            }
             if (mainToastText == null)
             {
                 return;
@@ -158,6 +165,7 @@ namespace FE.Presentation
             endingButton.gameObject.SetActive(onEndingCallback != null);
             CampaignUi.Place(saveButtonRect, .5f, 0, onEndingCallback == null ? 0 : -87, 190,
                 onEndingCallback == null ? 336 : 162, 44);
+            CampaignUi.LinkButtons(System.Array.FindAll(menuButtons, b => b.gameObject.activeSelf));
             mainToastText.text = string.Empty;
             Subscribe();
             SetMode(PrepMode.MainMenu);
@@ -302,6 +310,9 @@ namespace FE.Presentation
             sbRect.anchoredPosition = new Vector2(0f, 26f);
             sbRect.sizeDelta = new Vector2(-44f, 58f);
             startBattleButton.onClick.AddListener(OnStartBattleClicked);
+            menuButtons = new[] { rosterBtn, deckBtn, invBtn, skillsBtn, reclassBtn, shopButton, inspectBtn,
+                titleButton, saveLoadBtn, endingButton, startBattleButton };
+            menuGroup = mainMenuRoot.GetComponent<CanvasGroup>() ?? mainMenuRoot.AddComponent<CanvasGroup>();
 
             startBattleAlertText = PrepUiTheme.CreateText("StartAlert", startBattleButton.transform, "!", 20f, PrepUiTheme.ErrorRed, TextAlignmentOptions.Center, FontStyles.Bold);
             startBattleAlertText.rectTransform.anchorMin = new Vector2(1f, 0.5f);
@@ -432,10 +443,24 @@ namespace FE.Presentation
                 return;
             }
 
+            if (saveLoadModal.IsOpen) return;
+            var previous = EventSystem.current?.currentSelectedGameObject;
+            menuGroup.interactable = false;
+            menuGroup.blocksRaycasts = false;
+            cameraController?.SetInputEnabled(false);
             saveLoadModal.Open(
                 getCampaignCallback,
                 (loaded, msg) => onCampaignLoadedCallback?.Invoke(loaded, msg),
-                () => onNewCampaignCallback?.Invoke());
+                () => onNewCampaignCallback?.Invoke(),
+                () =>
+                {
+                    menuGroup.interactable = true;
+                    menuGroup.blocksRaycasts = true;
+                    cameraController?.SetInputEnabled(true);
+                    if (previous != null && previous.activeInHierarchy)
+                        EventSystem.current?.SetSelectedGameObject(previous);
+                    else saveButtonRect.GetComponent<Button>().Select();
+                });
         }
 
         private static Button CreateMenuEntryButton(
@@ -627,6 +652,44 @@ namespace FE.Presentation
             {
                 prepCanvas.gameObject.SetActive(false);
             }
+        }
+
+        internal void EndSession()
+        {
+            StopAllCoroutines();
+            if (isBuilt)
+            {
+                ExitPrep();
+                // Child panels retain callbacks and references to the old session.
+                Destroy(prepCanvas.gameObject);
+                prepCanvas = null;
+                isBuilt = false;
+                menuButtons = null;
+                rosterPanel = null;
+                deckbuilderPanel = null;
+                inventoryPanel = null;
+                skillsPanel = null;
+                reclassPanel = null;
+                shopPanel = null;
+                saveLoadModal = null;
+            }
+            session = null;
+            lastSelectedCharacterId = 0;
+            lastCancelFrame = -1;
+            previewContext = null;
+            gridMapView = null;
+            gridCursorController = null;
+            inputRouter = null;
+            cameraController = null;
+            unitInfoView = null;
+            terrainInfoView = null;
+            unitDetailView = null;
+            cardIconLookup = null;
+            rebuildPreviewCallback = null;
+            onStartBattleRequested = null;
+            isDangerZoneVisible = false;
+            selectedSwapSource = null;
+            BindSaveLoadCallbacks(null, null, null);
         }
 
         private void RefreshSummaries()

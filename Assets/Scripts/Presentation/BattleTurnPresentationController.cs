@@ -108,6 +108,7 @@ namespace FE.Presentation
         public bool TryEndPlayerPhase()
         {
             if (context == null ||
+                (inputRouter != null && inputRouter.MenuOpen) ||
                 commandProcessor == null ||
                 selectionController == null ||
                 isExternalInputSuspended ||

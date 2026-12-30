@@ -126,6 +126,7 @@ namespace FE.Presentation
         private ViewState viewState = ViewState.Idle;
         private float stateTimer;
         private float modalElapsed;
+        private int displayedExp, displayedMastery;
         private int rollStartExp;
         private int rollTargetExp;
         private int rollStartMastery;
@@ -367,7 +368,8 @@ namespace FE.Presentation
 
             if (stripExpNumText != null)
             {
-                stripExpNumText.text = $"<b>{evt.OldExp}</b><color=#94A3B8>/100</color>";
+                displayedExp = evt.OldExp;
+                stripExpNumText.SetText("<b>{0}</b><color=#94A3B8>/100</color>", displayedExp);
             }
 
             if (stripExpFill != null)
@@ -422,8 +424,8 @@ namespace FE.Presentation
             {
                 if (requiredMastery > 0)
                 {
-                    int displayCur = alreadyMastered ? requiredMastery : rollStartMastery;
-                    stripMasteryNumText.text = $"{displayCur}/{requiredMastery}";
+                    displayedMastery = alreadyMastered ? requiredMastery : rollStartMastery;
+                    stripMasteryNumText.SetText("{0}/{1}", displayedMastery, requiredMastery);
                 }
                 else
                 {
@@ -788,9 +790,11 @@ namespace FE.Presentation
                         stripExpFill.fillAmount = expRatio;
                         stripExpFill.color = Color.Lerp(ExpCyanColor, ExpGoldColor, expRatio * 0.72f);
                     }
-                    if (stripExpNumText != null)
+                    int roundedExp = Mathf.RoundToInt(expVal);
+                    if (stripExpNumText != null && displayedExp != roundedExp)
                     {
-                        stripExpNumText.text = $"<b>{Mathf.RoundToInt(expVal)}</b><color=#94A3B8>/100</color>";
+                        displayedExp = roundedExp;
+                        stripExpNumText.SetText("<b>{0}</b><color=#94A3B8>/100</color>", displayedExp);
                     }
 
                     if (!wasAlreadyMastered && requiredMastery > 0)
@@ -801,9 +805,11 @@ namespace FE.Presentation
                         {
                             stripMasteryFill.fillAmount = mRatio;
                         }
-                        if (stripMasteryNumText != null)
+                        int roundedMastery = Mathf.RoundToInt(mVal);
+                        if (stripMasteryNumText != null && displayedMastery != roundedMastery)
                         {
-                            stripMasteryNumText.text = $"{Mathf.RoundToInt(mVal)}/{requiredMastery}";
+                            displayedMastery = roundedMastery;
+                            stripMasteryNumText.SetText("{0}/{1}", displayedMastery, requiredMastery);
                         }
                     }
 

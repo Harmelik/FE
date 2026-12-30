@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using FE.Core.Config;
 
@@ -28,6 +29,9 @@ namespace FE.Core
             Convoy = convoy ?? ConvoyInventory.CreateDefaultTestConvoy();
             TraumaWeaknessCardId = traumaWeaknessCardId;
         }
+
+        internal bool IsAlly(int id) => characters.ContainsKey(id) &&
+            FE.Core.Config.Config.Stage.List.Any(stage => stage.RosterCharacterIds?.Contains(id) == true);
 
         public CharacterProgressionState GetOrCreateCharacter(int characterId)
         {

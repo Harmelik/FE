@@ -12,6 +12,21 @@ namespace FE.Presentation
 {
     internal static class CampaignUi
     {
+        internal static void LinkButtons(IList<Button> buttons)
+        {
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                var previous = buttons[(i + buttons.Count - 1) % buttons.Count];
+                var next = buttons[(i + 1) % buttons.Count];
+                buttons[i].navigation = new Navigation
+                {
+                    mode = Navigation.Mode.Explicit,
+                    selectOnUp = previous, selectOnLeft = previous,
+                    selectOnDown = next, selectOnRight = next
+                };
+            }
+        }
+
         internal static void Place(RectTransform rect, float ax, float ay, float x, float y, float w, float h)
         {
             rect.anchorMin = rect.anchorMax = new Vector2(ax, ay);
@@ -56,6 +71,8 @@ namespace FE.Presentation
         private Func<Vector2> readDpad;
 
         protected int Selected => index;
+        protected virtual bool HoverSelects => true;
+        protected virtual Vector2 NavigationDirection(Vector2 direction) => direction;
 
         protected void OnEnable()
         {
@@ -100,6 +117,7 @@ namespace FE.Presentation
         {
             modal = CreateRect("Archive", transform).gameObject.AddComponent<PrepSaveLoadModalView>();
             modal.gameObject.SetActive(false);
+            modal.ChoicesChanged = () => Navigate(modal.Choices.ToArray(), modal.DefaultChoice);
         }
 
         protected void Navigate(IList<Button> buttons, int start)
@@ -142,7 +160,7 @@ namespace FE.Presentation
 
             int next = index;
             Vector3 point = Input.mousePosition;
-            if (point != mouse)
+            if (HoverSelects && point != mouse)
             {
                 mouse = point;
                 for (int i = 0; i < choices.Count; i++)
@@ -150,7 +168,7 @@ namespace FE.Presentation
                             (RectTransform)choices[i].transform, point)) next = i;
             }
 
-            Vector2 dir = ReadDirection();
+            Vector2 dir = modal.IsOpen ? ReadDirection() : NavigationDirection(ReadDirection());
             float axis = Mathf.Abs(dir.x) > Mathf.Abs(dir.y) ? dir.x : -dir.y;
             GridDirection? direction = axis > .55f ? GridDirection.Down : axis < -.55f ? GridDirection.Up : null;
             if (repeat.TryUpdate(direction, Time.unscaledTime, out var movement))
@@ -180,7 +198,7 @@ namespace FE.Presentation
         private Action<int> start;
         private Action<CampaignProgressState, string> load;
         private IReadOnlyList<CampaignDifficultyOption> options;
-        private TMP_Text detail, continueLabel;
+        private TMP_Text detail, continueLabel, error;
         private int latest;
         private Texture2D vignette;
 
@@ -190,6 +208,8 @@ namespace FE.Presentation
             load = onLoad;
             gameObject.SetActive(true);
             if (main == null) Build();
+            modal.Close();
+            error.text = string.Empty;
             bool found = CampaignSaveStore.TryFindLatestSlot(out latest, out var save);
             menu[0].interactable = found;
             continueLabel.color = found ? TextPrimary : TextMuted;
@@ -257,6 +277,7 @@ namespace FE.Presentation
                 Caption(card.transform, opt.TraumaWeaknessEnabled ? "带伤出战会加入创伤弱点牌" : "带伤出战不加入创伤弱点牌",
                     19, GoldBright, 0, -124, 374, 58);
             }
+            error = Caption(transform, "", 19, ErrorRed, 0, -345, 1100, 42);
             Choice(difficulty, "← 取消", -164, -255, 286, 70, Cancel);
             Choice(difficulty, "确认出征", 164, -255, 286, 70, Confirm);
             BuildModal();
@@ -265,7 +286,7 @@ namespace FE.Presentation
         private void Continue()
         {
             if (CampaignSaveStore.TryLoadSlot(latest, out var state, out var summary)) Loaded(state, summary);
-            else Show(start, load);
+            else { Show(start, load); ShowError("读取失败，请选择其他存档。"); }
         }
 
         private void Loaded(CampaignProgressState state, SaveSlotSummary summary) =>
@@ -274,7 +295,7 @@ namespace FE.Presentation
         private void OpenLoad()
         {
             modal.OpenLoadOnly(Loaded, () => MainMenu(2));
-            Navigate(modal.Choices, 0);
+            main.gameObject.SetActive(false);
         }
 
         private void MainMenu(int focus)
@@ -286,9 +307,19 @@ namespace FE.Presentation
 
         private void OpenDifficulty()
         {
+            error.text = string.Empty;
             main.gameObject.SetActive(false);
             difficulty.gameObject.SetActive(true);
             Navigate(cards, 0);
+        }
+
+        // The Button color transition handles hover without moving the committed selection.
+        protected override bool HoverSelects => !difficulty.gameObject.activeSelf;
+
+        internal void ShowError(string message)
+        {
+            if (modal.IsOpen) { modal.ShowError(message); return; }
+            error.text = message;
         }
 
         private void Confirm() => start(options[Selected].DifficultyId);

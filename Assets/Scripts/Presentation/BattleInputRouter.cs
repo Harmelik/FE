@@ -24,6 +24,10 @@ namespace FE.Presentation
         public event Action SubmitRequested;
         public event Action CancelRequested;
         public event Action EscapeRequested;
+        internal int CancelConsumedFrame { get; private set; } = -1;
+        internal void ConsumeCancel() => CancelConsumedFrame = Time.frameCount;
+        internal bool MenuOpen { get; set; }
+        internal int MulliganSubmittedFrame { get; set; } = -1;
         public event Action EndTurnRequested;
         public event Action HistoryRequested;
         public event Action PreviousTargetRequested;
@@ -67,6 +71,14 @@ namespace FE.Presentation
             if (Events != null && Events.BlocksInput)
             {
                 UpdateModalInput();
+                return;
+            }
+            if (MenuOpen)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7))
+                    EscapeRequested?.Invoke();
+                else if (Input.GetMouseButtonDown(1) || Input.GetKeyDown(KeyCode.JoystickButton1))
+                    CancelRequested?.Invoke();
                 return;
             }
             UpdateInputMode();
@@ -229,9 +241,11 @@ namespace FE.Presentation
                 CancelRequested?.Invoke();
             }
 
-            if (Input.GetKeyDown(KeyCode.Escape))
+            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7))
             {
+                if (CancelConsumedFrame == Time.frameCount) return;
                 EscapeRequested?.Invoke();
+                if (MenuOpen) return;
             }
 
             if (Input.GetKeyDown(KeyCode.F))
@@ -257,8 +271,7 @@ namespace FE.Presentation
                 DangerZoneToggleRequested?.Invoke();
             }
 
-            if (Input.GetKeyDown(KeyCode.T) ||
-                Input.GetKeyDown(KeyCode.JoystickButton7))
+            if (Input.GetKeyDown(KeyCode.T))
             {
                 EndTurnRequested?.Invoke();
             }

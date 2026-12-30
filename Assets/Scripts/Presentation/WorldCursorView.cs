@@ -65,6 +65,7 @@ namespace FE.Presentation
             transform.position =
                 surfacePosition + Vector3.up * heightOffset;
             SetStyle(style);
+            lineRenderer.enabled = true;
             gameObject.SetActive(true);
         }
 

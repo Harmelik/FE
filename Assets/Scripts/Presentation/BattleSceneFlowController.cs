@@ -140,11 +140,23 @@ namespace FE.Presentation
                 LoadSceneMode.Single);
         }
 
-        private void OnDestroy()
+        private void OnDestroy() => EndSession();
+
+        internal void EndSession()
         {
+            StopAllCoroutines();
+            context = null;
+            commandProcessor = null;
+            selectionController = null;
+            outcomeView = null;
+            onCampaignVictory = null;
+            onCampaignDefeat = null;
+            hasEnded = false;
+            isReloading = false;
             if (turnController != null)
             {
                 turnController.BattleEnded -= OnBattleEnded;
+                turnController = null;
             }
         }
     }
