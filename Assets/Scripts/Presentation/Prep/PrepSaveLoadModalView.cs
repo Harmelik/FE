@@ -35,12 +35,17 @@ namespace FE.Presentation
             var events = EventSystem.current;
             if (events == null) return -1;
             var selected = events.currentSelectedGameObject;
+            if (selected != null && selected.activeInHierarchy &&
+                selected.TryGetComponent<Selectable>(out var activeSelectable) &&
+                activeSelectable.isActiveAndEnabled && activeSelectable.IsInteractable())
+            {
+                return -1;
+            }
             int first = -1;
             for (int i = 0; i < choices.Count; i++)
             {
                 var button = choices[i];
                 if (button == null || !button.isActiveAndEnabled || !button.IsInteractable()) continue;
-                if (selected == button.gameObject) return -1;
                 if (first < 0) first = i;
             }
             if (first >= 0 && (Mathf.Abs(Input.GetAxisRaw("Horizontal")) > .55f ||
