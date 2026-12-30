@@ -53,6 +53,7 @@ public sealed partial class StageConfig : Luban.BeanBase
         { var __json0 = _buf["interactables"]; if(!__json0.IsArray) { throw new SerializationException(); } Interactables = new System.Collections.Generic.List<StageInteractableConfig>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { StageInteractableConfig __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.StageInteractableConfig.DeserializeStageInteractableConfig(__e0);  }  Interactables.Add(__v0); }   }
         { var __json0 = _buf["reinforcements"]; if(!__json0.IsArray) { throw new SerializationException(); } Reinforcements = new System.Collections.Generic.List<StageReinforcementConfig>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { StageReinforcementConfig __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.StageReinforcementConfig.DeserializeStageReinforcementConfig(__e0);  }  Reinforcements.Add(__v0); }   }
         { var __json0 = _buf["dialogues"]; if(!__json0.IsArray) { throw new SerializationException(); } Dialogues = new System.Collections.Generic.List<StageDialogueConfig>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { StageDialogueConfig __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.StageDialogueConfig.DeserializeStageDialogueConfig(__e0);  }  Dialogues.Add(__v0); }   }
+        { var __json0 = _buf["enemyEscapeGrids"]; if(!__json0.IsArray) { throw new SerializationException(); } EnemyEscapeGrids = new System.Collections.Generic.List<GridCoordCfg>(__json0.Count); foreach(JSONNode __e0 in __json0.Children) { GridCoordCfg __v0;  { if(!__e0.IsObject) { throw new SerializationException(); }  __v0 = global::FE.Core.Config.GridCoordCfg.DeserializeGridCoordCfg(__e0);  }  EnemyEscapeGrids.Add(__v0); }   }
     }
 
     public static StageConfig DeserializeStageConfig(JSONNode _buf)
@@ -189,6 +190,10 @@ public sealed partial class StageConfig : Luban.BeanBase
     /// 战中对话
     /// </summary>
     public readonly System.Collections.Generic.List<StageDialogueConfig> Dialogues;
+    /// <summary>
+    /// 敌方盗贼撤离点坐标列表
+    /// </summary>
+    public readonly System.Collections.Generic.List<GridCoordCfg> EnemyEscapeGrids;
    
     public const int __ID__ = 1215177664;
     public override int GetTypeId() => __ID__;
@@ -214,6 +219,7 @@ public sealed partial class StageConfig : Luban.BeanBase
         foreach (var _e in Interactables) { _e?.ResolveRef(tables); }
         foreach (var _e in Reinforcements) { _e?.ResolveRef(tables); }
         foreach (var _e in Dialogues) { _e?.ResolveRef(tables); }
+        foreach (var _e in EnemyEscapeGrids) { _e?.ResolveRef(tables); }
     }
 
     public override string ToString()
@@ -250,6 +256,7 @@ public sealed partial class StageConfig : Luban.BeanBase
         + "interactables:" + Luban.StringUtil.CollectionToString(Interactables) + ","
         + "reinforcements:" + Luban.StringUtil.CollectionToString(Reinforcements) + ","
         + "dialogues:" + Luban.StringUtil.CollectionToString(Dialogues) + ","
+        + "enemyEscapeGrids:" + Luban.StringUtil.CollectionToString(EnemyEscapeGrids) + ","
         + "}";
     }
 }

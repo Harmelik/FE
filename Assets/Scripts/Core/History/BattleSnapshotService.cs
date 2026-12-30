@@ -40,7 +40,8 @@ namespace FE.Core
                     unit.IsInRecoveryMode,
                     unit.IsEscaped,
                     unit.WasAbandonedOnEscape,
-                    unit.HasCommittedMovement);
+                    unit.HasCommittedMovement,
+                    unit.StolenChestId);
             }
 
             return new BattleSnapshot(
@@ -58,7 +59,8 @@ namespace FE.Core
                 context.Map.CaptureOverlays(),
                 context.Counters.CaptureState(),
                 context.EnemyAiRules,
-                new BattleMapEventState(context.MapEvents));
+                new BattleMapEventState(context.MapEvents),
+                context.CaptureProgressionEvents());
         }
 
         public static void Restore(
@@ -86,6 +88,7 @@ namespace FE.Core
             {
                 BattleUnit unit = roster[unitState.UnitId];
                 unit.IsEscaped = unitState.IsEscaped;
+                unit.SetStolenChest(context, unitState.StolenChestId);
                 unit.HasCommittedMovement = unitState.HasCommittedMovement;
                 unit.WasAbandonedOnEscape = unitState.WasAbandonedOnEscape;
                 unit.RestoreState(
@@ -108,6 +111,7 @@ namespace FE.Core
 
             context.Units.RestoreRoster(snapshot.UnitStates.Select(s => roster[s.UnitId]));
             context.MapEvents = new BattleMapEventState(snapshot.MapEvents);
+            context.RestoreProgressionEvents(snapshot.ProgressionEvents);
             context.SetEnemyAiRules(snapshot.EnemyAiRules);
             context.Turns.RestoreState(
                 snapshot.TurnNumber,

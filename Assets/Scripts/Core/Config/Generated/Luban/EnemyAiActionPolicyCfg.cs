@@ -32,6 +32,18 @@ namespace FE.Core.Config
         /// 仅移动
         /// </summary>
         MoveOnly = 4,
+        /// <summary>
+        /// 偷箱逃跑
+        /// </summary>
+        LootAndEscape = 5,
+        /// <summary>
+        /// 毁村
+        /// </summary>
+        RazeVillage = 6,
+        /// <summary>
+        /// 强突防线
+        /// </summary>
+        RushDefendPoint = 7,
     }
 
 } 

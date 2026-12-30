@@ -7,6 +7,9 @@ namespace FE.Core
 {
     public static class MapInteractableQuery
     {
+        internal static IEnumerable<MapInteractable> Intact(BattleContext context, StageInteractableKindCfg kind) =>
+            context.MapEvents.Interactables.Where(p => p.Config.Kind == kind && p.Status == MapInteractableStatus.Intact);
+
         public static bool NeedsOverflowChoice(BattleUnit unit, MapInteractable point) =>
             CanClaim(unit, point) && unit.Inventory.Count + PhysicalCount(point.Config.RewardKind,
                 point.Config.RewardAmount) + PhysicalCount(point.Config.SecondaryRewardKind,
@@ -44,6 +47,25 @@ namespace FE.Core
                 point.Status = MapInteractableStatus.Claimed;
                 context.MapEvents.Trigger(StageDialogueTriggerCfg.InteractableClaimed, point.Id, point.Config.DialogueEventId);
             };
+        }
+
+        internal static void RecoverStolenChest(BattleContext context, BattleUnit carrier, BattleUnit killer)
+        {
+            var events = context.MapEvents;
+            var point = events.GetInteractable(carrier.StolenChestIds[0]);
+            if (point?.Status != MapInteractableStatus.Stolen) return;
+            var rewards = new Rewards();
+            if (!rewards.Read(point.Config) || !rewards.CanCredit(events.Loot))
+                throw new InvalidOperationException($"Cannot credit stolen chest {point.Id}.");
+
+            var recipient = killer?.Fac == Faction.Player && killer.IsOnBoard ? killer : null;
+            var expRecipient = recipient ?? context.Units.AllUnits.FirstOrDefault(u => u.IsCommander && u.IsOnBoard);
+            rewards.Apply(context, recipient, null, expRecipient);
+            point.Status = MapInteractableStatus.Claimed;
+            carrier.SetStolenChest(context, null);
+            events.RecordEnemyAction(EnemyMapEventKind.ChestRecovered, context.Turns.TurnNumber,
+                carrier, point.Id, killer?.Id);
+            events.Trigger(StageDialogueTriggerCfg.InteractableClaimed, point.Id, point.Config.DialogueEventId);
         }
 
         private sealed class Rewards
@@ -103,12 +125,12 @@ namespace FE.Core
                     .Any(entry => unit.CanEquipWeapon(entry.Weapon));
             }
 
-            public void Apply(BattleContext context, BattleUnit unit, int? choice)
+            public void Apply(BattleContext context, BattleUnit unit, int? choice, BattleUnit expRecipient = null)
             {
                 var ledger = context.MapEvents.Loot;
                 if (physical.Count > 0)
                 {
-                    var inventory = new List<InventoryItemEntry>(unit.Inventory);
+                    var inventory = unit == null ? null : new List<InventoryItemEntry>(unit.Inventory);
                     if (choice >= 0)
                     {
                         Store(inventory[choice.Value]);
@@ -117,17 +139,17 @@ namespace FE.Core
                     // One choice frees at most one extra slot. Further copies go to convoy.
                     foreach (var entry in physical)
                     {
-                        if (inventory.Count < BattleUnit.MaxInventoryCapacity) inventory.Add(entry);
+                        if (inventory != null && inventory.Count < BattleUnit.MaxInventoryCapacity) inventory.Add(entry);
                         else Store(entry);
                     }
-                    unit.ReplaceInventory(inventory);
+                    unit?.ReplaceInventory(inventory);
                 }
                 ledger.EarnedGold += (int)gold;
                 ledger.PendingBonusXpCap += cap;
                 foreach (var id in unlocks)
                     if (!ledger.Cards.Contains(id)) ledger.Cards.Add(id);
                 foreach (var card in hand) context.Cards.AddRewardToHand(card);
-                if (Exp > 0) context.RecordProgressionGain(unit.ApplyBattleProgressionGain(Exp, 0));
+                if (Exp > 0) context.RecordProgressionGain((expRecipient ?? unit)?.ApplyBattleProgressionGain(Exp, 0));
 
                 void Store(InventoryItemEntry entry)
                 {

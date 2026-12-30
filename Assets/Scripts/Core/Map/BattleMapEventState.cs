@@ -5,7 +5,28 @@ using FE.Core.Config;
 
 namespace FE.Core
 {
-    public enum MapInteractableStatus { Intact, Claimed, Destroyed }
+    public enum MapInteractableStatus { Intact, Claimed, Destroyed, Stolen, Lost }
+    public enum EnemyMapEventKind { ChestStolen, ChestRecovered, Escaped, VillageDestroyed }
+
+    public readonly struct EnemyMapEvent
+    {
+        public EnemyMapEventKind Kind { get; }
+        public int TurnNumber { get; }
+        public UnitId EnemyUnitId { get; }
+        public GridCoord Grid { get; }
+        public int? InteractableId { get; }
+        public UnitId? KillerUnitId { get; }
+
+        internal EnemyMapEvent(EnemyMapEventKind kind, int turn, BattleUnit enemy, int? pointId, UnitId? killer)
+        {
+            Kind = kind;
+            TurnNumber = turn;
+            EnemyUnitId = enemy.Id;
+            Grid = enemy.CurGrid;
+            InteractableId = pointId;
+            KillerUnitId = killer;
+        }
+    }
     public enum ReinforcementStatus { Pending, Triggered, Spawned, Cancelled }
 
     public sealed class MapInteractable
@@ -57,6 +78,8 @@ namespace FE.Core
         internal HashSet<int> AlertedGroups { get; } = new();
         private readonly HashSet<int> triggered = new();
         private readonly List<StageDialogueConfig> dialogueLog = new();
+        private readonly List<EnemyMapEvent> enemyActionLog = new();
+        public IReadOnlyList<EnemyMapEvent> EnemyActionLog => enemyActionLog;
         public IReadOnlyCollection<int> TriggeredDialogueIds => triggered;
         public IReadOnlyList<StageDialogueConfig> DialogueLog => dialogueLog;
         public IReadOnlyList<MapInteractable> Interactables { get; }
@@ -95,7 +118,12 @@ namespace FE.Core
             AlertedGroups.UnionWith(source.AlertedGroups);
             triggered.UnionWith(source.triggered);
             dialogueLog.AddRange(source.dialogueLog);
+            enemyActionLog.AddRange(source.enemyActionLog);
         }
+
+        internal void RecordEnemyAction(EnemyMapEventKind kind, int turn, BattleUnit enemy,
+            int? pointId = null, UnitId? killer = null) =>
+            enemyActionLog.Add(new EnemyMapEvent(kind, turn, enemy, pointId, killer));
 
         public MapInteractable GetInteractable(int id) => Interactables.FirstOrDefault(i => i.Id == id);
 

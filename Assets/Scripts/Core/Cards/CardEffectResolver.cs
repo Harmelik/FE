@@ -122,7 +122,7 @@ namespace FE.Core
                             victim.ApplyDamageDetailed(
                                 rawDamage,
                                 out int hpDamage,
-                                out int absorbed);
+                                out int absorbed, caster);
                             EnemyAiAggro.OnHit(context, victim);
                             bool defeated = victim.IsDead;
 

@@ -4,7 +4,8 @@ namespace FE.Core
 {
     public enum EnemyAiActionPolicy
     {
-        Attack = 1, AttackStationary = 2, HealAndSupport = 3, MoveOnly = 4
+        Attack = 1, AttackStationary = 2, HealAndSupport = 3, MoveOnly = 4,
+        LootAndEscape = 5, RazeVillage = 6, RushDefendPoint = 7
     }
 
     public enum EnemyAiMovePolicy

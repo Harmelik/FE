@@ -17,6 +17,9 @@
         <var name="AttackStationary" alias="原地攻击" value="2"/>
         <var name="HealAndSupport" alias="治疗支援" value="3"/>
         <var name="MoveOnly" alias="仅移动" value="4"/>
+        <var name="LootAndEscape" alias="偷箱逃跑" value="5"/>
+        <var name="RazeVillage" alias="毁村" value="6"/>
+        <var name="RushDefendPoint" alias="强突防线" value="7"/>
     </enum>
 
     <enum name="EnemyAiMovePolicyCfg" comment="敌方移动策略">
@@ -129,6 +132,7 @@
         <var name="interactables" type="(list#sep=~),StageInteractableConfig" comment="地图交互点"/>
         <var name="reinforcements" type="(list#sep=~),StageReinforcementConfig" comment="敌军增援"/>
         <var name="dialogues" type="(list#sep=~),StageDialogueConfig" comment="战中对话"/>
+        <var name="enemyEscapeGrids" type="(list#sep=|),GridCoordCfg" comment="敌方盗贼撤离点坐标列表"/>
     </bean>
 
     <table name="TbStage" value="StageConfig" input="Stage@Stage.xlsx" output="tbstage" comment="关卡配置表"/>

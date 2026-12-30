@@ -12,6 +12,7 @@ namespace FE.Core
         private readonly List<BattleProgressionGainEvent> pendingProgressionEvents = new List<BattleProgressionGainEvent>();
 
         public Config.StageConfig Stage { get; }
+        public IReadOnlyList<GridCoord> EnemyEscapeGrids { get; }
         public int TurnLimit { get; }
         internal int LastPlayableTurn
         {
@@ -63,6 +64,14 @@ namespace FE.Core
             return copy;
         }
 
+        internal BattleProgressionGainEvent[] CaptureProgressionEvents() => pendingProgressionEvents.ToArray();
+
+        internal void RestoreProgressionEvents(BattleProgressionGainEvent[] events)
+        {
+            pendingProgressionEvents.Clear();
+            pendingProgressionEvents.AddRange(events);
+        }
+
         public BattleContext(
             BattleMap map,
             BattleUnitController units,
@@ -83,6 +92,8 @@ namespace FE.Core
                 throw new ArgumentNullException(nameof(battleRandom));
             Turns = turns ?? throw new ArgumentNullException(nameof(turns));
             Stage = stage;
+            EnemyEscapeGrids = stage == null ? Array.Empty<GridCoord>()
+                : stage.EnemyEscapeGrids.ConvertAll(g => new GridCoord(g.X, g.Y)).AsReadOnly();
             TurnLimit = stage?.TurnLimit ?? turnLimit;
             Objective = objective ?? (stage == null ? new RoutBattleObjective() : LubanBattleFactory.CreateObjective(stage));
             int nextId = 0;

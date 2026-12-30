@@ -617,5 +617,97 @@
     "portraitKey": "portrait_empire_swordsman",
     "healAllyRange": 0,
     "healAllyPower": 0
+  },
+  {
+    "id": 2006,
+    "code": "empire_raider",
+    "name": "帝国掠夺山贼",
+    "title": "掠夺者",
+    "isUnique": false,
+    "initLevel": 2,
+    "initClassId": 105,
+    "initWeaponIds": [
+      1006
+    ],
+    "initItemIds": [],
+    "baseStats": {
+      "hp": 23,
+      "patk": 8,
+      "matk": 1,
+      "pdef": 4,
+      "mdef": 2,
+      "spd": 7,
+      "dex": 7,
+      "lck": 4,
+      "build": 8
+    },
+    "growthRates": {
+      "hp": 50,
+      "patk": 35,
+      "matk": 5,
+      "pdef": 25,
+      "mdef": 15,
+      "spd": 35,
+      "dex": 30,
+      "lck": 20,
+      "build": 5
+    },
+    "innateProfs": [
+      3
+    ],
+    "learnableProfs": [],
+    "forbiddenProfs": [],
+    "personalPassives": [],
+    "signatureCardIds": [],
+    "spriteKey": "sprite_unit_enemy_bandit",
+    "portraitKey": "portrait_empire_swordsman",
+    "healAllyRange": 0,
+    "healAllyPower": 0
+  },
+  {
+    "id": 2007,
+    "code": "empire_thief",
+    "name": "帝国潜行盗贼",
+    "title": "潜行者",
+    "isUnique": false,
+    "initLevel": 2,
+    "initClassId": 102,
+    "initWeaponIds": [
+      1001
+    ],
+    "initItemIds": [],
+    "baseStats": {
+      "hp": 19,
+      "patk": 6,
+      "matk": 1,
+      "pdef": 3,
+      "mdef": 3,
+      "spd": 13,
+      "dex": 10,
+      "lck": 5,
+      "build": 6
+    },
+    "growthRates": {
+      "hp": 45,
+      "patk": 30,
+      "matk": 5,
+      "pdef": 20,
+      "mdef": 20,
+      "spd": 55,
+      "dex": 45,
+      "lck": 30,
+      "build": 5
+    },
+    "innateProfs": [
+      1
+    ],
+    "learnableProfs": [],
+    "forbiddenProfs": [],
+    "personalPassives": [],
+    "signatureCardIds": [],
+    "spriteKey": "sprite_unit_enemy_bandit",
+    "portraitKey": "portrait_empire_swordsman",
+    "healAllyRange": 0,
+    "healAllyPower": 0
   }
 ]

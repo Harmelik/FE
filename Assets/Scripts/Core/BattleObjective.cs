@@ -75,7 +75,7 @@ namespace FE.Core
                 }
 
                 required++;
-                if (unit.IsDead)
+                if (!unit.IsOnBoard)
                 {
                     completed++;
                 }

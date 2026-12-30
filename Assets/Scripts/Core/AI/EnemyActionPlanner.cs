@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using FE.Core.Config;
 
 namespace FE.Core
@@ -75,6 +76,8 @@ namespace FE.Core
         public List<EnemyAttackOption> Attacks { get; } = new List<EnemyAttackOption>();
         public EnemyAttackOption BestAttack { get; private set; }
         public EnemyActionPlan Plan { get; private set; }
+        public bool HasSceneObjective { get; private set; }
+        public bool CanBreach { get; private set; }
 
         public EnemyActionPlanner(BattleContext context, BattleUnit unit, MovementRange movement)
         {
@@ -86,13 +89,14 @@ namespace FE.Core
             Plan = EnemyActionPlan.Wait(unit.Id, unit.CurGrid);
 
             if (!unit.IsAiAggroActivated && profile.MovePolicy == EnemyAiMovePolicy.ActivateOnTurn) return;
+            if (TryPlanSceneObjective()) return;
 
             if (profile.ActionPolicy != EnemyAiActionPolicy.MoveOnly)
             {
                 FindAttacks();
                 bool killsCommander = BestAttack != null && BestAttack.Plan.CanKill &&
                                       BestAttack.Target.IsCommander && BestAttack.Hit == 100;
-                if (!killsCommander && (TryRecover() || TryHeal())) return;
+                if (!killsCommander && !HasSceneObjective && (TryRecover() || TryHeal())) return;
             }
             if (BestAttack != null)
             {
@@ -100,6 +104,112 @@ namespace FE.Core
                 return;
             }
             if (!stationary) Advance();
+        }
+
+        private bool TryPlanSceneObjective()
+        {
+            IReadOnlyList<GridCoord> goals;
+            EnemyActionType arrival;
+            switch (unit.AiProfile.ActionPolicy)
+            {
+                case EnemyAiActionPolicy.LootAndEscape:
+                    goals = unit.StolenChestIds.Count == 0
+                        ? MapInteractableQuery.Intact(context, StageInteractableKindCfg.Chest).Select(p => p.Grid).ToArray()
+                        : Array.Empty<GridCoord>();
+                    arrival = EnemyActionType.StealChest;
+                    if (goals.Count == 0)
+                    {
+                        goals = context.EnemyEscapeGrids;
+                        arrival = EnemyActionType.Escape;
+                    }
+                    break;
+                case EnemyAiActionPolicy.RazeVillage:
+                    goals = MapInteractableQuery.Intact(context, StageInteractableKindCfg.Village).Select(p => p.Grid).ToArray();
+                    arrival = EnemyActionType.RazeVillage;
+                    break;
+                case EnemyAiActionPolicy.RushDefendPoint when context.Objective is DefendBattleObjective defense:
+                    goals = defense.DefendGrids;
+                    arrival = EnemyActionType.Move;
+                    break;
+                default:
+                    return false;
+            }
+
+            // With no assignment left, use all of Attack, including coordinated lethal.
+            if (goals.Count == 0) return false;
+            HasSceneObjective = true;
+            bool rushing = arrival == EnemyActionType.Move;
+            if (!rushing && TryRecover()) return true;
+            if (unit.IsAiAggroActivated && TryReachGoal(goals, out GridCoord destination))
+            {
+                CanBreach = rushing;
+                Plan = EnemyActionPlan.MapAction(arrival, unit.Id, destination);
+                return true;
+            }
+            if (rushing && TryRecover()) return true;
+            return !stationary && TryAdvanceToGoal(goals, rushing);
+        }
+
+        private bool TryReachGoal(IEnumerable<GridCoord> goals, out GridCoord destination)
+        {
+            destination = default;
+            int nearest = int.MaxValue;
+            foreach (GridCoord goal in goals)
+            {
+                if (stationary && goal != unit.CurGrid) continue;
+                if (!movement.CanStopAt(goal) || !movement.TryGetCost(goal, out int cost)) continue;
+                if (cost < nearest || (cost == nearest && Earlier(goal, destination)))
+                {
+                    destination = goal;
+                    nearest = cost;
+                }
+            }
+            return nearest != int.MaxValue;
+        }
+
+        private bool TryAdvanceToGoal(IReadOnlyList<GridCoord> goals, bool rushing)
+        {
+            var costs = MovementQuery.ReverseCosts(unit, context.Map, context.Units, goals);
+            bool blocked = !costs.TryGetValue(unit.CurGrid, out int origin);
+            if (blocked)
+            {
+                // No open route. Measure progress up to a blockade, never through it.
+                // Actual stops still come exclusively from the real movement range.
+                var blockers = new HashSet<GridCoord>(context.Units.AllUnits
+                    .Where(u => u.IsOnBoard && u != unit).Select(u => u.CurGrid));
+                costs = MovementQuery.ReverseCosts(unit, context.Map, context.Units, goals, blockers: blockers);
+                if (!costs.TryGetValue(unit.CurGrid, out origin)) return false;
+            }
+
+            int best = origin;
+            GridCoord stop = unit.CurGrid;
+            foreach (GridCoord cell in movement.Destinations)
+            {
+                if (!costs.TryGetValue(cell, out int remaining) || remaining >= origin) continue;
+                if (remaining < best || (remaining == best && Earlier(cell, stop)))
+                {
+                    best = remaining;
+                    stop = cell;
+                }
+            }
+            // Only rushers attack while advancing. At a standstill, clear the front
+            // before considering an unrelated, potentially higher-scoring victim.
+            if (rushing || stop == unit.CurGrid)
+            {
+                FindAttacks(cell => costs.TryGetValue(cell, out int remaining) && remaining == best);
+                if (blocked && BestAttack != null)
+                {
+                    EnemyAttackOption blocker = null;
+                    foreach (var option in Attacks)
+                        if (costs.TryGetValue(option.Target.CurGrid, out int next) && next < best &&
+                            option.BetterThan(blocker)) blocker = option;
+                    BestAttack = blocker ?? BestAttack;
+                }
+            }
+            if (BestAttack != null) Plan = BestAttack.Plan;
+            else if (stop != unit.CurGrid) Plan = EnemyActionPlan.Move(unit.Id, stop, -best);
+            else return false;
+            return true;
         }
 
         internal static bool Earlier(GridCoord a, GridCoord b)
@@ -144,11 +254,12 @@ namespace FE.Core
             return danger.Contains(cell);
         }
 
-        private void FindAttacks()
+        private void FindAttacks(Func<GridCoord, bool> allowed = null)
         {
             foreach (GridCoord cell in movement.Destinations)
             {
                 if (stationary && cell != unit.CurGrid) continue;
+                if (allowed != null && !allowed(cell)) continue;
                 int? positionScore = null;
                 foreach (BattleUnit target in context.Units.AllUnits)
                 {

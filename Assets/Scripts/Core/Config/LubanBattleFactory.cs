@@ -620,7 +620,7 @@ namespace FE.Core
                 personalPassives,
                 deployment.EquippedPassiveIds,
                 new EnemyAiProfile(
-                    (EnemyAiActionPolicy)(enemySpawn?.AiActionPolicy ?? EnemyAiActionPolicyCfg.Attack),
+                    ToCoreActionPolicy(enemySpawn?.AiActionPolicy ?? EnemyAiActionPolicyCfg.Attack),
                     (EnemyAiMovePolicy)(enemySpawn?.AiMovePolicy ?? EnemyAiMovePolicyCfg.Aggressive),
                     enemySpawn?.AiGroupId ?? 0,
                     enemySpawn?.AiActivateTurn ?? 0,
@@ -735,6 +735,18 @@ namespace FE.Core
                 discardHandAtTurnEnd: false,
                 moraleBonusDrawCount: g.MoraleBonusDrawCount);
         }
+
+        private static EnemyAiActionPolicy ToCoreActionPolicy(EnemyAiActionPolicyCfg policy) => policy switch
+        {
+            EnemyAiActionPolicyCfg.Attack => EnemyAiActionPolicy.Attack,
+            EnemyAiActionPolicyCfg.AttackStationary => EnemyAiActionPolicy.AttackStationary,
+            EnemyAiActionPolicyCfg.HealAndSupport => EnemyAiActionPolicy.HealAndSupport,
+            EnemyAiActionPolicyCfg.MoveOnly => EnemyAiActionPolicy.MoveOnly,
+            EnemyAiActionPolicyCfg.LootAndEscape => EnemyAiActionPolicy.LootAndEscape,
+            EnemyAiActionPolicyCfg.RazeVillage => EnemyAiActionPolicy.RazeVillage,
+            EnemyAiActionPolicyCfg.RushDefendPoint => EnemyAiActionPolicy.RushDefendPoint,
+            _ => throw new ArgumentOutOfRangeException(nameof(policy))
+        };
 
         public static IBattleObjective CreateObjective(StageConfig stage)
         {

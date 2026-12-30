@@ -33,11 +33,24 @@ namespace FE.Core
                     return true;
                 }
 
+                if (actor.CanBreach)
+                {
+                    plan = actor.Plan;
+                    return true;
+                }
+
                 // A supporting unit cannot offer its action to the group. A unit
                 // without a legal attack yet may still attack from a vacated tile.
                 if (actor.Plan.ActionType == EnemyActionType.HealAlly || actor.Plan.ActionType == EnemyActionType.UseItem)
                 {
                     if (BetterPlan(actor.Plan, support)) support = actor.Plan;
+                    continue;
+                }
+                // Even when clearing a blocker, an objective runner cannot be reassigned
+                // to another target or counted as a follow-up from a newly freed tile.
+                if (actor.HasSceneObjective)
+                {
+                    if (BetterPlan(actor.Plan, fallback)) fallback = actor.Plan;
                     continue;
                 }
                 if (context.EnemyAiRules.CoordinatedLethal) followers.Add(actor);

@@ -22,7 +22,10 @@ namespace FE.Core
         HealAlly,
         Seize,
         Escape,
-        Interact
+        Interact,
+        StealChest,
+        RazeVillage,
+        EnemyEscape
     }
 
     public readonly struct BattleCommandHistoryDescriptor

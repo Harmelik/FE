@@ -339,7 +339,7 @@ namespace FE.Core
                     target.ApplyDamageDetailed(
                         afterMitigationFinal,
                         out hpDamage,
-                        out shieldAbsorbed);
+                        out shieldAbsorbed, striker);
 
                     if (strikeCtx.LifestealPct > 0 && hpDamage > 0 && !striker.IsDead)
                     {

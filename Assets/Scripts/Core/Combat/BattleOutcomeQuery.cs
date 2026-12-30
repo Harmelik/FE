@@ -40,7 +40,7 @@ namespace FE.Core
                 {
                     playersAlive++;
                 }
-                else if (unit.Fac == Faction.Enemy)
+                else if (unit.Fac == Faction.Enemy && unit.IsOnBoard)
                 {
                     enemiesAlive++;
                 }

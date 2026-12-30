@@ -9,6 +9,7 @@ namespace FE.Core
     {
         private readonly IReadOnlyList<GridCoord> path;
         private readonly BattleHistoryActionType type;
+        protected virtual Faction ActorFaction => Faction.Player;
         public UnitId UnitId { get; }
         public GridCoord Destination { get; }
 
@@ -33,7 +34,7 @@ namespace FE.Core
         public BattleCommandResult Execute(BattleContext context)
         {
             var unit = context?.Units.GetUnitById(UnitId);
-            if (unit == null || unit.Fac != Faction.Player || !context.Turns.CanUnitAct(unit))
+            if (unit == null || unit.Fac != ActorFaction || !context.Turns.CanUnitAct(unit))
                 return BattleCommandResult.Failure("该单位无法行动。");
 
             IReadOnlyList<GridCoord> route = path;
@@ -46,13 +47,15 @@ namespace FE.Core
             else if (!IsValidPath(context, unit))
                 return BattleCommandResult.Failure("移动路径无效。");
 
-            // Resolve both rewards and the overflow choice before committing even the first step.
+            // Validate the interaction and any overflow choice before committing the first step.
             Action commit = Prepare(context, unit);
             if (commit == null) return BattleCommandResult.Failure("目标或背包选择无效。");
-            if (!MovementPathResolver.TryFollowPath(context, unit, route, out _, out var trap))
+            if (!MovementPathResolver.TryFollowPath(context, unit, route, out var finalGrid, out var trap))
                 return BattleCommandResult.Failure("移动失败。");
             unit.MarkActed();
             if (trap.HasValue) return BattleCommandResult.Success(trap.Value);
+            if (finalGrid != Destination || !unit.IsOnBoard || context.MapEvents.BreachedGrid.HasValue)
+                return BattleCommandResult.Success();
             commit();
             return BattleCommandResult.Success();
         }

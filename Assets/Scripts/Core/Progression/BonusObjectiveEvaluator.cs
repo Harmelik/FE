@@ -61,8 +61,14 @@ namespace FE.Core
                     var target = villages ? StageInteractableKindCfg.Village : StageInteractableKindCfg.Chest;
                     var points = context.MapEvents.Interactables.Where(p => p.Config.Kind == target).ToList();
                     int claimed = points.Count(p => p.Status == MapInteractableStatus.Claimed);
+                    bool lost = points.Any(p => p.Status == MapInteractableStatus.Destroyed ||
+                                                p.Status == MapInteractableStatus.Lost);
+                    if (!villages && !lost && !victory && !defeat &&
+                        points.Any(p => p.Status == MapInteractableStatus.Stolen))
+                        return new BonusObjectiveResult(BonusObjectiveStatus.InProgress, claimed, points.Count,
+                            "仍有宝箱在盗贼身上，击杀可追回");
                     return Result(claimed, points.Count, villages ? "访问全部村庄" : "开启全部宝箱",
-                        claimed > 0 && claimed == points.Count, points.Any(p => p.Status == MapInteractableStatus.Destroyed));
+                        claimed > 0 && claimed == points.Count, lost);
                 case StageBonusObjectiveTypeCfg.DefeatBoss:
                 case StageBonusObjectiveTypeCfg.DefeatAllEnemies:
                     bool boss = kind == StageBonusObjectiveTypeCfg.DefeatBoss;

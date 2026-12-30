@@ -211,6 +211,17 @@ namespace FE.Core
         public bool CanAct => !HasActed && IsOnBoard;
         public bool IsDead => CurHP <= 0;
 
+        public IReadOnlyList<int> StolenChestIds { get; private set; } = Array.Empty<int>();
+        internal int? StolenChestId => StolenChestIds.Count == 0 ? null : StolenChestIds[0];
+        private BattleContext lootContext;
+
+        // Only a carrier needs a death callback. Rebind it on restore, including for rebuilt waves.
+        internal void SetStolenChest(BattleContext context, int? id)
+        {
+            lootContext = id.HasValue ? context : null;
+            StolenChestIds = id.HasValue ? Array.AsReadOnly(new[] { id.Value }) : Array.Empty<int>();
+        }
+
         public BattleUnit(
             UnitId id,
             Faction fac,
@@ -619,6 +630,9 @@ namespace FE.Core
             int amount,
             out int hpDamage,
             out int shieldAbsorbed)
+            => ApplyDamageDetailed(amount, out hpDamage, out shieldAbsorbed, null);
+
+        internal void ApplyDamageDetailed(int amount, out int hpDamage, out int shieldAbsorbed, BattleUnit source)
         {
             hpDamage = 0;
             shieldAbsorbed = 0;
@@ -678,6 +692,8 @@ namespace FE.Core
                 CurHP = Math.Max(0, CurHP - remaining);
                 UpdateRecoveryMode();
                 hpDamage = remaining;
+                if (IsDead && lootContext != null && lootContext.Units.GetUnitById(Id) == this)
+                    MapInteractableQuery.RecoverStolenChest(lootContext, this, source);
             }
         }
 

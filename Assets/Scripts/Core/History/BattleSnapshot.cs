@@ -15,6 +15,7 @@ namespace FE.Core
         public TimedValue[] TemporaryMovementBonuses { get; }
         public GridCoord Grid { get; }
         public bool IsEscaped { get; }
+        public int? StolenChestId { get; }
         public bool WasAbandonedOnEscape { get; }
         public bool HasActed { get; }
         public bool HasCommittedMovement { get; }
@@ -48,7 +49,8 @@ namespace FE.Core
             bool isInRecoveryMode = false,
             bool isEscaped = false,
             bool wasAbandonedOnEscape = false,
-            bool hasCommittedMovement = false)
+            bool hasCommittedMovement = false,
+            int? stolenChestId = null)
         {
             if (currentHP < 0)
             {
@@ -84,6 +86,7 @@ namespace FE.Core
             HasActed = hasActed;
             HasCommittedMovement = hasCommittedMovement;
             IsEscaped = isEscaped;
+            StolenChestId = stolenChestId;
             WasAbandonedOnEscape = wasAbandonedOnEscape;
             EquippedWeapon = equippedWeapon ??
                 throw new ArgumentNullException(nameof(equippedWeapon));
@@ -109,6 +112,7 @@ namespace FE.Core
         private readonly TileOverlayInstance[] tileOverlays;
 
         internal BattleMapEventState MapEvents { get; }
+        internal BattleProgressionGainEvent[] ProgressionEvents { get; }
         public int MapWidth { get; }
         public int MapHeight { get; }
         public int TurnNumber { get; }
@@ -136,9 +140,11 @@ namespace FE.Core
             TileOverlayInstance[] tileOverlays = null,
             BattleCounterSnapshot counterState = null,
             EnemyAiDifficultyRules enemyAiRules = null,
-            BattleMapEventState mapEvents = null)
+            BattleMapEventState mapEvents = null,
+            BattleProgressionGainEvent[] progressionEvents = null)
         {
             MapEvents = mapEvents;
+            ProgressionEvents = progressionEvents ?? Array.Empty<BattleProgressionGainEvent>();
             MapWidth = mapWidth;
             MapHeight = mapHeight;
             TurnNumber = turnNumber;

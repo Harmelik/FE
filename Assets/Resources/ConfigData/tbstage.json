@@ -134,7 +134,8 @@
     "bonusObjectiveParam": 0,
     "interactables": [],
     "reinforcements": [],
-    "dialogues": []
+    "dialogues": [],
+    "enemyEscapeGrids": []
   },
   {
     "id": 2,
@@ -221,15 +222,15 @@
         "allowRetreatToHeal": false
       },
       {
-        "characterId": 2002,
+        "characterId": 2006,
         "classId": 0,
         "level": 2,
         "x": 9,
         "y": 1,
         "isBoss": false,
-        "aiActionPolicy": 1,
-        "aiMovePolicy": 2,
-        "aiGroupId": 1,
+        "aiActionPolicy": 6,
+        "aiMovePolicy": 1,
+        "aiGroupId": 0,
         "aiActivateTurn": 0,
         "recoveryThresholdPercent": 0,
         "allowRetreatToHeal": false
@@ -434,7 +435,8 @@
           }
         ]
       }
-    ]
+    ],
+    "enemyEscapeGrids": []
   },
   {
     "id": 3,
@@ -557,6 +559,20 @@
         "isBoss": true,
         "aiActionPolicy": 2,
         "aiMovePolicy": 4,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2007,
+        "classId": 0,
+        "level": 3,
+        "x": 8,
+        "y": 1,
+        "isBoss": false,
+        "aiActionPolicy": 5,
+        "aiMovePolicy": 1,
         "aiGroupId": 0,
         "aiActivateTurn": 0,
         "recoveryThresholdPercent": 0,
@@ -705,6 +721,12 @@
           }
         ]
       }
+    ],
+    "enemyEscapeGrids": [
+      {
+        "x": 13,
+        "y": 3
+      }
     ]
   },
   {
@@ -756,7 +778,7 @@
         "x": 7,
         "y": 4,
         "isBoss": false,
-        "aiActionPolicy": 1,
+        "aiActionPolicy": 7,
         "aiMovePolicy": 1,
         "aiGroupId": 0,
         "aiActivateTurn": 0,
@@ -814,6 +836,20 @@
         "isBoss": true,
         "aiActionPolicy": 2,
         "aiMovePolicy": 4,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2006,
+        "classId": 0,
+        "level": 4,
+        "x": 10,
+        "y": 7,
+        "isBoss": false,
+        "aiActionPolicy": 6,
+        "aiMovePolicy": 1,
         "aiGroupId": 0,
         "aiActivateTurn": 0,
         "recoveryThresholdPercent": 0,
@@ -898,7 +934,7 @@
           "x": 11,
           "y": 4,
           "isBoss": false,
-          "aiActionPolicy": 1,
+          "aiActionPolicy": 7,
           "aiMovePolicy": 1,
           "aiGroupId": 0,
           "aiActivateTurn": 0,
@@ -972,7 +1008,8 @@
           }
         ]
       }
-    ]
+    ],
+    "enemyEscapeGrids": []
   },
   {
     "id": 5,
@@ -1081,6 +1118,20 @@
         "isBoss": false,
         "aiActionPolicy": 1,
         "aiMovePolicy": 2,
+        "aiGroupId": 0,
+        "aiActivateTurn": 0,
+        "recoveryThresholdPercent": 0,
+        "allowRetreatToHeal": false
+      },
+      {
+        "characterId": 2007,
+        "classId": 0,
+        "level": 5,
+        "x": 10,
+        "y": 2,
+        "isBoss": false,
+        "aiActionPolicy": 5,
+        "aiMovePolicy": 1,
         "aiGroupId": 0,
         "aiActivateTurn": 0,
         "recoveryThresholdPercent": 0,
@@ -1238,6 +1289,12 @@
             "text": "出口就在前面！让同伴先走，指挥官一撤，落在后面的人就会受伤。"
           }
         ]
+      }
+    ],
+    "enemyEscapeGrids": [
+      {
+        "x": 12,
+        "y": 1
       }
     ]
   }

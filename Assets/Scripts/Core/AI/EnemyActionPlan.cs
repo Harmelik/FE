@@ -8,7 +8,10 @@ namespace FE.Core
         Move,
         Wait,
         UseItem,
-        HealAlly
+        HealAlly,
+        StealChest,
+        RazeVillage,
+        Escape
     }
 
     public readonly struct EnemyActionPlan
@@ -78,6 +81,21 @@ namespace FE.Core
         {
             return new EnemyActionPlan(EnemyActionType.HealAlly, unitId, destination, targetUnitId, score, 0, false, 0);
         }
+
+        internal static EnemyActionPlan MapAction(EnemyActionType type, UnitId unitId, GridCoord destination) =>
+            new EnemyActionPlan(type, unitId, destination, null, 0, 0, false, 0);
+
+        public IBattleCommand CreateCommand() => ActionType switch
+        {
+            EnemyActionType.Attack => new MoveAndAttackCommand(UnitId, TargetUnitId.Value, Destination, EquipWeaponSlotIndex),
+            EnemyActionType.UseItem => new MoveAndUseItemCommand(UnitId, Destination, ItemSlotIndex),
+            EnemyActionType.HealAlly => new MoveAndHealAllyCommand(UnitId, TargetUnitId.Value, Destination),
+            EnemyActionType.StealChest => new EnemyStealChestCommand(UnitId, Destination),
+            EnemyActionType.RazeVillage => new EnemyRazeVillageCommand(UnitId, Destination),
+            EnemyActionType.Escape => new EnemyEscapeCommand(UnitId, Destination),
+            EnemyActionType.Move or EnemyActionType.Wait => new MoveAndWaitCommand(UnitId, Destination),
+            _ => throw new InvalidOperationException("Unknown enemy action.")
+        };
 
         public static EnemyActionPlan Move(
             UnitId unitId,

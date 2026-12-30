@@ -118,6 +118,12 @@ namespace FE.Core
                 context.Map.RemoveOverlay(step);
                 int rootTurns = overlay.Power > 0 ? overlay.Power : 2;
                 int dotPercent = overlay.SecondaryPower > 0 ? overlay.SecondaryPower : 20;
+                // Player snares deal one immediate bleed tick before applying their timed effects.
+                if (unit.Fac == Faction.Enemy && overlay.OwnerFaction == Faction.Player)
+                {
+                    unit.ApplyDamage((int)Math.Clamp((long)unit.BaseStats.MaxHP * dotPercent / 100, 1, int.MaxValue));
+                    if (unit.IsDead) context.Units.RemoveFromBoard(unit);
+                }
                 unit.AddStatus(new UnitStatusInstance(UnitStatusType.Rooted, value: 1,
                     remainingTurns: rootTurns, scope: StatusScope.MultiTurn,
                     stackMode: StatusStackMode.RefreshDuration, sourceId: "trap_root"));
