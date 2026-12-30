@@ -8,21 +8,24 @@ namespace FE.Presentation
 {
     /// <summary>
     /// Global battle menu that blocks map input while open.
-    /// Only the end-phase command is available in this first version.
     /// </summary>
     public class BattleMenuView : MonoBehaviour
     {
         private CanvasGroup canvasGroup;
-        private Button endPhaseButton;
+        private Button endPhaseButton, titleButton;
+        private Action returnTitle;
         private Action onEndPhase;
 
         public bool IsVisible => canvasGroup != null &&
                                  canvasGroup.alpha > 0f;
 
-        public void Init(Action endPhaseAction)
+        public void Init(Action endPhaseAction, Action onReturnTitle = null)
         {
             onEndPhase = endPhaseAction;
+            returnTitle = onReturnTitle;
             EnsureRuntimeUI();
+            titleButton.gameObject.SetActive(returnTitle != null);
+            ((RectTransform)endPhaseButton.transform).anchoredPosition = new Vector2(0, returnTitle == null ? -45 : 24);
             Hide();
         }
 
@@ -110,6 +113,11 @@ namespace FE.Presentation
                 "END PHASE",
                 new Vector2(0f, -45f));
             endPhaseButton.onClick.AddListener(OnEndPhaseClicked);
+
+            titleButton = PrepUiTheme.CreateButton("ReturnTitle", panelRect, "返回标题画面", 23,
+                PrepUiTheme.InkBgRow, PrepUiTheme.GoldBright, PrepUiTheme.GoldBorder);
+            CampaignUi.Place((RectTransform)titleButton.transform, .5f, .5f, 0, -62, 340, 62);
+            titleButton.onClick.AddListener(ReturnToTitle);
 
             TMP_Text hint = CreateText(
                 panelRect,
@@ -241,8 +249,11 @@ namespace FE.Presentation
             canvasGroup.blocksRaycasts = visible;
         }
 
+        private void ReturnToTitle() => returnTitle?.Invoke();
+
         private void OnDestroy()
         {
+            if (titleButton != null) titleButton.onClick.RemoveListener(ReturnToTitle);
             if (endPhaseButton != null)
             {
                 endPhaseButton.onClick.RemoveListener(

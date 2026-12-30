@@ -161,10 +161,11 @@ namespace FE.Presentation
             LayoutRebuilder.ForceRebuildLayoutImmediate(rewardsScroll.content);
             rewardsScroll.verticalNormalizedPosition = 1f;
 
-            string btnLbl = report.NextStageId > 0
+            string btnLbl = report.IsCampaignCleared ? "查看战役终章战报与结局" : report.NextStageId > 0
                 ? "自动存档并进入下一章整备 ▶"
                 : "自动存档并返回整备（已完成当前样板章）";
             continueBtn.GetComponentInChildren<TMP_Text>().text = btnLbl;
+            continueBtn.Select();
         }
 
         internal void RequestDefeatRewind()

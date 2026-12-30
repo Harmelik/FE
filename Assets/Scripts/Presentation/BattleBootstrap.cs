@@ -18,6 +18,7 @@ namespace FE.Presentation
         [SerializeField] private bool useLubanStage = false;
         [SerializeField] private int lubanStageId = 1;
         [SerializeField] private BattleMapConfig lubanMapConfigOverride;
+        [SerializeField] private bool openTitleScreenOnStart = false;
         [SerializeField] private bool openPrepScreenOnStart = false;
         [SerializeField] private bool loadAutoSaveOnStart = false;
         [SerializeField] private GridMapView gridMap;
@@ -61,6 +62,8 @@ namespace FE.Presentation
         private PrepScreenController prepScreenController;
         private PrepSessionState prepSessionState;
         private CampaignProgressState activeCampaign;
+        private TitleScreenPanelView titleScreen;
+        private CampaignEndingPanelView endingScreen;
         private BattleMapConfig activeLubanMapConfig;
         private BattleObjectiveHudView activeObjectiveHud;
         private BattleLevelUpToastView levelUpToastView;
@@ -82,7 +85,7 @@ namespace FE.Presentation
 
         private void Update()
         {
-            if (battleEvents != null && battleEvents.BlocksInput) return;
+            if (activeBattleContext == null || (battleEvents != null && battleEvents.BlocksInput)) return;
             if (Input.GetKeyDown(KeyCode.F8))
             {
                 BattleAiDebugOptions.ToggleInfo();
@@ -139,12 +142,17 @@ namespace FE.Presentation
         public void Start()
         {
             BattleSetUpFactory factory = new BattleSetUpFactory();
-            if (useLubanStage && openPrepScreenOnStart)
+            if (useLubanStage && (openTitleScreenOnStart || openPrepScreenOnStart))
             {
                 activeLubanMapConfig = lubanMapConfigOverride != null
                     ? lubanMapConfigOverride
                     : (encounterConfig != null ? encounterConfig.MapConfig : null);
                 BattleConfigLoader.EnsureLoaded();
+                if (openTitleScreenOnStart)
+                {
+                    OpenTitleScreen();
+                    return;
+                }
                 if (loadAutoSaveOnStart &&
                     CampaignSaveStore.TryLoadSlot(CampaignSaveStore.AutoSaveSlot, out CampaignProgressState loaded, out _))
                 {
@@ -166,6 +174,7 @@ namespace FE.Presentation
                 BattleMapConfig mapCfg = lubanMapConfigOverride != null
                     ? lubanMapConfigOverride
                     : (encounterConfig != null ? encounterConfig.MapConfig : null);
+                activeLubanMapConfig = mapCfg;
                 context = factory.CreateContextFromLubanStage(
                     lubanStageId,
                     mapCfg,
@@ -215,6 +224,8 @@ namespace FE.Presentation
                 markers.gameObject.SetActive(false);
                 Destroy(markers.gameObject);
             }
+            battleEvents = null;
+            markers = null;
             if (battleInputRouter != null) battleInputRouter.Events = null;
         }
 
@@ -226,20 +237,127 @@ namespace FE.Presentation
                 activeCommandProcessor.StateChanged -= SyncAiDifficultyAfterRewind;
             stageAiRules = null;
 #endif
+            if (activeObjectiveHud != null && battleSelectionController != null)
+                battleSelectionController.GlobalDangerZoneChanged -= activeObjectiveHud.SetDangerZoneActive;
+            activeObjectiveHud?.Unbind();
+            levelUpToastView?.Bind(null);
             battleCardInteractionController?.Dispose();
             battleCardInteractionController = null;
             battleSelectionController?.Dispose();
             battleSelectionController = null;
             battleEnemyPhaseController?.StopAllCoroutines();
+            battleTurnPresentationController?.EndSession();
+            terrainOcclusionController?.Init(null, null, null, null);
+            enemyAiDebugView?.ClearPlan();
+            threatArrowPresenter?.Hide();
+            activeBattleContext = null;
+            activeCommandProcessor = null;
+            RewindCoordinator = null;
             battleCombatPresentationController?.ResetPresentationState();
             battleCameraController?.ForceExitCombatFocus();
 
             if (enteringPrep)
             {
-                battleTurnPresentationController?.SetExternalInputSuspended(true);
                 battleHistoryPanelController?.ForceCloseForPrep();
                 battleMenuController?.ForceHideForPrep();
             }
+        }
+
+        private static T CreateCampaignOverlay<T>() where T : CampaignOverlay
+        {
+            var canvas = PrepUiTheme.CreateOverlayCanvas(typeof(T).Name, 2000);
+            canvas.GetComponent<CanvasScaler>().screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            return canvas.gameObject.AddComponent<T>();
+        }
+
+        private void LeaveBattleOrPrep()
+        {
+            prepScreenController?.ExitPrep();
+            TeardownPreviousLiveBattle(enteringPrep: true);
+            settlementPanelView?.Hide();
+            levelUpToastView?.HideImmediate();
+            battleOutcomeView?.Hide();
+            unitInfoView?.Hide();
+            terrainInfoView?.Hide();
+            unitDetailView?.Hide();
+            battleActionMenuView?.Hide();
+            battleForecastView?.Hide();
+            battleInventoryView?.Hide();
+            attackWeaponSelectView?.Hide();
+            tradeView?.HideImmediate();
+            if (activeObjectiveHud != null) activeObjectiveHud.gameObject.SetActive(false);
+            if (battleCardHudView != null) battleCardHudView.gameObject.SetActive(false);
+            battleCameraController?.ClearTrackedTarget();
+            gridCursorController?.ClearCursor();
+            prepSessionState = null;
+        }
+
+        private void SuspendMap()
+        {
+            unitHudOverlay?.ClearAll();
+            gridCursorController.SetNavigationEnabled(false);
+            gridCursorController.ClearCursor();
+            battleCameraController.SetInputEnabled(false);
+            battleInputRouter.SetWorldInputEnabled(false);
+            battleInputRouter.enabled = false;
+        }
+
+        private void OpenTitleScreen()
+        {
+            BattleConfigLoader.EnsureLoaded();
+            HideEnding();
+            LeaveBattleOrPrep();
+            activeCampaign = null;
+            // A fresh preview keeps the map lit without any live command or turn handlers.
+            var preview = new BattleSetUpFactory().CreateContextFromLubanStage(1, activeLubanMapConfig, battleRandomSeed);
+            EnsureCoreSceneControllers(preview, out _);
+            SuspendMap();
+            if (titleScreen == null) titleScreen = CreateCampaignOverlay<TitleScreenPanelView>();
+            titleScreen.Show(StartNewCampaignFromTitle, ContinueOrLoadCampaignFromTitle);
+        }
+
+        private void StartNewCampaignFromTitle(int difficultyId)
+        {
+            var campaign = CampaignProgressState.CreateNewCampaign(1, difficultyId);
+            bool saved = CampaignSaveStore.SaveSlot(CampaignSaveStore.AutoSaveSlot, campaign);
+            ContinueOrLoadCampaignFromTitle(campaign, saved ? "已开启第 1 章新战役。" : "自动存档失败，请手动存档。");
+        }
+
+        private void ContinueOrLoadCampaignFromTitle(CampaignProgressState loaded, string toast)
+        {
+            titleScreen.gameObject.SetActive(false);
+            activeCampaign = loaded;
+            StartPrepScreen(activeLubanMapConfig);
+            prepScreenController.ShowMainToast(toast);
+        }
+
+        private void ShowCampaignEnding()
+        {
+            if (prepSessionState != null && activeBattleContext == null)
+                activeCampaign.CapturePrepState(prepSessionState);
+            ShowCampaignEnding(string.Empty);
+        }
+
+        private void ShowCampaignEnding(string notice)
+        {
+            LeaveBattleOrPrep();
+            SuspendMap();
+            endingScreen = CreateCampaignOverlay<CampaignEndingPanelView>();
+            endingScreen.Show(activeCampaign, OpenTitleScreen, ResumeFreePrep, notice);
+        }
+
+        private void HideEnding()
+        {
+            if (endingScreen == null) return;
+            endingScreen.gameObject.SetActive(false);
+            Destroy(endingScreen.gameObject);
+            endingScreen = null;
+        }
+
+        private void ResumeFreePrep()
+        {
+            HideEnding();
+            StartPrepScreen(activeLubanMapConfig);
         }
 
         private void StartPrepScreen(BattleMapConfig mapConfig)
@@ -271,6 +389,7 @@ namespace FE.Presentation
                 battleRandomSeed);
 
             EnsureCoreSceneControllers(previewContext, out GridGeometry gg);
+            battleInputRouter.enabled = true;
             markers = BattleMapMarkerView.Create(previewContext, gridMap, cellSize);
             EnsureUnitInfoView();
             EnsureTerrainInfoView();
@@ -307,7 +426,8 @@ namespace FE.Presentation
                     return activeCampaign;
                 },
                 OnCampaignLoadedFromPrep,
-                OnNewCampaignFromPrep, activeCampaign.Gold);
+                OnNewCampaignFromPrep, activeCampaign.Gold, OpenTitleScreen,
+                activeCampaign.IsCampaignCleared ? (System.Action)ShowCampaignEnding : null);
             prepScreenController.Init(
                 prepSessionState,
                 previewContext,
@@ -422,10 +542,12 @@ namespace FE.Presentation
             int maxRewinds = -1;
             if (useLubanStage &&
                 FE.Core.Config.Config.IsLoaded &&
-                prepSessionState != null &&
-                FE.Core.Config.Config.Difficulty.TryGet(prepSessionState.Stage.DifficultyId, out FE.Core.Config.DifficultyConfig diffCfg))
+                FE.Core.Config.Config.Difficulty.TryGet(activeCampaign?.DifficultyId ?? prepSessionState?.DifficultyId ??
+                    context.EnemyAiRules.DifficultyId, out FE.Core.Config.DifficultyConfig diffCfg))
             {
                 maxRewinds = diffCfg.RewindLimit;
+                if (context.EnemyAiRules.DifficultyId != diffCfg.Id)
+                    context.SetEnemyAiRules(LubanBattleFactory.CreateEnemyAiRules(diffCfg.Id));
             }
 
             battleSelectionController = new BattleSelectionController();
@@ -689,6 +811,11 @@ namespace FE.Presentation
             {
                 settlementPanelView.ShowVictory(report, () =>
                 {
+                    if (report.IsCampaignCleared)
+                    {
+                        ShowCampaignEnding(saved ? "通关进度已自动保存" : "自动存档失败，请手动保存通关档案。");
+                        return;
+                    }
                     StartPrepScreen(activeLubanMapConfig);
                     if (!saved) prepScreenController?.ShowMainToast("自动存档失败，请手动存档。", isError: true);
                 });
@@ -916,7 +1043,8 @@ namespace FE.Presentation
                 menuView,
                 battleTurnPresentationController,
                 battleSelectionController,
-                battleInputRouter);
+                battleInputRouter,
+                useLubanStage ? (System.Action)OpenTitleScreen : null);
         }
 
         private void InitializeGridCursor(
@@ -1256,6 +1384,10 @@ namespace FE.Presentation
 
         private void OnDestroy()
         {
+            if (activeObjectiveHud != null && battleSelectionController != null)
+                battleSelectionController.GlobalDangerZoneChanged -= activeObjectiveHud.SetDangerZoneActive;
+            if (titleScreen != null) Destroy(titleScreen.gameObject);
+            HideEnding();
             ReleaseMapEvents();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (activeCommandProcessor != null)

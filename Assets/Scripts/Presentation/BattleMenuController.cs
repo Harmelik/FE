@@ -13,31 +13,26 @@ namespace FE.Presentation
         private BattleSelectionController selectionController;
         private BattleInputRouter inputRouter;
         private bool isBattleEnded;
+        private System.Action returnTitle;
 
         public void Init(
             BattleMenuView view,
             BattleTurnPresentationController turns,
             BattleSelectionController selection,
-            BattleInputRouter router)
+            BattleInputRouter router, System.Action onReturnTitle = null)
         {
-            if (turnController != null)
-            {
-                turnController.BattleEnded -= OnBattleEnded;
-            }
-
+            Unsubscribe();
+            returnTitle = onReturnTitle;
             menuView = view;
             turnController = turns;
             selectionController = selection;
             inputRouter = router;
             isBattleEnded = false;
 
-            menuView.Init(OnEndPhaseRequested);
+            menuView.Init(OnEndPhaseRequested, returnTitle == null ? null : (System.Action)OnReturnTitle);
             menuView.Hide();
-            turnController.BattleEnded -= OnBattleEnded;
             turnController.BattleEnded += OnBattleEnded;
-            inputRouter.EscapeRequested -= OnEscapeRequested;
             inputRouter.EscapeRequested += OnEscapeRequested;
-            inputRouter.CancelRequested -= OnCancelRequested;
             inputRouter.CancelRequested += OnCancelRequested;
         }
 
@@ -46,6 +41,11 @@ namespace FE.Presentation
         public void ForceHideForPrep()
         {
             isBattleEnded = true;
+            Unsubscribe();
+            returnTitle = null;
+            selectionController = null;
+            turnController = null;
+            inputRouter = null;
             if (menuView != null)
             {
                 menuView.Hide();
@@ -112,7 +112,15 @@ namespace FE.Presentation
             }
         }
 
-        private void OnDestroy()
+        private void OnReturnTitle()
+        {
+            CloseMenu();
+            returnTitle?.Invoke();
+        }
+
+        private void OnDestroy() => Unsubscribe();
+
+        private void Unsubscribe()
         {
             if (turnController != null)
             {

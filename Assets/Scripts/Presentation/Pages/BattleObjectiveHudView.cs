@@ -455,8 +455,10 @@ namespace FE.Presentation
             Unbind();
         }
 
-        private void Unbind()
+        internal void Unbind()
         {
+            Events = null;
+            onDangerZoneToggle = null;
             if (commandProcessor != null)
             {
                 commandProcessor.StateChanged -= Refresh;

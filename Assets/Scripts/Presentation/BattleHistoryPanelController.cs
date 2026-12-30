@@ -170,6 +170,7 @@ namespace FE.Presentation
 
         public void ForceCloseForPrep()
         {
+            StopAllCoroutines();
             if (rewindCoordinator != null && rewindCoordinator.IsPreviewing)
             {
                 rewindCoordinator.EndPreviewAndRestoreLive();
@@ -183,6 +184,14 @@ namespace FE.Presentation
             {
                 view.Hide();
             }
+            Unsubscribe();
+            initialized = false;
+            turnController = null;
+            inputRouter = null;
+            selectionController = null;
+            context = null;
+            rewindCoordinator = null;
+            history = null;
         }
 
         public bool OpenForDefeatRecovery(System.Action onRewound, System.Action onCancelled)
@@ -338,7 +347,7 @@ namespace FE.Presentation
             }
         }
 
-        private void OnDestroy()
+        private void Unsubscribe()
         {
             if (view != null)
             {
@@ -368,10 +377,12 @@ namespace FE.Presentation
             {
                 turnController.BattleEnded -= OnBattleEnded;
             }
+        }
 
-            turnController?.SetExternalInputSuspended(false);
-            selectionController?.SetExternalInputSuspended(false);
-            inputRouter?.SetWorldInputEnabled(true);
+        private void OnDestroy()
+        {
+            Unsubscribe();
+            ReleaseInput();
         }
     }
 }

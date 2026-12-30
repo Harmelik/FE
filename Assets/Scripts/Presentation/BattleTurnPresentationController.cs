@@ -294,7 +294,9 @@ namespace FE.Presentation
             }
         }
 
-        private void OnDestroy()
+        private void OnDestroy() => EndSession();
+
+        internal void EndSession()
         {
             if (selectionController != null)
             {
@@ -317,6 +319,14 @@ namespace FE.Presentation
                     OnEndTurnInputRequested;
                 inputRouter.SetWorldInputEnabled(true);
             }
+            if (endTurnButton != null) endTurnButton.interactable = false;
+            inputRouter = null;
+            selectionController = null;
+            commandProcessor = null;
+            context = null;
+            cardInteractionController = null;
+            isExternalInputSuspended = false;
+            isTransitioning = false;
         }
 
         public void SetExternalInputSuspended(bool isSuspended)

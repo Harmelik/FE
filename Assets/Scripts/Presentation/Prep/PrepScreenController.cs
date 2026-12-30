@@ -80,6 +80,9 @@ namespace FE.Presentation
         private Func<CampaignProgressState> getCampaignCallback;
         private Action<CampaignProgressState, string> onCampaignLoadedCallback;
         private Action onNewCampaignCallback;
+        private Action onReturnTitleCallback, onEndingCallback;
+        private Button titleButton, endingButton;
+        private RectTransform saveButtonRect;
 
         private PrepMode currentMode = PrepMode.Hidden;
         private int lastSelectedCharacterId;
@@ -93,12 +96,14 @@ namespace FE.Presentation
         public void BindSaveLoadCallbacks(
             Func<CampaignProgressState> getCampaign,
             Action<CampaignProgressState, string> onLoaded,
-            Action onNewCampaign, int gold = 0)
+            Action onNewCampaign, int gold = 0, Action onReturnTitle = null, Action onEnding = null)
         {
             campaignGold = gold;
             getCampaignCallback = getCampaign;
             onCampaignLoadedCallback = onLoaded;
             onNewCampaignCallback = onNewCampaign;
+            onReturnTitleCallback = onReturnTitle;
+            onEndingCallback = onEnding;
         }
 
         public void ShowMainToast(string msg, bool isError = false)
@@ -149,6 +154,11 @@ namespace FE.Presentation
             {
                 saveLoadModal.Close();
             }
+            titleButton.gameObject.SetActive(onReturnTitleCallback != null);
+            endingButton.gameObject.SetActive(onEndingCallback != null);
+            CampaignUi.Place(saveButtonRect, .5f, 0, onEndingCallback == null ? 0 : -87, 190,
+                onEndingCallback == null ? 336 : 162, 44);
+            mainToastText.text = string.Empty;
             Subscribe();
             SetMode(PrepMode.MainMenu);
         }
@@ -211,7 +221,7 @@ namespace FE.Presentation
 
             // Reserve space for the header and the fixed save / launch controls.
             var entries = PrepUiTheme.CreateRect("Entries", menuPanel.transform);
-            PrepUiTheme.Stretch(entries, 20, 220, 20, 86);
+            PrepUiTheme.Stretch(entries, 20, 272, 20, 86);
             Button rosterBtn = CreateMenuEntryButton(entries, "RosterBtn", "◆ 出战编队 & 换位", 0, out rosterSummaryText, out _);
             firstMenuButton = rosterBtn;
             rosterBtn.onClick.AddListener(() => SetMode(PrepMode.RosterAndSwap));
@@ -257,13 +267,18 @@ namespace FE.Presentation
             inspectBtn.onClick.AddListener(() => SetMode(PrepMode.InspectMap));
 
             Button saveLoadBtn = PrepUiTheme.CreateButton("SaveLoadBtn", menuPanel.transform, "◆  存档 / 读档", 16f, PrepUiTheme.InkBgRow, PrepUiTheme.GoldBright, PrepUiTheme.GoldDim);
-            var slRect = (RectTransform)saveLoadBtn.transform;
-            slRect.anchorMin = new Vector2(0f, 0f);
-            slRect.anchorMax = new Vector2(1f, 0f);
-            slRect.pivot = new Vector2(0.5f, 0f);
-            slRect.anchoredPosition = new Vector2(0f, 168f);
-            slRect.sizeDelta = new Vector2(-44f, 44f);
+            saveButtonRect = (RectTransform)saveLoadBtn.transform;
             saveLoadBtn.onClick.AddListener(OpenSaveLoadModal);
+
+            titleButton = PrepUiTheme.CreateButton("Title", menuPanel.transform, "返回标题画面（未保存进度将丢失）",
+                15, PrepUiTheme.InkBgDark, PrepUiTheme.TextSecondary, PrepUiTheme.GoldDim);
+            CampaignUi.Place((RectTransform)titleButton.transform, .5f, 0, 0, 242, 336, 42);
+            titleButton.onClick.AddListener(() => onReturnTitleCallback?.Invoke());
+
+            endingButton = PrepUiTheme.CreateButton("Ending", menuPanel.transform, "★ 查看通关战报",
+                16, PrepUiTheme.InkBgDark, PrepUiTheme.GoldBright, PrepUiTheme.GoldBright);
+            CampaignUi.Place((RectTransform)endingButton.transform, .5f, 0, 87, 190, 162, 44);
+            endingButton.onClick.AddListener(() => onEndingCallback?.Invoke());
 
             Image div2 = PrepUiTheme.CreateDivider("Div2", menuPanel.transform, PrepUiTheme.GoldBorder, 2f);
             div2.rectTransform.anchorMin = new Vector2(0f, 0f);
@@ -622,7 +637,7 @@ namespace FE.Presentation
             }
 
             StageConfig stage = session.Stage;
-            Config.Difficulty.TryGet(stage.DifficultyId, out DifficultyConfig diff);
+            Config.Difficulty.TryGet(session.DifficultyId, out DifficultyConfig diff);
             string objText = stage.ObjectiveType switch
             {
                 StageObjectiveTypeCfg.DefeatBoss => "击破敌军首领",
@@ -633,7 +648,7 @@ namespace FE.Presentation
             };
             string rewindText = diff != null ? diff.RewindLimit.ToString() : "-";
 
-            topStripTitleText.text = stage.Name;
+            topStripTitleText.text = $"{stage.Name}    ·    {diff?.Name}";
             shopSummaryText.text = $"武器屋 · 道具屋    {campaignGold} G";
             topStripMetaText.text = $"目标：{objText}   |   回溯次数：{rewindText}   |   战役XP上限：{session.CampaignXpCap}   |   金币：{campaignGold} G";
 

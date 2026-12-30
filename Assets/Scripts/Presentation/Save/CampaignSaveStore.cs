@@ -65,7 +65,16 @@ namespace FE.Presentation
             try
             {
                 string json = File.ReadAllText(path, Encoding.UTF8);
-                return CampaignSaveSerializer.Deserialize(json, out state, out summary);
+                if (!CampaignSaveSerializer.Deserialize(json, out state, out summary)) return false;
+                if (FE.Core.Config.Config.IsLoaded &&
+                    (!FE.Core.Config.Config.Stage.TryGet(state.CurrentStageId, out _) ||
+                     !FE.Core.Config.Config.Difficulty.TryGet(state.DifficultyId, out _)))
+                {
+                    state = null;
+                    summary = default;
+                    return false;
+                }
+                return true;
             }
             catch (Exception ex)
             {
@@ -92,6 +101,22 @@ namespace FE.Presentation
             {
                 return false;
             }
+        }
+
+        public static bool TryFindLatestSlot(out int slotIndex, out SaveSlotSummary summary)
+        {
+            var slots = new SaveSlotSummary[TotalSlotCount];
+            for (int i = 0; i < slots.Length; i++)
+                if (TryReadSummary(i, out var item)) slots[i] = item;
+
+            // Skip a readable header if the body cannot be restored.
+            while ((slotIndex = SaveSlotSelector.FindLatestSlotIndex(slots)) >= 0)
+            {
+                if (TryLoadSlot(slotIndex, out _, out summary)) return true;
+                slots[slotIndex] = default;
+            }
+            summary = default;
+            return false;
         }
 
         public static bool DeleteSlot(int slotIndex)
