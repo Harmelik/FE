@@ -51,7 +51,7 @@ namespace FE.Presentation
             }
         }
 
-        public void ShowVictory(BattleSettlementReport report, Action onContinue, int totalGold = 0)
+        public void ShowVictory(BattleSettlementReport report, Action onContinue)
         {
             if (report == null)
             {
@@ -143,8 +143,7 @@ namespace FE.Presentation
             }
 
             var lines = new List<string>();
-            if (report.EarnedGold > 0 || totalGold > 0)
-                lines.Add($"<color=#F5D67A>本关金币 +{report.EarnedGold} G（总计 {totalGold} G）</color>");
+            lines.Add($"<color=#F5D67A>过关军费 +{report.ClearGoldReward} G    宝箱/战利品 +{report.EarnedGold} G    总计 {report.TotalGold} G</color>");
             var cards = new List<string>();
             foreach (int id in report.NewlyUnlockedCardIds)
                 if (Config.Card.TryGet(id, out var card)) cards.Add(card.Name);

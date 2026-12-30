@@ -18,12 +18,12 @@ namespace FE.Presentation
         Inventory,
         Skills,
         Reclass,
-        InspectMap
+        InspectMap,
+        Shop
     }
 
     /// <summary>
-    /// Coordinates the flat Engage-style Prep Screen modes (MainMenu, RosterAndSwap, Deckbuilder,
-    /// Inventory, Skills, Reclass, InspectMap) directly over the live HD-2D battlefield.
+    /// Coordinates preparation panels over the live battlefield.
     /// </summary>
     public sealed class PrepScreenController : MonoBehaviour
     {
@@ -58,6 +58,12 @@ namespace FE.Presentation
         private TMP_Text inventoryAlertBadge;
         private TMP_Text skillsSummaryText;
         private TMP_Text reclassSummaryText;
+        private TMP_Text shopSummaryText;
+        private RectTransform shopKinds, shopActions;
+        private PrepShopKind shopKind;
+        private PrepShopAction shopAction;
+        private PrepShopPanelView shopPanel;
+        private int lastCancelFrame = -1;
         private Button startBattleButton;
         private TMP_Text startBattleAlertText;
         private TMP_Text mainToastText;
@@ -202,23 +208,43 @@ namespace FE.Presentation
             div1.rectTransform.anchoredPosition = new Vector2(0f, -74f);
             div1.rectTransform.sizeDelta = new Vector2(-40f, 1.5f);
 
-            // Flat Engage-style 6-entry prep menu
-            Button rosterBtn = CreateMenuEntryButton(menuPanel.transform, "RosterBtn", "◆ 出战编队 & 换位", -94f, out rosterSummaryText, out _, height: 68f);
+            // Reserve space for the header and the fixed save / launch controls.
+            var entries = PrepUiTheme.CreateRect("Entries", menuPanel.transform);
+            PrepUiTheme.Stretch(entries, 20, 220, 20, 86);
+            Button rosterBtn = CreateMenuEntryButton(entries, "RosterBtn", "◆ 出战编队 & 换位", 0, out rosterSummaryText, out _);
             rosterBtn.onClick.AddListener(() => SetMode(PrepMode.RosterAndSwap));
 
-            Button deckBtn = CreateMenuEntryButton(menuPanel.transform, "DeckBtn", "◆ 牌组构筑 & XP", -172f, out deckSummaryText, out deckAlertBadge, height: 68f);
+            Button deckBtn = CreateMenuEntryButton(entries, "DeckBtn", "◆ 牌组构筑 & XP", 1, out deckSummaryText, out deckAlertBadge);
             deckBtn.onClick.AddListener(() => SetMode(PrepMode.Deckbuilder));
 
-            Button invBtn = CreateMenuEntryButton(menuPanel.transform, "InventoryBtn", "◆ 装备 & 运输队", -250f, out inventorySummaryText, out inventoryAlertBadge, height: 68f);
+            Button invBtn = CreateMenuEntryButton(entries, "InventoryBtn", "◆ 装备 & 运输队", 2, out inventorySummaryText, out inventoryAlertBadge);
             invBtn.onClick.AddListener(() => SetMode(PrepMode.Inventory));
 
-            Button skillsBtn = CreateMenuEntryButton(menuPanel.transform, "SkillsBtn", "◆ 特技配置", -328f, out skillsSummaryText, out _, height: 68f);
+            Button skillsBtn = CreateMenuEntryButton(entries, "SkillsBtn", "◆ 特技配置", 3, out skillsSummaryText, out _);
             skillsBtn.onClick.AddListener(() => SetMode(PrepMode.Skills));
 
-            Button reclassBtn = CreateMenuEntryButton(menuPanel.transform, "ReclassBtn", "◆ 转职 & 资质", -406f, out reclassSummaryText, out _, height: 68f);
+            Button reclassBtn = CreateMenuEntryButton(entries, "ReclassBtn", "◆ 转职 & 资质", 4, out reclassSummaryText, out _);
             reclassBtn.onClick.AddListener(() => SetMode(PrepMode.Reclass));
 
-            Button inspectBtn = CreateMenuEntryButton(menuPanel.transform, "InspectBtn", "◆ 巡视战场", -484f, out TMP_Text inspectSub, out _, height: 68f);
+            Button shopBtn = CreateMenuEntryButton(entries, "ShopBtn", "◆ 补给商店   ▶", 5, out shopSummaryText, out _);
+            shopKinds = Flyout(shopBtn.transform, "ShopKinds", 248);
+            var weapons = Choice(shopKinds, "武器屋", "剑枪斧弓弩魔导", 0);
+            var items = Choice(shopKinds, "道具屋", "药水·药膏·证·教材", 1);
+            shopActions = Flyout(shopKinds, "ShopActions", 156);
+            weapons.onClick.AddListener(() => SelectShop(PrepShopKind.Armory, 1));
+            items.onClick.AddListener(() => SelectShop(PrepShopKind.ItemShop, .5f));
+            Choice(shopActions, "购买", null, 0).onClick.AddListener(() => EnterShop(PrepShopAction.Buy));
+            Choice(shopActions, "出售", null, 1).onClick.AddListener(() => EnterShop(PrepShopAction.Sell));
+            shopBtn.onClick.AddListener(() =>
+            {
+                shopActions.gameObject.SetActive(false);
+                shopKinds.gameObject.SetActive(!shopKinds.gameObject.activeSelf);
+            });
+
+            shopPanel = PrepUiTheme.CreateRect("ShopPanel", root).gameObject.AddComponent<PrepShopPanelView>();
+            shopPanel.gameObject.SetActive(false);
+
+            Button inspectBtn = CreateMenuEntryButton(entries, "InspectBtn", "◆ 巡视战场", 6, out TMP_Text inspectSub, out _);
             inspectSub.text = "查看地形 / 敌军射程 / 单位详情";
             inspectBtn.onClick.AddListener(() => SetMode(PrepMode.InspectMap));
 
@@ -312,8 +338,52 @@ namespace FE.Presentation
             saveLoadModal.Close();
         }
 
+        private static RectTransform Flyout(Transform parent, string name, float width)
+        {
+            var rect = PrepUiTheme.CreatePanel(name, parent, PrepUiTheme.InkBgDark, PrepUiTheme.GoldBorder).rectTransform;
+            rect.anchorMin = rect.anchorMax = Vector2.one;
+            rect.pivot = Vector2.up;
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = new Vector2(width, 136);
+            rect.gameObject.SetActive(false);
+            return rect;
+        }
+
+        private static Button Choice(RectTransform parent, string title, string detail, int row)
+        {
+            var button = PrepUiTheme.CreateButton(title, parent,
+                detail == null ? title : $"{title}  ▶\n<size=14><color=#BEC7D6>{detail}</color></size>",
+                19, PrepUiTheme.InkBgRow, PrepUiTheme.GoldBright, PrepUiTheme.GoldDim);
+            var rect = (RectTransform)button.transform;
+            rect.anchorMin = new Vector2(0, .5f - row * .5f);
+            rect.anchorMax = new Vector2(1, 1 - row * .5f);
+            rect.offsetMin = new Vector2(5, 4);
+            rect.offsetMax = -rect.offsetMin;
+            return button;
+        }
+
+        private void SelectShop(PrepShopKind kind, float top)
+        {
+            shopKind = kind;
+            shopActions.anchorMin = shopActions.anchorMax = new Vector2(1, top);
+            shopActions.gameObject.SetActive(true);
+        }
+
+        private void CloseFlyouts()
+        {
+            shopActions.gameObject.SetActive(false);
+            shopKinds.gameObject.SetActive(false);
+        }
+
+        private void EnterShop(PrepShopAction action)
+        {
+            shopAction = action;
+            SetMode(PrepMode.Shop);
+        }
+
         private void OpenSaveLoadModal()
         {
+            CloseFlyouts();
             if (saveLoadModal == null)
             {
                 return;
@@ -329,36 +399,40 @@ namespace FE.Presentation
             Transform parent,
             string name,
             string title,
-            float topOffsetY,
+            int row,
             out TMP_Text subText,
-            out TMP_Text alertBadge,
-            float height = 92f)
+            out TMP_Text alertBadge)
         {
             Button btn = PrepUiTheme.CreateButton(name, parent, null, 20f, PrepUiTheme.InkBgRow, PrepUiTheme.TextPrimary, PrepUiTheme.GoldDim);
             var rect = (RectTransform)btn.transform;
-            rect.anchorMin = new Vector2(0f, 1f);
-            rect.anchorMax = new Vector2(1f, 1f);
-            rect.pivot = new Vector2(0.5f, 1f);
-            rect.anchoredPosition = new Vector2(0f, topOffsetY);
-            rect.sizeDelta = new Vector2(-40f, height);
+            rect.anchorMin = new Vector2(0, (6 - row) / 7f);
+            rect.anchorMax = new Vector2(1, (7 - row) / 7f);
+            rect.offsetMin = new Vector2(0, 4);
+            rect.offsetMax = new Vector2(0, -4);
 
-            TMP_Text titleTmp = PrepUiTheme.CreateText("Title", btn.transform, title, height < 76f ? 19f : 21f, PrepUiTheme.TextPrimary, TextAlignmentOptions.Left, FontStyles.Bold);
-            titleTmp.rectTransform.anchorMin = new Vector2(0f, 0.5f);
-            titleTmp.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-            titleTmp.rectTransform.offsetMin = new Vector2(16f, 2f);
-            titleTmp.rectTransform.offsetMax = new Vector2(-46f, height < 76f ? 26f : 32f);
+            TMP_Text titleTmp = PrepUiTheme.CreateText("Title", btn.transform, title, 19f, PrepUiTheme.TextPrimary, TextAlignmentOptions.Left, FontStyles.Bold);
+            titleTmp.rectTransform.anchorMin = new Vector2(0f, .45f);
+            titleTmp.rectTransform.anchorMax = new Vector2(1f, .94f);
+            titleTmp.rectTransform.offsetMin = new Vector2(16f, 0);
+            titleTmp.rectTransform.offsetMax = new Vector2(-46f, 0);
+            titleTmp.enableAutoSizing = true;
+            titleTmp.fontSizeMin = 11;
+            titleTmp.fontSizeMax = 19;
 
-            subText = PrepUiTheme.CreateText("Sub", btn.transform, "", height < 76f ? 13f : 14f, PrepUiTheme.TextSecondary, TextAlignmentOptions.Left);
-            subText.rectTransform.anchorMin = new Vector2(0f, 0.5f);
-            subText.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-            subText.rectTransform.offsetMin = new Vector2(20f, height < 76f ? -24f : -30f);
-            subText.rectTransform.offsetMax = new Vector2(-16f, 2f);
+            subText = PrepUiTheme.CreateText("Sub", btn.transform, "", 13f, PrepUiTheme.TextSecondary, TextAlignmentOptions.Left);
+            subText.rectTransform.anchorMin = new Vector2(0f, .06f);
+            subText.rectTransform.anchorMax = new Vector2(1f, .45f);
+            subText.rectTransform.offsetMin = new Vector2(20f, 0);
+            subText.rectTransform.offsetMax = new Vector2(-16f, 0);
+            subText.enableAutoSizing = true;
+            subText.fontSizeMin = 9;
+            subText.fontSizeMax = 13;
 
             alertBadge = PrepUiTheme.CreateText("Alert", btn.transform, "[!]", 17f, PrepUiTheme.ErrorRed, TextAlignmentOptions.Right, FontStyles.Bold);
             alertBadge.rectTransform.anchorMin = new Vector2(1f, 1f);
             alertBadge.rectTransform.anchorMax = new Vector2(1f, 1f);
             alertBadge.rectTransform.pivot = new Vector2(1f, 1f);
-            alertBadge.rectTransform.anchoredPosition = new Vector2(-12f, height < 76f ? -10f : -14f);
+            alertBadge.rectTransform.anchoredPosition = new Vector2(-12f, -10f);
             alertBadge.rectTransform.sizeDelta = new Vector2(36f, 24f);
             alertBadge.gameObject.SetActive(false);
 
@@ -367,6 +441,23 @@ namespace FE.Presentation
 
         public void SetMode(PrepMode mode)
         {
+            CloseFlyouts();
+            if (currentMode == PrepMode.Shop)
+            {
+                campaignGold = shopPanel.Gold;
+                shopPanel.gameObject.SetActive(false);
+                if (mode == PrepMode.MainMenu && shopPanel.InventoryChanged)
+                {
+                    if (rebuildPreviewCallback != null) previewContext = rebuildPreviewCallback();
+                    RefreshDangerZone();
+                }
+            }
+            if (mode == PrepMode.Shop)
+            {
+                var campaign = getCampaignCallback();
+                shopPanel.Open(session, session.OpenShop(campaign), shopKind, shopAction,
+                    lastSelectedCharacterId, id => lastSelectedCharacterId = id, OnCancelOrEscapeRequested);
+            }
             currentMode = mode;
             selectedSwapSource = null;
 
@@ -449,7 +540,8 @@ namespace FE.Presentation
                 reclassPanel.Close();
             }
 
-            bool isFullScreenOverlay = mode == PrepMode.Deckbuilder || mode == PrepMode.Inventory || mode == PrepMode.Skills || mode == PrepMode.Reclass;
+            bool isFullScreenOverlay = mode == PrepMode.Deckbuilder || mode == PrepMode.Inventory ||
+                mode == PrepMode.Skills || mode == PrepMode.Reclass || mode == PrepMode.Shop;
             bool allowMapInput = mode == PrepMode.RosterAndSwap || mode == PrepMode.InspectMap;
             inputRouter?.SetWorldInputEnabled(allowMapInput);
             gridCursorController?.SetNavigationEnabled(allowMapInput);
@@ -511,6 +603,7 @@ namespace FE.Presentation
             string rewindText = diff != null ? diff.RewindLimit.ToString() : "-";
 
             topStripTitleText.text = stage.Name;
+            shopSummaryText.text = $"武器屋 · 道具屋    {campaignGold} G";
             topStripMetaText.text = $"目标：{objText}   |   回溯次数：{rewindText}   |   战役XP上限：{session.CampaignXpCap}   |   金币：{campaignGold} G";
 
             Config.Character.TryGet(session.CommanderId, out CharacterConfig cmdCh);
@@ -626,6 +719,7 @@ namespace FE.Presentation
 
         private void OnStartBattleClicked()
         {
+            CloseFlyouts();
             if (session == null)
             {
                 return;
@@ -772,6 +866,18 @@ namespace FE.Presentation
 
         private void OnCancelOrEscapeRequested()
         {
+            if (lastCancelFrame == Time.frameCount) return;
+            lastCancelFrame = Time.frameCount;
+            if (currentMode == PrepMode.Shop)
+            {
+                if (!shopPanel.CancelConfirmation()) SetMode(PrepMode.MainMenu);
+                return;
+            }
+            if (currentMode == PrepMode.MainMenu && shopKinds.gameObject.activeSelf)
+            {
+                (shopActions.gameObject.activeSelf ? shopActions : shopKinds).gameObject.SetActive(false);
+                return;
+            }
             if (saveLoadModal != null && saveLoadModal.IsOpen)
             {
                 saveLoadModal.Close();

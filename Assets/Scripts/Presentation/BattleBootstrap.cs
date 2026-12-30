@@ -681,7 +681,7 @@ namespace FE.Presentation
 
             void ShowVictoryPanel()
             {
-                settlementPanelView.ShowVictory(report, () => StartPrepScreen(activeLubanMapConfig), activeCampaign.Gold);
+                settlementPanelView.ShowVictory(report, () => StartPrepScreen(activeLubanMapConfig));
             }
 
             if (levelUpToastView != null)
